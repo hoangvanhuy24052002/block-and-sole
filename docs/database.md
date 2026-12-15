@@ -258,6 +258,31 @@ erDiagram
 
 Delivery prices are settings (`shipping.standard-price`, `shipping.free-threshold`, `shipping.express-price`, `shipping.pickup-price`). `cart.coupon_id` is set to NULL if the coupon is deleted.
 
+## Orders and payments (Phase 5b)
+
+```mermaid
+erDiagram
+    CUSTOMER_ORDER ||--|{ ORDER_ITEM : contains
+    CUSTOMER_ORDER ||--o{ ORDER_TAX : "taxed by"
+    CUSTOMER_ORDER ||--o{ ORDER_STATUS_HISTORY : "changes"
+    CUSTOMER_ORDER ||--o{ PAYMENT : "paid by"
+    CUSTOMER_ORDER ||--o{ CHECKOUT_REQUEST : "placed by"
+    APP_USER |o--o{ CUSTOMER_ORDER : places
+    CART |o--o{ CUSTOMER_ORDER : "bought from"
+    PRODUCT_VARIANT |o--o{ ORDER_ITEM : "copied from"
+    LOCATION |o--o{ CUSTOMER_ORDER : "pickup at"
+    COUPON |o--o{ CUSTOMER_ORDER : "applied"
+```
+
+- `customer_order`: `order_number` (`BS-` + 8), owner (`user_id` or `guest_token_hash`), contact, delivery method with either a shipping address or a pickup store, `tax_province`, money columns with a check that the total adds up, `status` and `payment_status` (separate), `expires_at`, `paid_at`.
+- `order_item`: copied SKU, names, size, tax category, unit price, quantity, line subtotal, discount, line total.
+- `order_tax`: one row per tax type (GST, HST, PST, QST) with rate and amount.
+- `order_status_history`: `field` (`ORDER` or `PAYMENT`), from, to, note, who, when.
+- `payment`: provider and its reference (unique), amount, status; at most one open or succeeded payment per order.
+- `payment_event`: unique (provider, event id), so each webhook is handled once.
+- `checkout_request`: (owner, `Idempotency-Key`) → order.
+- `outbox_message.kind` now also allows `PAYMENT_CANCEL` and `PAYMENT_REFUND` (provider work retried like email).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -284,3 +309,4 @@ erDiagram
 | V5 `mfa_email_change_wishlist` | Staff authenticator secrets and recovery codes, email change tokens, wishlists; `account.manage` for every staff role |
 | V6 `stock_cart` | Stock movements (append-only, opening entries for existing stock), reservations, bags and bag lines |
 | V7 `pricing_coupons` | Tax rates and exemptions with dates (BC PST children's footwear), delivery-price settings, coupons, coupon targets and uses, `cart.coupon_id` |
+| V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

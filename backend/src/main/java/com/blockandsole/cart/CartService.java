@@ -250,6 +250,63 @@ public class CartService {
                 q.total(), q.freeShippingRemaining());
     }
 
+    /** After an order is paid: removes the bought sizes from its bag (saved-for-later lines stay) and the code. */
+    @Transactional
+    public void removeOrdered(long cartId, List<Long> variantIds) {
+        if (!variantIds.isEmpty()) {
+            jdbc.sql("DELETE FROM cart_item WHERE cart_id = :c AND variant_id IN (:v) AND NOT saved_for_later")
+                    .param("c", cartId).param("v", variantIds).update();
+        }
+        jdbc.sql("UPDATE cart SET coupon_id = NULL, updated_at = now() WHERE id = :c").param("c", cartId).update();
+    }
+
+    /** A bag line ready to be ordered: pricing input plus the details copied onto the order. */
+    public record CheckoutLine(PriceCalculator.Line pricing, long variantId, String sku, String productName,
+                               String brandName, String colourway, String sizeLabel) {
+    }
+
+    /**
+     * The bag as checkout needs it. {@code ready} is false when the bag is empty or a line needs attention;
+     * {@code couponProblem} is set when the bag's code cannot be used now.
+     */
+    public record CheckoutBag(long cartId, Long userId, String guestHash, boolean ready, List<CheckoutLine> lines,
+                              CouponRule coupon, String couponProblem) {
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<CheckoutBag> checkoutBag(CartOwner owner) {
+        Optional<Long> cartId = find(owner, false);
+        if (cartId.isEmpty()) {
+            return Optional.empty();
+        }
+        long id = cartId.get();
+        CartView view = view(id);
+        Map<Long, PriceCalculator.Line> priced = new java.util.HashMap<>();
+        pricingLines(id).forEach(l -> priced.put(l.key(), l));
+        List<CheckoutLine> lines = jdbc.sql("""
+                        SELECT ci.id, v.id AS variant_id, v.sku, v.size_label, c.name AS colourway, p.name, b.name AS brand
+                        FROM cart_item ci JOIN product_variant v ON v.id = ci.variant_id
+                        JOIN colourway c ON c.id = v.colourway_id JOIN product p ON p.id = c.product_id
+                        JOIN brand b ON b.id = p.brand_id
+                        WHERE ci.cart_id = :cart AND NOT ci.saved_for_later ORDER BY ci.created_at DESC, ci.id DESC
+                        """)
+                .param("cart", id)
+                .query((rs, n) -> priced.containsKey(rs.getLong("id"))
+                        ? new CheckoutLine(priced.get(rs.getLong("id")), rs.getLong("variant_id"), rs.getString("sku"),
+                                rs.getString("name"), rs.getString("brand"), rs.getString("colourway"), rs.getString("size_label"))
+                        : null)
+                .list().stream().filter(java.util.Objects::nonNull).toList();
+        CouponRule rule = null;
+        String problem = null;
+        if (view.coupon() != null) {
+            Long couponId = jdbc.sql("SELECT coupon_id FROM cart WHERE id = :id").param("id", id).query(Long.class).single();
+            CouponCheck check = coupons.check(couponId, customer(id));
+            rule = check.rule();
+            problem = check.problem() != null ? check.problem() : view.coupon().problem();
+        }
+        return Optional.of(new CheckoutBag(id, owner.userId(), owner.guestHash(), view.readyForCheckout(), lines, rule, problem));
+    }
+
     /**
      * Combines a guest bag into the account's bag, then deletes the guest bag. Quantities of the same
      * size add up, capped at {@link #MAX_QUANTITY} and at the stock left (never below what either bag

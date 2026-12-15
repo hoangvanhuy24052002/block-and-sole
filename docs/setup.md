@@ -68,6 +68,12 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 ## Demo promo codes (local only)
 With the `dev` profile the backend also adds demo codes, unless they exist: `WELCOME10` (10% off, once per customer), `SAVE20` ($20 off from $100), `FREESHIP` (free standard delivery), `PAIRUP` (second pair half price) and `MEMBER15` (15% off, signed-in members only). Try them in the bag. Coupons get an admin screen in Phase 10.
 
+## Stripe test payments (local only)
+Checkout takes payment through Stripe in **test mode**. Without keys the store works and checkout says payment is unavailable.
+1. In the Stripe dashboard (test mode), copy the secret key (`sk_test_…`) and publishable key (`pk_test_…`) into `.env` as `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY`. Never commit `.env`.
+2. Restart the backend. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC.
+3. Webhooks are optional locally: after paying, the confirmation page asks Stripe directly. To test webhooks too, add a webhook endpoint for `/api/v1/payments/stripe/webhook` (events `payment_intent.succeeded` and `payment_intent.payment_failed`) through a tunnel or the Stripe CLI, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates two verified demo accounts, unless they exist:

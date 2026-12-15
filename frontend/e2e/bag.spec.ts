@@ -166,3 +166,41 @@ test('a guest applies a promo code and estimates tax for Ontario', async ({ page
   await expect(summary).toContainText('$158.20'); // 140 + 13% HST
   expect(errors).toEqual([]);
 });
+
+test('"Buy now" goes straight to checkout, which prices delivery and tax on the server', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors = collectErrors(page);
+  await page.goto(TEST_PRODUCT);
+  await page.getByRole('radio', { name: /^11/ }).check({ force: true });
+  await page.getByRole('button', { name: 'Buy now' }).click();
+  await expect(page).toHaveURL(/\/checkout$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Checkout' })).toBeVisible();
+
+  const summary = page.getByRole('complementary', { name: 'Summary' });
+  await expect(summary).toContainText('Test Runner');
+  await page.getByRole('combobox', { name: /Province/ }).selectOption('BC');
+  await page.getByRole('textbox', { name: /Postal code/ }).fill('V6B 1A1');
+  // $140, free delivery over $99, GST 5% + BC PST 7% = $16.80.
+  await expect(summary.getByText('GST (5%)')).toBeVisible();
+  await expect(summary.getByText('PST (7%)')).toBeVisible();
+  await expect(summary).toContainText('$156.80');
+
+  // Pickup is priced at the store's province.
+  await page.getByRole('radio', { name: /Pick up in store/ }).check();
+  await expect(page.getByRole('combobox', { name: /Store/ })).toBeVisible();
+
+  // Without Stripe keys in .env the page says payment is unavailable; with keys, the Payment Element appears.
+  const paymentsReady = await page.evaluate(async () =>
+    (await (await fetch('/api/v1/checkout/options')).json() as { paymentsAvailable: boolean }).paymentsAvailable);
+  const proceed = page.getByRole('button', { name: 'Continue to payment' });
+  if (paymentsReady) {
+    await expect(proceed).toBeEnabled();
+  } else {
+    await expect(page.getByRole('alert').filter({ hasText: 'Online payment isn’t available' })).toBeVisible();
+    await expect(proceed).toBeDisabled();
+  }
+  await page.getByRole('radio', { name: /Standard shipping/ }).check();
+  await shoot(page, 'checkout');
+  await expectAccessible(page);
+  expect(errors).toEqual([]);
+});

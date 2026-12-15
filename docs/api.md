@@ -224,4 +224,20 @@ Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not
 
 `EstimateView`: `{province, delivery, subtotal, discount, shipping, shippingDiscount, taxes: [{type, rate, amount}], tax, total, freeShippingRemaining}`; `rate` is a fraction (0.09975 is 9.975%).
 
+### Checkout (Phase 5b): public, same bag as above
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/v1/checkout/options` | | `{paymentsAvailable, standardPrice, freeThreshold, expressPrice, stores: [{id, name, city, province}]}` |
+| `POST /api/v1/checkout/quote` | `{delivery, address?: {line1, line2, city, province, postalCode}, storeId?}` | `{subtotal, discount, couponCode?, shipping, shippingDiscount, taxes, tax, total, taxProvince}` |
+| `POST /api/v1/checkout` + header `Idempotency-Key` (8–100 of `A-Z a-z 0-9 _ -`) | `{email, firstName, lastName, phone?, delivery, address?, storeId?}` | `{orderNumber, clientSecret?, publishableKey, total, currency, expiresAt, status}` |
+| `POST /api/v1/checkout/{orderNumber}/confirm` | | `OrderView` after checking the payment with Stripe |
+
+`delivery` is `STANDARD`, `EXPRESS` or `PICKUP` (needs `storeId`). The same `Idempotency-Key` from the same bag returns the same order and payment. The browser passes `clientSecret` to Stripe's Payment Element. `OrderView`: `{orderNumber, status, paymentStatus, email, firstName, deliveryMethod, address[], pickupStore?, items: [{sku, name, brand, colourway, size, quantity, unitPrice, discount, lineTotal}], subtotal, discount, couponCode?, shipping, taxes, tax, total, currency, createdAt, paidAt?, expiresAt}`; only the account or guest bag that placed the order can read it (404 otherwise).
+
+Errors: 400 `VALIDATION_FAILED` (missing key, address fields, postal code not in the province, no store); 409 `CHECKOUT_CHANGED` (empty bag, lines need attention, total under $0.50); 409 `OUT_OF_STOCK`; 422 `COUPON_REJECTED`; 503 `PAYMENTS_UNAVAILABLE` (no Stripe keys, or Stripe unreachable); 429 after 20 starts in 10 minutes.
+
+### Payment webhook (Phase 5b)
+`POST /api/v1/payments/stripe/webhook`: raw Stripe event with `Stripe-Signature`. No session or CSRF token; the signature is checked instead (400 if wrong or older than 5 minutes). Handles `payment_intent.succeeded` and `payment_intent.payment_failed`; each event id once.
+
 `POST /api/v1/wishlist/items/{id}/move-to-bag` (`wishlist.manage`): puts one pair of the saved size in the bag and removes it from the wishlist; 409 `CONFLICT` when the item has no size. Returns the wishlist.

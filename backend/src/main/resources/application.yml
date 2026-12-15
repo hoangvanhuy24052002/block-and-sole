@@ -69,6 +69,11 @@ server:
         same-site: lax
 
 app:
+  # Stripe test-mode keys, from the environment only (never committed).
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    publishable-key: ${STRIPE_PUBLISHABLE_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
   cookies:
     secure: ${COOKIE_SECURE:true}
   cors:

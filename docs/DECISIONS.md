@@ -155,3 +155,23 @@ Available = `on_hand - reserved`, per variant and location; the database refuses
 
 ## SEO limits of client-side rendering
 The storefront is a client-rendered SPA. Crawlers that do not run JavaScript see only the shell. Product structured data, titles and canonical URLs are set client-side (Phase 2 and Phase 16). If organic search matters at launch, options are prerendering product and category pages at build or deploy time, or React Router framework mode with server rendering. Decide in Phase 16.
+
+## D38. Orders and their statuses (Phase 5b)
+- An order copies everything it needs (names, sizes, prices, discounts, taxes, address) so later catalogue or price changes never alter it. Totals are checked in the database: total = subtotal - discount + delivery + tax.
+- Two separate statuses: the order (`AWAITING_PAYMENT` → `CONFIRMED` → … with `EXPIRED` and `CANCELLED`) and the payment (`PENDING`, `PAID`, `FAILED`, `PARTIALLY_REFUNDED`, `REFUNDED`). Returns get their own record (Phase 11). Allowed moves live in `OrderStatuses`; every move is written to `order_status_history`.
+- Order numbers are `BS-` plus 8 random characters (no I, L, O, U) so they cannot be guessed or counted.
+- A guest sees an order only from the bag cookie it was bought with; a customer only their own. Order history and guest lookup by email come in Phase 6.
+- Pickup orders reserve stock from the online stock for now and are taxed at the store's province; per-store stock comes with store management.
+
+## D39. Payments through Stripe (Phase 5b)
+- `PaymentProvider` hides the provider. `StripePaymentProvider` uses PaymentIntents with automatic payment methods and the Payment Element, so card details go from the browser to Stripe only. A fake provider exists only in the test sources.
+- An order is marked paid only by (a) a webhook whose `Stripe-Signature` is verified with the webhook secret (5-minute tolerance), or (b) the server asking Stripe for the PaymentIntent when the customer returns, with the amount checked against the order. Both run the same idempotent `markPaid`.
+- Each webhook event id is stored in `payment_event` before it is handled; a repeat is answered 200 and ignored. The webhook is the only CSRF-exempt endpoint.
+- Checkout needs an `Idempotency-Key` header. The key and the bag owner map to one order (`checkout_request`), and Stripe gets `pi-<order number>` as its idempotency key, so retries and double-clicks never create a second order or charge.
+- Stripe is never called inside a database transaction. Payment creation runs after the order transaction commits; cancellations and refunds are outbox tasks (`PAYMENT_CANCEL`, `PAYMENT_REFUND`) retried with backoff.
+- Without keys the store stays up and checkout says payment is unavailable; there is no fake success outside tests.
+
+## D40. Expiry and late payments (Phase 5b)
+- An order waits 15 minutes for payment, the same as its stock hold. A job every 30 seconds expires unpaid orders: stock hold released, coupon use given back, the Stripe payment cancelled through the outbox.
+- A payment that succeeds after expiry (or just as the hold lapsed) is not lost: the order tries to hold the same stock again and is confirmed. If any of it is gone, the order is cancelled, refunded in full automatically through the outbox, and the customer gets an email saying so.
+- A failed card attempt does not end the order; the customer can try again until it expires.

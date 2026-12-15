@@ -33,7 +33,11 @@ export function BagDrawer() {
       variant="drawer"
       footer={
         <div className="flex w-full flex-col gap-2">
-          <Link to="/bag" onClick={close} className={buttonClasses('primary', 'lg', true)}>
+          {cart.data?.readyForCheckout && (
+            <Link to="/checkout" onClick={close} className={buttonClasses('primary', 'lg', true)}>{t('bag.checkout')}</Link>
+          )}
+          <Link to="/bag" onClick={close}
+            className={buttonClasses(cart.data?.readyForCheckout ? 'secondary' : 'primary', 'lg', true)}>
             {t('bag.viewBag', { count: cart.data?.itemCount ?? 0 })}
           </Link>
           <Button variant="secondary" size="lg" fullWidth onClick={close}>{t('bag.keepShopping')}</Button>

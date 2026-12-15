@@ -119,8 +119,8 @@ describe('bag', () => {
     // A product no longer sold has no link and cannot be edited.
     expect(screen.getAllByRole('button', { name: 'Edit colour or size of Northline Test Runner' })).toHaveLength(2);
     expect(screen.getAllByRole('link', { name: 'Test Runner' })).toHaveLength(2);
-    // No checkout button until checkout exists (Phase 5).
-    expect(screen.queryByRole('button', { name: /checkout/i })).not.toBeInTheDocument();
+    // Checkout waits until every line is fixed.
+    expect(screen.getByRole('button', { name: 'Checkout' })).toBeDisabled();
   });
 
   it('changes quantity, saves for later and removes lines', async () => {

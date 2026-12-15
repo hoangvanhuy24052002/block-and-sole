@@ -1,0 +1,146 @@
+package com.blockandsole.payment;
+
+import com.blockandsole.notification.OutboxTaskHandler;
+import com.blockandsole.order.OrderApi.Placed;
+import com.blockandsole.order.OrderService;
+import com.blockandsole.order.OrderService.PaidOutcome;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Connects orders to the payment provider. Only a verified webhook or a server-side check with the
+ * provider marks an order paid (spec section 11). Provider calls run outside database transactions.
+ */
+@Service
+public class PaymentService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
+
+    private final PaymentProvider provider;
+    private final OrderService orders;
+    private final JdbcClient jdbc;
+    private final TransactionTemplate tx;
+    private final MeterRegistry metrics;
+
+    PaymentService(PaymentProvider provider, OrderService orders, JdbcClient jdbc, TransactionTemplate tx,
+                   MeterRegistry metrics) {
+        this.provider = provider;
+        this.orders = orders;
+        this.jdbc = jdbc;
+        this.tx = tx;
+        this.metrics = metrics;
+    }
+
+    /** The secret for the browser's payment form; starts the provider payment the first time (idempotent). */
+    public String clientSecretFor(Placed order) {
+        if (order.providerRef() != null) {
+            return provider.clientSecret(order.providerRef());
+        }
+        PaymentProvider.Started started = provider.start(order.orderNumber(), order.total(), order.currency(), order.email());
+        orders.recordPayment(order.id(), provider.name(), started.providerRef(), order.total(), order.currency());
+        return started.clientSecret();
+    }
+
+    /** Server-side check after the customer returns from paying. Harmless to repeat. */
+    public void checkWithProvider(Placed order) {
+        if (order.providerRef() == null || !"PENDING|FAILED".contains(order.paymentStatus())) {
+            return;
+        }
+        try {
+            PaymentProvider.Status status = provider.status(order.providerRef());
+            if ("SUCCEEDED".equals(status.state())) {
+                if (status.amount().compareTo(order.total()) != 0) {
+                    log.error("Payment {} amount {} does not match order {} total", order.providerRef(), status.amount(),
+                            order.orderNumber());
+                    metrics.counter("payments.failures", "reason", "amount_mismatch").increment();
+                    return;
+                }
+                succeeded(order.providerRef());
+            }
+        } catch (PaymentProviderException e) {
+            // The webhook will still arrive; the confirmation page shows "confirming".
+            log.warn("Server-side payment check failed for order {}: {}", order.orderNumber(), e.getMessage());
+        }
+    }
+
+    /**
+     * A webhook from the provider. Signature verified first; each event id is handled once, so duplicate
+     * and replayed events are harmless. Returns false when the signature is not genuine.
+     */
+    public boolean handleWebhook(String payload, String signature) {
+        PaymentProvider.Event event;
+        try {
+            event = provider.parseWebhook(payload, signature);
+        } catch (PaymentProvider.InvalidWebhookException e) {
+            metrics.counter("payments.webhook.failures", "reason", "signature").increment();
+            log.warn("Rejected webhook: {}", e.getMessage());
+            return false;
+        }
+        Boolean fresh = tx.execute(s -> jdbc.sql("""
+                        INSERT INTO payment_event (provider, event_id, type, provider_ref) VALUES (:p, :id, :t, :ref)
+                        ON CONFLICT (provider, event_id) DO NOTHING
+                        """)
+                .param("p", provider.name()).param("id", event.id()).param("t", event.type())
+                .param("ref", event.providerRef()).update() == 1);
+        if (!Boolean.TRUE.equals(fresh)) {
+            log.info("Webhook event {} already handled", event.id());
+            return true;
+        }
+        switch (event.type()) {
+            case "PAYMENT_SUCCEEDED" -> succeeded(event.providerRef());
+            case "PAYMENT_FAILED" -> {
+                orders.markPaymentFailed(event.providerRef());
+                metrics.counter("payments.failures", "reason", "declined").increment();
+            }
+            default -> { }
+        }
+        return true;
+    }
+
+    private void succeeded(String providerRef) {
+        PaidOutcome outcome = orders.markPaid(providerRef);
+        if (outcome == PaidOutcome.LATE) {
+            long orderId = jdbc.sql("SELECT order_id FROM payment WHERE provider_ref = :ref").param("ref", providerRef)
+                    .query(Long.class).single();
+            orders.resolveLatePayment(orderId);
+        }
+    }
+
+    /** Outbox work at the provider, retried until it succeeds. */
+    @Configuration
+    static class Handlers {
+
+        @Bean
+        OutboxTaskHandler paymentCancelHandler(PaymentProvider provider) {
+            return new OutboxTaskHandler() {
+                public String kind() {
+                    return "PAYMENT_CANCEL";
+                }
+
+                public void handle(String target, String reference) {
+                    provider.cancel(target);
+                }
+            };
+        }
+
+        @Bean
+        OutboxTaskHandler paymentRefundHandler(PaymentProvider provider, OrderService orders) {
+            return new OutboxTaskHandler() {
+                public String kind() {
+                    return "PAYMENT_REFUND";
+                }
+
+                public void handle(String target, String reference) {
+                    provider.refund(target);
+                    orders.refundCompleted(target);
+                }
+            };
+        }
+    }
+}

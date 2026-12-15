@@ -565,6 +565,65 @@
         "SIGN_IN_REQUIRED": "Sign in to use this code.",
         "LIMIT_REACHED": "You’ve already used this code."
       }
+    },
+    "checkout": "Checkout",
+    "checkoutBlocked": "Fix the items marked in your bag to check out.",
+    "buyNow": "Buy now"
+  },
+  "checkout": {
+    "title": "Checkout",
+    "backToBag": "Back to bag",
+    "contact": "Contact",
+    "email": "Email",
+    "emailInvalid": "Enter a valid email address.",
+    "phone": "Phone (optional)",
+    "phoneHint": "Only used for delivery questions.",
+    "delivery": "Delivery",
+    "deliveryMethod": "Delivery method",
+    "standard": "Standard shipping",
+    "standardHint": "3–7 business days",
+    "express": "Express shipping",
+    "expressHint": "1–3 business days",
+    "pickup": "Pick up in store",
+    "pickupHint": "Ready in about 2 hours. We email you when it is.",
+    "store": "Store",
+    "chooseStore": "Choose a store",
+    "storeRequired": "Choose a store for pickup.",
+    "continueToPayment": "Continue to payment",
+    "editDetails": "Edit details",
+    "payment": "Payment",
+    "secure": "Card details go straight to Stripe, our payment provider. We never see or store them.",
+    "pay": "Pay {{amount}}",
+    "paymentFailed": "The payment didn’t go through. Try again or use another payment method.",
+    "holdNote": "Your items are held for 15 minutes while you pay.",
+    "subtotal": "Subtotal",
+    "deliveryLine": "Delivery",
+    "total": "Total",
+    "totalAfterAddress": "Delivery and tax are added once you enter where it’s going.",
+    "paymentsUnavailable": "Online payment isn’t available right now, so checkout is paused. Your bag is saved."
+  },
+  "confirmation": {
+    "title": "Order confirmation",
+    "notFound": "We couldn’t find that order",
+    "order": "Order {{number}}",
+    "shipTo": "Shipping to",
+    "pickupAt": "Pickup at",
+    "keepShopping": "Keep shopping",
+    "confirmed": {
+      "heading": "Thanks, {{name}}. Your order is confirmed.",
+      "body": "We’ve emailed the details to {{email}}."
+    },
+    "pending": {
+      "heading": "Confirming your payment…",
+      "body": "This usually takes a few seconds. This page updates by itself, and we’ll email {{email}} once it’s confirmed."
+    },
+    "refunded": {
+      "heading": "This order was cancelled",
+      "body": "Your payment arrived after your items were released and they’ve sold out since. We’ve refunded you in full and emailed {{email}}."
+    },
+    "expired": {
+      "heading": "This order expired",
+      "body": "It wasn’t paid within 15 minutes, so the items went back on sale. Nothing was charged."
     }
   }
 }

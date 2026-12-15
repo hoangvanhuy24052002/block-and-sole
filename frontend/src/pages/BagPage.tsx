@@ -64,7 +64,14 @@ export function BagPage() {
               <aside aria-labelledby="bag-summary" className="flex flex-col gap-4 rounded-card bg-offwhite p-6 lg:sticky lg:top-32">
                 <h2 id="bag-summary" className="text-xl">{t('bag.summary')}</h2>
                 <BagSummary cart={cart.data} />
-                {!cart.data.readyForCheckout && <p className="text-sm font-semibold">{t('bag.fixLines')}</p>}
+                {cart.data.readyForCheckout ? (
+                  <Link to="/checkout" className={buttonClasses('primary', 'lg', true)}>{t('bag.checkout')}</Link>
+                ) : (
+                  <>
+                    <Button size="lg" fullWidth disabled aria-describedby="bag-fix-lines">{t('bag.checkout')}</Button>
+                    <p id="bag-fix-lines" className="text-sm font-semibold">{t('bag.fixLines')}</p>
+                  </>
+                )}
               </aside>
             </div>
           )}

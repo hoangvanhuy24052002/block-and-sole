@@ -10,6 +10,9 @@ import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
 const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const BrandsPage = lazy(() => import('@/pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
 const BagPage = lazy(() => import('@/pages/BagPage').then((m) => ({ default: m.BagPage })));
+const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const OrderConfirmationPage = lazy(() =>
+  import('@/pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })));
 const SizeGuidePage = lazy(() => import('@/pages/SizeGuidePage').then((m) => ({ default: m.SizeGuidePage })));
 const auth = () => import('@/pages/AuthPages');
 const SignInPage = lazy(() => auth().then((m) => ({ default: m.SignInPage })));
@@ -61,6 +64,8 @@ export const routes: RouteObject[] = [
           { path: 'products/:slug', element: <ProductPage /> },
           { path: 'size-guide', element: <SizeGuidePage /> },
           { path: 'bag', element: <BagPage /> },
+          { path: 'checkout', element: <CheckoutPage /> },
+          { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
           { path: 'sign-in', element: <SignInPage /> },
           { path: 'sign-in/two-step', element: <TwoStepPage /> },
           { path: 'register', element: <RegisterPage /> },

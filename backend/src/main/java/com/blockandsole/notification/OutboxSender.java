@@ -10,7 +10,6 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
@@ -33,15 +32,18 @@ public class OutboxSender {
     private final JavaMailSender mailSender;
     private final MailSettings settings;
     private final Clock clock;
+    private final java.util.Map<String, OutboxTaskHandler> handlers = new java.util.HashMap<>();
 
-    OutboxSender(JdbcClient jdbc, JavaMailSender mailSender, MailSettings settings, Clock clock) {
+    OutboxSender(JdbcClient jdbc, JavaMailSender mailSender, MailSettings settings, Clock clock,
+                 List<OutboxTaskHandler> taskHandlers) {
+        taskHandlers.forEach(h -> handlers.put(h.kind(), h));
         this.jdbc = jdbc;
         this.mailSender = mailSender;
         this.settings = settings;
         this.clock = clock;
     }
 
-    record Claimed(long id, String recipient, String subject, String bodyText, String bodyHtml, int attempts) {
+    record Claimed(long id, String kind, String recipient, String subject, String bodyText, String bodyHtml, int attempts) {
     }
 
     /** Sends every message that is due now. Returns how many were delivered. */
@@ -56,7 +58,7 @@ public class OutboxSender {
                             ORDER BY next_attempt_at, id
                             LIMIT :limit
                             FOR UPDATE SKIP LOCKED)
-                        RETURNING id, recipient, subject, body_text, body_html, attempts
+                        RETURNING id, kind, recipient, subject, body_text, body_html, attempts
                         """)
                 .param("claimedUntil", Timestamp.from(now.plus(CLAIM)))
                 .param("now", Timestamp.from(now))
@@ -67,10 +69,18 @@ public class OutboxSender {
         int sent = 0;
         for (Claimed message : batch) {
             try {
-                deliver(message);
+                if ("EMAIL".equals(message.kind())) {
+                    deliver(message);
+                } else {
+                    OutboxTaskHandler handler = handlers.get(message.kind());
+                    if (handler == null) {
+                        throw new IllegalStateException("No handler for outbox kind " + message.kind());
+                    }
+                    handler.handle(message.recipient(), message.subject());
+                }
                 markSent(message.id());
                 sent++;
-            } catch (MailException | MessagingException e) {
+            } catch (Exception e) {
                 markFailed(message, e);
             }
         }
@@ -104,7 +114,7 @@ public class OutboxSender {
         Duration delay = BACKOFF.get(Math.min(message.attempts() - 1, BACKOFF.size() - 1));
         String reason = error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
         // The id is enough to find the message; the recipient is personal data and stays out of logs.
-        log.warn("Email {} failed on attempt {}{}: {}", message.id(), message.attempts(),
+        log.warn("Outbox message {} failed on attempt {}{}: {}", message.id(), message.attempts(),
                 giveUp ? " (giving up)" : "", reason);
         jdbc.sql("""
                         UPDATE outbox_message

@@ -26,6 +26,8 @@ public enum ErrorCode {
     LIMIT_REACHED(HttpStatus.CONFLICT),
     OUT_OF_STOCK(HttpStatus.CONFLICT),
     COUPON_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY),
+    PAYMENTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
+    CHECKOUT_CHANGED(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

@@ -87,7 +87,9 @@ public class SecurityConfig {
                 .securityContext(context -> context.securityContextRepository(contextRepository))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
-                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
+                        // The only CSRF exemption: the payment webhook, whose signature is verified instead.
+                        .ignoringRequestMatchers("/api/v1/payments/stripe/webhook"))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -100,7 +102,8 @@ public class SecurityConfig {
                                 "/api/v1/content/home").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
-                        .requestMatchers("/api/v1/cart", "/api/v1/cart/**").permitAll()
+                        .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/stripe/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/session").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/logout", "/api/v1/auth/verify-email", "/api/v1/auth/password/forgot",

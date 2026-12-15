@@ -24,6 +24,21 @@ public class OutboxService {
         this.clock = clock;
     }
 
+    /**
+     * Queues provider work (kind such as {@code PAYMENT_REFUND}) in the caller's transaction, so it
+     * happens only if the change commits, and is retried until it succeeds.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueTask(String kind, String target, String reference) {
+        jdbc.sql("""
+                        INSERT INTO outbox_message (kind, recipient, subject, next_attempt_at, created_at)
+                        VALUES (:kind, :target, :ref, :now, :now)
+                        """)
+                .param("kind", kind).param("target", target).param("ref", reference)
+                .param("now", java.sql.Timestamp.from(clock.instant()))
+                .update();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueEmail(String recipient, EmailContent content) {
         EmailRenderer.Rendered rendered = renderer.render(content);

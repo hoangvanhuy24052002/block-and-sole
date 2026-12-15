@@ -109,6 +109,13 @@ public class StockService {
         throw new ApiException(ErrorCode.OUT_OF_STOCK, "There is not enough stock left for this size.");
     }
 
+    /** Units still held (ACTIVE) for a checkout reference. */
+    @Transactional(readOnly = true)
+    public int activeUnits(String reference) {
+        return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM stock_reservation WHERE reference = :r AND status = 'ACTIVE'")
+                .param("r", reference).query(Integer.class).single();
+    }
+
     /** Gives back every active reservation of a checkout (cancelled or failed payment). Returns units released. */
     @Transactional
     public int release(String reference) {

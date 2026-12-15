@@ -81,8 +81,21 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Bag: promo code field with reasons for a refused code, applied code with its status, standard delivery and "spend $X more", tax estimate by province, estimated total; coupon tries rate-limited
 - [x] Dev demo coupons: WELCOME10, SAVE20, FREESHIP, PAIRUP, MEMBER15 (docs/setup.md)
 - [x] Tests: backend 138 (26 new: 16 pricing unit tests, 10 integration incl. coupon races); frontend 57 unit (2 new); Playwright 23 (1 new: promo code and Ontario estimate; axe clean, screenshots at 1440 and 360)
-- [~] Automatic promotions (Phase 10), rewards (Phase 12) and gift cards (Phase 10) have their place in the calculation order but no data yet. First-order codes need orders (Phase 5b); until then they only require sign-in.
-- [ ] Phase 5b: checkout steps, checkout button and "Buy now", orders with three statuses and history, Stripe (`PaymentProvider`), verified webhooks, `Idempotency-Key`, Stripe outbox, order email, unpaid-order expiry
+- [~] Automatic promotions (Phase 10), rewards (Phase 12) and gift cards (Phase 10) have their place in the calculation order but no data yet. First-order codes still only require sign-in; checking past orders moves to Phase 6 with order history.
+
+### Phase 5b: Checkout, orders, Stripe ✅ (2026-12-15)
+- [x] Flyway V8: orders (copied prices, address, taxes), order status history, payments, processed provider events, checkout requests (idempotency), outbox tasks for the provider
+- [x] Checkout page for guests and customers: contact, standard / express / pickup in store, address with postal code checked against the province, server-priced summary, then Stripe's Payment Element (card data never reaches our server)
+- [x] Checkout button in the bag and the bag drawer; "Buy now" on the product page adds the size and opens checkout
+- [x] Orders keep the order status and the payment status separately, each change written to the history with its time (D38). Returns get their own record in Phase 11.
+- [x] `PaymentProvider` with Stripe (PaymentIntents, automatic payment methods); a fake provider exists only in tests (D39)
+- [x] Paid only by a verified webhook or a server-side check with Stripe; the return page alone never confirms. Webhook event ids are stored and handled once.
+- [x] `POST /api/v1/checkout` needs an `Idempotency-Key`: a double-click gives one order and one Stripe payment (also passed to Stripe as its idempotency key)
+- [x] No Stripe call or email inside a database transaction: cancellations and refunds go through the outbox with retries
+- [x] Unpaid orders expire after 15 minutes: stock hold and coupon use given back, Stripe payment cancelled. A payment arriving later holds the stock again and confirms, or, if it sold out, cancels, refunds in full automatically and emails the customer (D40).
+- [x] Order confirmation email; confirmation page that checks with Stripe and updates by itself while a payment is processing
+- [x] Tests: backend 148 (10 new: idempotent checkout with exact totals, forged and duplicate webhooks, server-side check, expiry and late payment both ways, input checks, status transitions, Stripe signature check with a real HMAC); frontend 64 unit (7 new); Playwright 24 (1 new: "Buy now" to checkout with BC tax; axe clean, screenshots at 1440 and 360)
+- [~] Real Stripe payments need the owner's test keys in `.env` (docs/setup.md). Without them checkout shows "payment unavailable" and stays paused; the full payment path was tested with the fake provider, not against Stripe.
 - [ ] Phase 6: Order history, tracking, invoices, reviews and ratings
 
 ## Priority 2: Business management

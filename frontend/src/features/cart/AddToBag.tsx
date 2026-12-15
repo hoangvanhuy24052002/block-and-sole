@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ShoppingBag } from 'lucide-react';
@@ -27,6 +28,22 @@ export function AddToBag({ sku, soldOut, remaining, onNeedSize }: {
   const max = Math.max(1, Math.min(MAX_PER_SIZE, remaining ?? MAX_PER_SIZE));
   const value = Math.min(quantity, max);
 
+  const navigate = useNavigate();
+  const [buying, setBuying] = useState(false);
+
+  const buyNow = () => {
+    if (!sku) {
+      onNeedSize();
+      return;
+    }
+    setBuying(true);
+    add.mutate({ sku, quantity: value }, {
+      onSuccess: () => navigate('/checkout'),
+      onError: (error) => toast.error(bagErrorMessage(t, error)),
+      onSettled: () => setBuying(false),
+    });
+  };
+
   const onClick = () => {
     if (!sku) {
       onNeedSize();
@@ -42,6 +59,7 @@ export function AddToBag({ sku, soldOut, remaining, onNeedSize }: {
   };
 
   return (
+    <>
     <div className="flex gap-2 max-lg:sticky max-lg:bottom-0 max-lg:z-10 max-lg:-mx-4 max-lg:border-t max-lg:border-line max-lg:bg-paper max-lg:px-4 max-lg:py-3">
       <label className="shrink-0">
         <span className="sr-only">{t('bag.quantity')}</span>
@@ -54,10 +72,16 @@ export function AddToBag({ sku, soldOut, remaining, onNeedSize }: {
           {Array.from({ length: max }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
-      <Button size="lg" fullWidth onClick={onClick} loading={add.isPending} disabled={Boolean(sku) && soldOut}
+      <Button size="lg" fullWidth onClick={onClick} loading={add.isPending && !buying} disabled={Boolean(sku) && soldOut}
         icon={sku && !soldOut ? <ShoppingBag aria-hidden="true" className="size-5" /> : undefined}>
         {!sku ? t('bag.selectSize') : soldOut ? t('catalog.soldOut') : t('bag.add')}
       </Button>
     </div>
+    {sku && !soldOut && (
+      <Button variant="secondary" size="lg" fullWidth onClick={buyNow} loading={buying} disabled={add.isPending && !buying}>
+        {t('bag.buyNow')}
+      </Button>
+    )}
+    </>
   );
 }

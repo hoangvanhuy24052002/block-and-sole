@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * SHA-256, so a database leak cannot be used to open someone's bag.
  */
 @Component
-class GuestCartCookie {
+public class GuestCartCookie {
 
     static final String NAME = "BSCART";
     private static final Pattern FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
@@ -33,7 +33,8 @@ class GuestCartCookie {
     }
 
     /** The hash of a well-formed cookie in the request, if any. */
-    Optional<String> read(HttpServletRequest request) {
+    /** The hash of the guest bag cookie, if the request has a valid one. */
+    public Optional<String> read(HttpServletRequest request) {
         Cookie[] cookies = request.getCookies();
         if (cookies == null) {
             return Optional.empty();
