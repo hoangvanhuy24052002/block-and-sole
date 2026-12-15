@@ -1,0 +1,28 @@
+# Design references: screenshots of other companies' sites, for study only (spec section 2)
+docs/references/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+*.class
+*.log
+hs_err_pid*
+
+# Node / Vite
+node_modules/
+dist/
+coverage/
+.vite/
+playwright-report/
+test-results/
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
