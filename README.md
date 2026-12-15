@@ -1,10 +1,49 @@
 # Block & Sole
 
-Full-stack footwear e-commerce platform for Canada (Java 21, Spring Boot 3, React, TypeScript, PostgreSQL, Redis, Docker).
+**THE CULTURE. THE COMFORT. THE SOLE.**
 
-- Specification: [BLOCK_AND_SOLE_PROMPT.md](BLOCK_AND_SOLE_PROMPT.md)
-- Agent instructions: [CLAUDE.md](CLAUDE.md)
+A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 3.5, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
 
-Design reference images live in `docs/references/` locally and are deliberately not committed.
+Current status: **Phase 1 (foundation) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
 
-Setup instructions will be added in Phase 1.
+## Quick start
+
+Needs Java 21, Node 26 and Docker Desktop. Full details in [docs/setup.md](docs/setup.md).
+
+```bash
+cp .env.example .env
+docker compose up -d
+cd backend  && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # http://localhost:8080
+cd frontend && npm install && npm run dev                                # http://localhost:5173
+```
+
+Or run everything in containers: `docker compose --profile app up -d --build`, then open http://localhost:8088.
+
+## Tests
+
+```bash
+cd backend  && ./mvnw verify            # integration tests on real PostgreSQL + Redis (Testcontainers)
+cd frontend && npm run typecheck && npm run lint && npm test && npm run build
+```
+
+## Documentation
+
+| | |
+|---|---|
+| [AGENTS.md](AGENTS.md) | Stack, commands, conventions, key rules |
+| [docs/architecture.md](docs/architecture.md) | How the system is put together |
+| [docs/api.md](docs/api.md) | API conventions, error codes, endpoints |
+| [docs/database.md](docs/database.md) | Schema rules and ER diagram |
+| [docs/design-system.md](docs/design-system.md) | Colours, type, components, logo |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Choices made and why |
+| [docs/PROGRESS.md](docs/PROGRESS.md) | Phase checklist |
+
+## Before launch
+
+- **Tax:** an accountant must verify every sales-tax rate and exemption (including the BC PST exemption for children's footwear) before the store takes real orders.
+- **Legal:** privacy, terms, returns and draw rules are drafts until reviewed by a lawyer.
+- **Spring Boot:** free support for 3.5 ended 2026-06-30. Upgrade to Spring Boot 4 or buy support ([D1](docs/DECISIONS.md)).
+
+## Brand note
+
+Block & Sole is an original brand. Its shopping features are modelled on how large Canadian sneaker retailers work, but it uses no other company's name, logo, styling, photos, wording or code. The reference images in `docs/references/` are for design study only and are not committed.

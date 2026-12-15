@@ -1,0 +1,100 @@
+/**
+ * The one HTTP client for the Block & Sole API.
+ * - Same-site requests with cookies (session lives in an HttpOnly cookie; nothing in localStorage).
+ * - Sends the CSRF token from the XSRF-TOKEN cookie on every unsafe request.
+ * - Turns RFC 9457 Problem Details into an ApiError with a stable `code`.
+ */
+
+export interface FieldError {
+  field: string;
+  code: string;
+  message: string;
+}
+
+export interface ProblemDetail {
+  type?: string;
+  title?: string;
+  status: number;
+  detail?: string;
+  code?: string;
+  requestId?: string;
+  errors?: FieldError[];
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly requestId: string | undefined;
+  readonly fieldErrors: FieldError[];
+
+  constructor(problem: ProblemDetail) {
+    super(problem.detail ?? problem.title ?? 'Request failed');
+    this.name = 'ApiError';
+    this.status = problem.status;
+    this.code = problem.code ?? (problem.status === 0 ? 'NETWORK_ERROR' : 'UNKNOWN');
+    this.requestId = problem.requestId;
+    this.fieldErrors = problem.errors ?? [];
+  }
+}
+
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+export const API_BASE = '/api/v1';
+
+export function readCookie(name: string): string | undefined {
+  const prefix = `${name}=`;
+  const found = document.cookie.split('; ').find((part) => part.startsWith(prefix));
+  return found ? decodeURIComponent(found.slice(prefix.length)) : undefined;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (UNSAFE_METHODS.has(method)) {
+    const token = readCookie('XSRF-TOKEN');
+    if (token) headers['X-XSRF-TOKEN'] = token;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      signal: options.signal,
+    });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
+    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' });
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const contentType = response.headers.get('Content-Type') ?? '';
+  const isJson = contentType.includes('json');
+
+  if (!response.ok) {
+    if (isJson) {
+      const problem = (await response.json()) as Partial<ProblemDetail>;
+      throw new ApiError({ ...problem, status: response.status });
+    }
+    throw new ApiError({
+      status: response.status,
+      code: response.status >= 500 ? 'INTERNAL_ERROR' : 'UNKNOWN',
+      detail: response.statusText || 'Request failed',
+      requestId: response.headers.get('X-Request-Id') ?? undefined,
+    });
+  }
+
+  return (isJson ? await response.json() : undefined) as T;
+}

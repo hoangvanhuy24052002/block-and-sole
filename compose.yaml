@@ -1,0 +1,67 @@
+# Local services for Block & Sole.
+#   docker compose up -d                  PostgreSQL, Redis and Mailpit (run the app with mvnw + npm)
+#   docker compose --profile app up -d    also builds and runs the backend and frontend in containers
+# Values come from .env (copy .env.example). Defaults below are for local development only.
+name: block-and-sole
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-blockandsole}
+      POSTGRES_USER: ${DB_USERNAME:-blockandsole}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-blockandsole}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    image: axllent/mailpit:v1
+    ports:
+      - "127.0.0.1:${MAIL_PORT:-1025}:1025"   # SMTP
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"   # web inbox: http://localhost:8025
+
+  backend:
+    profiles: ["app"]
+    build: ./backend
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      DB_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-blockandsole}
+      DB_USERNAME: ${DB_USERNAME:-blockandsole}
+      DB_PASSWORD: ${DB_PASSWORD:-blockandsole}
+      REDIS_HOST: redis
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      COOKIE_SECURE: "false"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  frontend:
+    profiles: ["app"]
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${APP_PORT:-8088}:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres-data:

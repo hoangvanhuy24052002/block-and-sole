@@ -1,0 +1,26 @@
+# Local development: plain HTTP on localhost, readable logs, API docs on.
+spring:
+  datasource:
+    password: ${DB_PASSWORD:blockandsole}
+
+app:
+  cookies:
+    secure: ${COOKIE_SECURE:false}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  structured:
+    format:
+      console: ""
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %5p [%X{requestId:-}] %logger{36} : %m%n"

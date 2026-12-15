@@ -1,0 +1,67 @@
+# AGENTS.md: Block & Sole
+
+Read `BLOCK_AND_SOLE_PROMPT.md` (the full spec) first. Status lives in `docs/PROGRESS.md`; choices and their reasons in `docs/DECISIONS.md`.
+
+## Stack
+
+| Layer | Choice (pinned in one place) |
+|---|---|
+| Backend | Java 21, Spring Boot **3.5.16** (`backend/pom.xml` parent), Maven wrapper 3.9.11 |
+| API docs | springdoc-openapi 2.10.2 (built against Boot 3.5.16) |
+| Database | PostgreSQL 17, Flyway, `ddl-auto=validate` |
+| Cache / sessions | Redis 8: Spring Session + Spring Cache |
+| Mail (local) | Mailpit (SMTP :1025, inbox http://localhost:8025) |
+| Frontend | React 19, TypeScript 6 (strict), Vite 8, Tailwind CSS 4, React Router 8, TanStack Query 5, Zustand 5, React Hook Form + Zod 4, Lucide, i18next |
+| Tests | JUnit 5 + Testcontainers (real PostgreSQL and Redis); Vitest 5 + Testing Library |
+| Node | 26 LTS (`frontend/.nvmrc`) |
+
+**React Router 8:** `RouterProvider` is imported from `react-router/dom`; everything else from `react-router`. There is no `react-router-dom`.
+
+## Commands
+
+```bash
+docker compose up -d                       # PostgreSQL, Redis, Mailpit
+cd backend  && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # API on :8080
+cd frontend && npm install && npm run dev  # storefront on :5173, proxies /api to :8080
+
+cd backend  && ./mvnw verify               # build + all tests (needs Docker for Testcontainers)
+cd frontend && npm run typecheck && npm run lint && npm test && npm run build
+cd frontend && npm run brand               # regenerate logo SVGs from src/components/brand/geometry.ts
+
+docker compose --profile app up -d --build # whole app in containers on http://localhost:8088
+```
+
+## Conventions
+
+**Backend**
+- Package by feature under `com.blockandsole.<feature>`; cross-cutting code in `shared/`. Each feature owns its controller, service, repository, entity, DTO and mapper.
+- Controllers are thin. Services own rules and `@Transactional` boundaries. Features call other features' **services**, never their repositories.
+- Entities and repositories are package-private. DTOs are Java records. Never return an entity.
+- REST under `/api/v1`. Successful responses return the resource directly. Lists are paginated with a maximum page size.
+- Errors: throw `ApiException(ErrorCode, message)`. `GlobalExceptionHandler` returns RFC 9457 Problem Details with `code`, `requestId` and `errors[]`. Add new codes to `ErrorCode`; never rename one.
+- Security is closed by default: a new endpoint is unreachable until `SecurityConfig` (or method security) opens it. Check permissions, not roles.
+- Money is `BigDecimal` / `NUMERIC(12,2)`. Time is `Instant` / `TIMESTAMPTZ`, UTC. Inject `java.time.Clock`; never call `Instant.now()` in business logic.
+- Every cache name goes in `CacheNames` **and** `CacheConfig.CACHE_TTLS`. Caches are transaction-aware (evict after commit). Redis failures fall through to PostgreSQL.
+- Migrations: `V<n>__<what>.sql`. Never edit an applied migration. Add tables in the phase that needs them. Constraints (FK, unique, check) live in the schema.
+- Do not call Stripe or send email inside a DB transaction: use the outbox (Phase 5).
+
+**Frontend**
+- `src/app` (router, providers), `components/ui` (design system), `components/brand`, `features/<feature>` (API hooks + feature components), `pages`, `layouts`, `lib`, `i18n`, `styles`.
+- Server data goes through TanStack Query and `lib/api.ts` only. Zustand is only for shared UI state (toasts, later the bag drawer).
+- Every user-facing string goes in `src/i18n/en.json`. No hardcoded copy in components (except the dev-only `/design-system` page).
+- Use design tokens (`bg-ink`, `text-steel`, `rounded-control`...). Tailwind's default palette is disabled on purpose.
+- Every screen has loading, empty, error and success states. No control that does nothing: a feature's header icon or nav entry ships with the feature.
+- Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
+
+## Key business rules (summary; the spec wins)
+
+- PostgreSQL is the source of truth for carts, orders, stock and points. Redis never holds the only copy.
+- The server calculates all totals; ignore prices from the browser.
+- Stock: `available = on_hand - reserved`; reserve only when payment starts (15 min); last pair = exactly one reservation.
+- Only a verified webhook marks an order paid. Checkout needs an `Idempotency-Key`.
+- Reference images in `docs/references/` are for study only and are git-ignored. Never ship or copy them.
+- Based on Foot Locker Canada for features only: never use its name, branding, photos, wording or code.
+
+## Workflow
+
+One phase at a time (spec section 21). After each phase: build, run all tests, update `docs/PROGRESS.md` and docs, list changed files, say how to see the result, suggest a commit message, and stop for "next". Do not push.

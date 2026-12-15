@@ -1,0 +1,55 @@
+# Architecture
+
+A modular monolith: one Spring Boot application organised **by feature**, one React SPA, PostgreSQL as the source of truth, Redis for sessions, rate limits and caches.
+
+```
+Browser ──► one site ──┬─ /        React SPA (Vite dev server, or nginx in containers)
+                       └─ /api/**  Spring Boot (:8080)
+                                      ├── PostgreSQL 17  (all business data, Flyway)
+                                      ├── Redis 8        (sessions, caches; never the only copy)
+                                      └── SMTP (Mailpit locally)
+```
+
+## Backend (`backend/src/main/java/com/blockandsole`)
+
+| Package | Phase 1 contents |
+|---|---|
+| `shared/config` | `SecurityConfig`, `CacheConfig` + `CacheNames`, `AppProperties` (`app.*`), `TimeConfig` (UTC `Clock`) |
+| `shared/error` | `ErrorCode`, `ApiException`, `Problems`, `GlobalExceptionHandler` |
+| `shared/web` | `RequestIdFilter` |
+| `settings` | `Setting` entity, repository, `SettingService` (cached `SiteInfo`), `SiteController` |
+
+Feature packages from the spec (`catalog`, `search`, `inventory`, `cart`, `checkout`, `order`...) are created by the phase that needs them, each with its own controller, service, repository, entity, DTO and mapper.
+
+**Rules:** controllers are thin; services own transactions; DTOs are records; entities never leave their package; features talk through services.
+
+### Request flow
+1. `RequestIdFilter` assigns or keeps `X-Request-Id` and puts it in the logging context.
+2. Spring Session loads the session from Redis, but only when a `BSSESSION` cookie is present.
+3. Spring Security: CORS, CSRF (`XSRF-TOKEN` cookie / `X-XSRF-TOKEN` header), authorisation. Failures become Problem Details.
+4. Controller → service (`@Transactional`, `@Cacheable`) → repository.
+5. Exceptions → `GlobalExceptionHandler` → `application/problem+json`.
+
+### Caching
+Redis cache manager, JSON values, prefix `bs:cache:`. Every cache has a TTL (`CacheConfig.CACHE_TTLS`, default 10 min). The cache manager is transaction-aware, so evictions happen after commit. `CacheErrorHandler` logs failures and falls through to PostgreSQL.
+
+### Observability
+Actuator `health` (liveness/readiness probes; db and redis), `metrics`, `prometheus`. ECS-structured JSON logs (with `requestId`) by default; readable logs in the `dev` profile.
+
+## Frontend (`frontend/src`)
+
+| Folder | Purpose |
+|---|---|
+| `app/` | Router (data router, React Router 8), QueryClient |
+| `components/ui/` | Design system components |
+| `components/brand/` | Logo geometry and components |
+| `features/<name>/` | API hooks and feature components (`site/useSiteInfo`) |
+| `layouts/` | `StorefrontLayout`, header, announcement bar, footer |
+| `pages/` | Route pages, 404/500 |
+| `lib/` | `api.ts` (fetch client), `cn`, `usePageTitle` |
+| `i18n/` | i18next setup and `en.json` |
+| `styles/` | Tailwind 4 theme tokens and base styles |
+
+Data flow: component → TanStack Query hook → `lib/api.ts` (`/api/v1`, same-origin cookies, CSRF header, Problem Details → `ApiError`). Zustand only for UI state (toasts).
+
+The admin interface (Phase 7) is a separate bundle under `/admin`.

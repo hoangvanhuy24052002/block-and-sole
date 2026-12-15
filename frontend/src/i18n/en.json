@@ -1,0 +1,57 @@
+{
+  "brand": {
+    "name": "Block & Sole",
+    "slogan": "THE CULTURE. THE COMFORT. THE SOLE.",
+    "homeLink": "Block & Sole home"
+  },
+  "a11y": {
+    "skipToContent": "Skip to main content",
+    "close": "Close",
+    "loading": "Loading",
+    "dismissNotification": "Dismiss notification",
+    "notifications": "Notifications",
+    "openMenu": "Open menu"
+  },
+  "home": {
+    "title": "Sneakers and footwear for Canada",
+    "heroHeadline": "Step into what's next.",
+    "heroBody": "Footwear for the street, the court and every block in between.",
+    "heroKicker": "The culture. The comfort.",
+    "heroEyebrow": "Sneakers and footwear · Canada",
+    "heroPanelTitle": "The sole.",
+    "pillarsTitle": "Built on the block.",
+    "pillarsIntro": "Three things every pair on our shelves has to earn.",
+    "pillars": {
+      "culture": {
+        "title": "The culture",
+        "body": "Courts, skate spots, city sidewalks. The styles people actually wear, from heritage runners to the next release."
+      },
+      "comfort": {
+        "title": "The comfort",
+        "body": "Cushioning, fit and support come first. Every pair should feel as good at the end of the day as it looks at the start."
+      },
+      "sole": {
+        "title": "The sole",
+        "body": "The part that meets the street. Built to handle Canadian weather, long commutes and four seasons of wear."
+      }
+    }
+  },
+  "footer": {
+    "contact": "Questions? Email us at",
+    "copyright": "© {{year}} Block & Sole. Prices in {{currency}}.",
+    "unavailable": "Store details are temporarily unavailable."
+  },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This page has stepped out. Check the address, or head back to the homepage.",
+    "serverTitle": "Something went wrong",
+    "serverBody": "We couldn't load this page. Please try again in a moment.",
+    "reference": "Reference: {{id}}",
+    "backHome": "Back to homepage",
+    "tryAgain": "Try again",
+    "network": "We can't reach Block & Sole right now. Check your connection and try again."
+  },
+  "designSystem": {
+    "title": "Design system"
+  }
+}
