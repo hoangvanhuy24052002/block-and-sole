@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Import;
 /** Full application context against Testcontainers PostgreSQL and Redis. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest(properties = {"app.cookies.secure=false", "logging.structured.format.console="})
+@SpringBootTest(properties = {"app.cookies.secure=false", "logging.structured.format.console=",
+        "app.storage.local.root=target/test-media"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

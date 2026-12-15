@@ -68,7 +68,11 @@ public class SecurityConfig {
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/site").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/site", "/api/v1/navigation", "/api/v1/brands",
+                                "/api/v1/size-chart", "/api/v1/products", "/api/v1/products/*",
+                                "/api/v1/products/*/availability", "/api/v1/search", "/api/v1/search/*",
+                                "/api/v1/content/home").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()

@@ -42,7 +42,7 @@ export function Button({
       ) : (
         icon
       )}
-      <span>{children}</span>
+      <span className="inline-flex items-center gap-2 whitespace-nowrap">{children}</span>
       {loading && <span className="sr-only">{t('a11y.loading')}</span>}
     </button>
   );

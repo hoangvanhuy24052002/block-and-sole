@@ -12,12 +12,17 @@ Browser ──► one site ──┬─ /        React SPA (Vite dev server, or 
 
 ## Backend (`backend/src/main/java/com/blockandsole`)
 
-| Package | Phase 1 contents |
+| Package | Contents |
 |---|---|
 | `shared/config` | `SecurityConfig`, `CacheConfig` + `CacheNames`, `AppProperties` (`app.*`), `TimeConfig` (UTC `Clock`) |
 | `shared/error` | `ErrorCode`, `ApiException`, `Problems`, `GlobalExceptionHandler` |
 | `shared/web` | `RequestIdFilter` |
 | `settings` | `Setting` entity, repository, `SettingService` (cached `SiteInfo`), `SiteController` |
+| `shared/storage` (Phase 2) | `StorageService` with `LocalStorageService` (resized JPEG copies, served at `/media/**`) and `CloudinaryStorageService`; `ImageInspector` (type sniffing, size and pixel limits, metadata stripping) |
+| `catalog` (Phase 2) | Read models over `JdbcClient`: navigation, brands, size chart, product lists with facets (`ProductListSql`, `ProductFilter`), product detail and live availability; `ProductImageService`, `PublishRule` |
+| `search` (Phase 2) | Full-text plus trigram search, suggestions, popular searches |
+| `content` (Phase 2) | Homepage sections and rails, campaign media assets |
+| `devseed` (Phase 2, dev only) | Demo catalogue and campaign seeders; `--app.verify-images=true` check |
 
 Feature packages from the spec (`catalog`, `search`, `inventory`, `cart`, `checkout`, `order`...) are created by the phase that needs them, each with its own controller, service, repository, entity, DTO and mapper.
 

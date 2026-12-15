@@ -50,6 +50,11 @@ services:
       MAIL_HOST: mailpit
       MAIL_PORT: 1025
       COOKIE_SECURE: "false"
+      MEDIA_ROOT: /data/media
+      SEED_IMAGES_DIR: /seed-images
+    volumes:
+      - media:/data/media
+      - ./seed-images:/seed-images:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -65,3 +70,4 @@ services:
 
 volumes:
   postgres-data:
+  media:

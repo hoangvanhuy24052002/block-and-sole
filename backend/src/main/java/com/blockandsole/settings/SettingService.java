@@ -29,7 +29,8 @@ public class SettingService {
                 announcement == null || announcement.isBlank() ? null : announcement,
                 required(values, "store.support-email"),
                 required(values, "store.country"),
-                required(values, "store.currency"));
+                required(values, "store.currency"),
+                required(values, "store.delivery-note"));
     }
 
     private static String required(Map<String, String> values, String key) {

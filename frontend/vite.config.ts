@@ -17,10 +17,12 @@ export default defineConfig({
     // Same-site setup: the browser only ever talks to :5173, so session cookies stay first-party.
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false },
+      '/media': { target: apiTarget, changeOrigin: false },
     },
   },
   test: {
     environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
     globals: false,
     setupFiles: ['./src/test/setup.ts'],
     css: false,

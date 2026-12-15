@@ -6,6 +6,8 @@ spring:
 app:
   cookies:
     secure: ${COOKIE_SECURE:false}
+  seed:
+    enabled: ${SEED_ENABLED:true}
 
 springdoc:
   api-docs:

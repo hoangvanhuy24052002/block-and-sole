@@ -42,7 +42,10 @@ App on http://localhost:8088 (nginx serves the SPA and proxies `/api` to the bac
 ```bash
 cd backend  && ./mvnw verify
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
+cd frontend && npm run e2e     # Playwright: needs the API and dev server running
 ```
+
+`npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
 
 ## Ports in use?
 Change `DB_PORT`, `REDIS_PORT`, `MAIL_PORT`, `MAILPIT_UI_PORT` or `APP_PORT` in `.env`. If you move PostgreSQL, update `DB_URL` too.
@@ -54,4 +57,12 @@ docker compose down -v && docker compose up -d
 Flyway recreates the schema on the next backend start.
 
 ## Demo data
-None yet. Seed data for development arrives in Phase 2 (catalogue) and Phase 3 (demo logins, local only).
+With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLED=true`): 16 invented brands, 62 products, stock at three locations, homepage sections. It is safe to run again: rows are upserted and unchanged images are skipped.
+
+- **Product images** go in `seed-images/products/`, named as in `docs/IMAGE_MANIFEST.csv`. Prompts are in `docs/IMAGE_PROMPTS.md`. A product stays a draft (hidden) until its required images exist; restart the backend after adding images.
+- **Campaign photos** go in `seed-images/campaign/`, each with an entry in `credits.json` (file, alt, source, licence, credit, creditUrl). Without one, the section shows the block-grid design.
+- To regenerate the catalogue JSON, manifest and prompts after editing `seed/catalogue.ts`: `node seed/build.ts`.
+- Check every stored image is present and readable: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--app.verify-images=true` (exits 1 on problems).
+- Uploaded images are stored under `backend/data/media` (git-ignored). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
+
+Demo logins arrive in Phase 3 (local only).

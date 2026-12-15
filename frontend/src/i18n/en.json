@@ -10,31 +10,19 @@
     "loading": "Loading",
     "dismissNotification": "Dismiss notification",
     "notifications": "Notifications",
-    "openMenu": "Open menu"
+    "openMenu": "Open menu",
+    "breadcrumbs": "Breadcrumb"
   },
   "home": {
     "title": "Sneakers and footwear for Canada",
-    "heroHeadline": "Step into what's next.",
-    "heroBody": "Footwear for the street, the court and every block in between.",
-    "heroKicker": "The culture. The comfort.",
-    "heroEyebrow": "Sneakers and footwear · Canada",
-    "heroPanelTitle": "The sole.",
-    "pillarsTitle": "Built on the block.",
-    "pillarsIntro": "Three things every pair on our shelves has to earn.",
-    "pillars": {
-      "culture": {
-        "title": "The culture",
-        "body": "Courts, skate spots, city sidewalks. The styles people actually wear, from heritage runners to the next release."
-      },
-      "comfort": {
-        "title": "The comfort",
-        "body": "Cushioning, fit and support come first. Every pair should feel as good at the end of the day as it looks at the start."
-      },
-      "sole": {
-        "title": "The sole",
-        "body": "The part that meets the street. Built to handle Canadian weather, long commutes and four seasons of wear."
-      }
-    }
+    "newArrivals": "New arrivals",
+    "shopByCategory": "Shop by category",
+    "trending": "Trending now",
+    "trendingIntro": "Picked by our team this week.",
+    "upcoming": "Upcoming releases",
+    "featuredBrands": "Featured brands",
+    "specialOffers": "Special offers",
+    "viewAll": "View all"
   },
   "footer": {
     "contact": "Questions? Email us at",
@@ -49,9 +37,182 @@
     "reference": "Reference: {{id}}",
     "backHome": "Back to homepage",
     "tryAgain": "Try again",
-    "network": "We can't reach Block & Sole right now. Check your connection and try again."
+    "network": "We can't reach Block & Sole right now. Check your connection and try again.",
+    "loadFailed": "We couldn't load this. Please try again."
   },
   "designSystem": {
     "title": "Design system"
+  },
+  "nav": {
+    "main": "Main",
+    "menu": "Menu",
+    "openMenu": "Open menu",
+    "newArrivals": "New arrivals",
+    "brands": "Brands",
+    "releases": "Releases",
+    "sale": "Sale",
+    "shopAll": "Shop all {{name}}",
+    "allBrands": "All brands A–Z",
+    "featuredBrands": "Featured",
+    "back": "Back"
+  },
+  "search": {
+    "label": "Search",
+    "open": "Open search",
+    "placeholder": "Search shoes, brands, styles",
+    "clear": "Clear search",
+    "suggestions": "Search suggestions",
+    "recent": "Recent searches",
+    "popular": "Popular searches",
+    "searches": "Searches",
+    "categories": "Categories",
+    "brands": "Brands",
+    "products": "Products",
+    "noSuggestions": "No matches yet. Press Enter to search.",
+    "clearRecent": "Clear recent searches",
+    "resultsFor": "Results for “{{query}}”",
+    "emptyTitle": "What are you looking for?",
+    "emptyBody": "Search by name, brand, colour, style code or category.",
+    "didYouMean": "Did you mean",
+    "noResultsTitle": "No results for “{{query}}”",
+    "tryPopular": "Try:"
+  },
+  "catalog": {
+    "loading": "Loading",
+    "productCount_one": "{{count}} product",
+    "productCount_other": "{{count}} products",
+    "colours_one": "{{count}} colour",
+    "colours_other": "{{count}} colours",
+    "sale": "Sale",
+    "new": "New",
+    "soldOut": "Sold out",
+    "comingSoon": "Coming soon",
+    "salePrice": "Sale price",
+    "regularPrice": "Regular price",
+    "percentOff": "{{percent}}% off",
+    "gridView": "Grid density",
+    "viewGrid": "Show more products per row",
+    "viewLarge": "Show larger products",
+    "sort": {
+      "relevance": "Best match",
+      "recommended": "Recommended",
+      "newest": "Newest",
+      "price-asc": "Price: low to high",
+      "price-desc": "Price: high to low",
+      "discount": "Biggest discount"
+    },
+    "showing": "Showing {{shown}} of {{total}}",
+    "loadMore": "Load more",
+    "emptyTitle": "Nothing here yet",
+    "emptyBody": "New styles are on their way. Check back soon.",
+    "emptyFilteredBody": "No products match these filters. Remove one or clear them all.",
+    "browseNew": "Browse new arrivals",
+    "badFilters": "Some filters in this link are not valid.",
+    "sortButton": "Sort"
+  },
+  "filters": {
+    "title": "Filter",
+    "category": "Category",
+    "gender": "Gender",
+    "width": "Width",
+    "brand": "Brand",
+    "colour": "Colour",
+    "price": "Price",
+    "material": "Material",
+    "activity": "Activity",
+    "more": "Availability and offers",
+    "onSale": "On sale",
+    "inStock": "In stock online",
+    "active": "Active filters",
+    "clearAll": "Clear all",
+    "remove": "Remove filter: {{label}}",
+    "show_one": "Show {{count}} product",
+    "show_other": "Show {{count}} products",
+    "productCount_one": "{{count}} product",
+    "productCount_other": "{{count}} products",
+    "sizeChip": "Size {{size}} ({{system}})"
+  },
+  "colours": {
+    "black": "Black",
+    "white": "White",
+    "grey": "Grey",
+    "beige": "Beige",
+    "brown": "Brown",
+    "red": "Red",
+    "orange": "Orange",
+    "yellow": "Yellow",
+    "green": "Green",
+    "blue": "Blue",
+    "navy": "Navy",
+    "purple": "Purple",
+    "pink": "Pink",
+    "multi": "Multicolour"
+  },
+  "product": {
+    "gallery": "{{name}} images",
+    "imageOf": "Image {{n}} of {{count}}",
+    "previousImage": "Previous image",
+    "nextImage": "Next image",
+    "zoom": "View larger",
+    "thumbnails": "Image thumbnails",
+    "showImage": "Show image {{n}}",
+    "illustrative": "Illustrative image",
+    "colour": "Colour",
+    "colours": "Colours",
+    "width": "Width",
+    "widths": {
+      "NARROW": "Narrow",
+      "STANDARD": "Standard",
+      "WIDE": "Wide",
+      "EXTRA_WIDE": "Extra wide"
+    },
+    "sizeSystem": "Sizes in",
+    "sizeGuide": "Size guide",
+    "chooseSize": "Choose a size",
+    "onlyLeft_one": "Only {{count}} left",
+    "onlyLeft_other": "Only {{count}} left",
+    "inStock": "In stock",
+    "stockUnavailable": "Stock levels are unavailable right now.",
+    "releases": "Releases {{date}}",
+    "countdown": "{{days}}d {{hours}}h {{minutes}}m to go",
+    "details": "Details",
+    "materialsFit": "Materials and fit",
+    "yes": "Yes",
+    "spec": {
+      "upper": "Upper",
+      "sole": "Sole",
+      "closure": "Closure",
+      "cushioning": "Cushioning",
+      "activity": "Activity",
+      "waterproof": "Waterproof",
+      "fit": "Fit"
+    },
+    "related": "You may also like",
+    "recentlyViewed": "Recently viewed",
+    "sizeSoldOut": "This size is sold out online."
+  },
+  "sizeGuide": {
+    "title": "Size guide",
+    "intro": "Approximate conversions. Sizes vary by brand, so check the fit note on each product.",
+    "systems": {
+      "US_M": "Men's",
+      "US_W": "Women's",
+      "US_Y": "Big kids' (3.5Y–7Y)",
+      "US_C": "Little kids' and toddlers (2C–3Y)"
+    },
+    "us": "US",
+    "usMen": "US men's",
+    "usWomen": "US women's",
+    "cm": "Foot length (cm)",
+    "note": "Between sizes? Go half a size up for thick socks or wide feet.",
+    "measureTitle": "Measure your foot",
+    "measure1": "Stand on a sheet of paper with your heel against a wall.",
+    "measure2": "Mark the tip of your longest toe and measure from the wall to the mark.",
+    "measure3": "Use the longer foot and match the length to the CM column."
+  },
+  "brandsPage": {
+    "title": "Brands A–Z",
+    "empty": "No brands to show yet.",
+    "jump": "Jump to letter"
   }
 }

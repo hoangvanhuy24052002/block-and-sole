@@ -9,6 +9,7 @@ export interface SiteInfo {
   supportEmail: string;
   country: string;
   currency: string;
+  deliveryNote: string;
 }
 
 export const siteInfoQuery = {

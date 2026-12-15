@@ -27,6 +27,8 @@ cd frontend && npm install && npm run dev  # storefront on :5173, proxies /api t
 cd backend  && ./mvnw verify               # build + all tests (needs Docker for Testcontainers)
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run brand               # regenerate logo SVGs from src/components/brand/geometry.ts
+cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots) + axe; needs the stack running
+node seed/build.ts                         # regenerate seed catalogue JSON, image manifest and prompts
 
 docker compose --profile app up -d --build # whole app in containers on http://localhost:8088
 ```

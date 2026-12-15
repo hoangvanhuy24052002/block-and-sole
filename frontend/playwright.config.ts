@@ -1,0 +1,18 @@
+import { defineConfig, devices } from '@playwright/test';
+
+/**
+ * Browser checks against a running stack (API on :8080, Vite on :5173). Start them first;
+ * see docs/setup.md. BASE_URL points the checks at another environment.
+ */
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: 0,
+  reporter: [['list']],
+  use: {
+    baseURL: process.env.BASE_URL ?? 'http://localhost:5173',
+    trace: 'retain-on-failure',
+  },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+});

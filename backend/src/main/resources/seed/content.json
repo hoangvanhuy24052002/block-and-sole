@@ -1,0 +1,39 @@
+{
+  "sections": [
+    {
+      "key": "home-hero",
+      "type": "HERO",
+      "position": 0,
+      "eyebrow": "New season",
+      "headline": "Step into what's next.",
+      "verticalText": "The culture. The comfort.",
+      "panelTitle": "The sole.",
+      "body": "Fresh pairs for city streets, long runs and cold mornings, with free standard shipping on orders of $99 or more.",
+      "ctaLabel": "Shop new arrivals",
+      "ctaHref": "/new-arrivals",
+      "primaryImage": "hero-street.jpg"
+    },
+    {
+      "key": "editorial-winter",
+      "type": "EDITORIAL",
+      "position": 10,
+      "eyebrow": "Built for the cold",
+      "headline": "Winter, handled.",
+      "body": "Waterproof boots rated for real Canadian winters, from snowbank to subway.",
+      "ctaLabel": "Shop winter boots",
+      "ctaHref": "/men/winter-boots",
+      "primaryImage": "editorial-winter.jpg"
+    },
+    {
+      "key": "editorial-run",
+      "type": "EDITORIAL",
+      "position": 20,
+      "eyebrow": "Run your city",
+      "headline": "Miles start here.",
+      "body": "Cushioned road shoes and grippy trail pairs for every pace.",
+      "ctaLabel": "Shop running",
+      "ctaHref": "/men/running",
+      "primaryImage": "editorial-run.jpg"
+    }
+  ]
+}

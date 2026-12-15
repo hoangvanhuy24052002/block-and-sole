@@ -26,3 +26,6 @@ test-results/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local media storage (development uploads)
+backend/data/

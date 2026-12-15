@@ -35,7 +35,8 @@ class SiteControllerTest {
                 .andExpect(jsonPath("$.slogan").value("THE CULTURE. THE COMFORT. THE SOLE."))
                 .andExpect(jsonPath("$.currency").value("CAD"))
                 .andExpect(jsonPath("$.country").value("CA"))
-                .andExpect(jsonPath("$.announcement").isNotEmpty());
+                .andExpect(jsonPath("$.announcement").isNotEmpty())
+                .andExpect(jsonPath("$.deliveryNote").isNotEmpty());
     }
 
     @Test

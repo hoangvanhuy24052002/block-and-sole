@@ -1,7 +1,7 @@
 package com.blockandsole.shared.config;
 
-import java.time.Duration;
-import java.util.Map;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.cache.RedisCacheManagerBuilderCustomizer;
@@ -11,8 +11,11 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.cache.RedisCacheWriter;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 
 /**
@@ -25,10 +28,6 @@ public class CacheConfig implements CachingConfigurer {
 
     private static final Logger log = LoggerFactory.getLogger(CacheConfig.class);
 
-    /** Cache names with their own expiry. Add new caches here so none is left without a TTL. */
-    public static final Map<String, Duration> CACHE_TTLS = Map.of(
-            CacheNames.SITE_INFO, Duration.ofMinutes(5));
-
     private final AppProperties properties;
 
     public CacheConfig(AppProperties properties) {
@@ -40,16 +39,23 @@ public class CacheConfig implements CachingConfigurer {
         return RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(properties.cache().defaultTtl())
                 .disableCachingNullValues()
-                .prefixCacheNameWith("bs:cache:")
-                .serializeValuesWith(SerializationPair.fromSerializer(
-                        GenericJackson2JsonRedisSerializer.builder().build()));
+                .prefixCacheNameWith("bs:cache:");
     }
 
     @Bean
-    RedisCacheManagerBuilderCustomizer redisCacheManagerCustomizer(RedisCacheConfiguration base) {
+    RedisCacheManagerBuilderCustomizer redisCacheManagerCustomizer(RedisCacheConfiguration base, ObjectMapper objectMapper,
+                                                                    List<CacheDefinition> definitions,
+                                                                    RedisConnectionFactory connectionFactory) {
         return builder -> {
+            // SCAN instead of KEYS when a whole cache is cleared, so Redis never blocks on a large keyspace.
+            builder.cacheWriter(RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(500)));
             builder.transactionAware(); // evictions and puts run after the surrounding commit
-            CACHE_TTLS.forEach((name, ttl) -> builder.withCacheConfiguration(name, base.entryTtl(ttl)));
+            builder.disableCreateOnMissingCache(); // an undeclared cache is a bug, not a cache without expiry
+            for (CacheDefinition d : definitions) {
+                var serializer = new Jackson2JsonRedisSerializer<>(objectMapper, d.type());
+                builder.withCacheConfiguration(d.name(),
+                        base.entryTtl(d.ttl()).serializeValuesWith(SerializationPair.fromSerializer(serializer)));
+            }
         };
     }
 

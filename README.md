@@ -4,7 +4,7 @@
 
 A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 3.5, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
 
-Current status: **Phase 1 (foundation) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
+Current status: **Phase 2 (catalogue, search, storefront) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -24,6 +24,7 @@ Or run everything in containers: `docker compose --profile app up -d --build`, t
 ```bash
 cd backend  && ./mvnw verify            # integration tests on real PostgreSQL + Redis (Testcontainers)
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
+cd frontend && npm run e2e              # Playwright screenshots + axe checks against the running stack
 ```
 
 ## Documentation
