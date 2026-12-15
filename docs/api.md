@@ -191,3 +191,23 @@ A wrong code is 400 `VALIDATION_FAILED` on field `code` or `recoveryCode` (code 
 | `DELETE /api/v1/wishlist/items/{id}` | | 204; another customer's item is 404 |
 
 Item: `{id, slug?, name, brand, colourway, styleCode, sku?, size?, price?, regularPrice?, discountPercent, currency?, state, image?, addedAt}`. `state` is `AVAILABLE`, `SIZE_SOLD_OUT`, `SOLD_OUT`, `COMING_SOON` or `UNAVAILABLE`; an unavailable item has no `slug`, price or image.
+
+### Bag (Phase 4): public; signed in uses the account's bag, otherwise the `BSCART` cookie
+
+Responses are `no-store` and every write returns the whole bag.
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/v1/cart` | | `CartView`; an empty bag when there is none (reading never creates one) |
+| `POST /api/v1/cart/items` | `{sku, quantity?}` (1–10) | `CartView`; adds to a line of the same size. Sets the guest cookie on a guest's first add |
+| `PATCH /api/v1/cart/items/{id}` | `{quantity?, sku?, savedForLater?}` | `CartView`; `sku` switches to another size or colour of the same product (combines with a line already holding it) |
+| `DELETE /api/v1/cart/items/{id}` | | `CartView` |
+| `POST /api/v1/cart/notice/dismiss` | | `CartView` without `notice` |
+
+Errors: 409 `OUT_OF_STOCK` (more than is left), 409 `LIMIT_REACHED` (10 per size, 50 lines), 409 `CONFLICT` (not released yet), 404 for unknown or hidden products and for another visitor's line, 429 for too many new guest bags.
+
+`CartView`: `{items, savedForLater, itemCount, subtotal, savings, currency, readyForCheckout, notice?, maxQuantity, maxLines}`. `notice` is `MERGE_CAPPED` after sign-in combined two bags and lowered a quantity.
+
+Line: `{id, sku, size, sizeSystem, width, slug?, name, brand, colourway, styleCode, image?, unitPrice?, regularPrice?, discountPercent, priceSeen, lineTotal?, quantity, maxQuantity, remaining?, state, savedForLater}`. `state` is `AVAILABLE`, `NOT_ENOUGH_STOCK`, `SOLD_OUT` or `UNAVAILABLE` (no longer sold: no link, price or image). `remaining` is set when 3 or fewer are left. Totals count only lines in the bag that can be bought.
+
+`POST /api/v1/wishlist/items/{id}/move-to-bag` (`wishlist.manage`): puts one pair of the saved size in the bag and removes it from the wishlist; 409 `CONFLICT` when the item has no size. Returns the wishlist.

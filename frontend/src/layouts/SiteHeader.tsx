@@ -11,6 +11,7 @@ import { useNavigation } from '@/features/catalog/queries';
 import type { BrandLink, NavDepartment } from '@/features/catalog/types';
 import { SearchBox } from '@/features/search/SearchBox';
 import { AccountMenu } from '@/features/auth/AccountMenu';
+import { BagLink } from '@/features/cart/BagLink';
 
 /** Thin bar above the header. Text is managed in admin; an empty value hides it. */
 export function AnnouncementBar() {
@@ -53,8 +54,7 @@ function useMenu(): { entries: MenuEntry[]; loading: boolean } {
 
 /**
  * Black utility bar (search left, centred logo) and a white navigation row with mega menus. On
- * scroll it collapses to one slim row. The account menu is on the right; wishlist and bag join in
- * Phases 3b and 4, so the header never shows a control that does nothing.
+ * scroll it collapses to one slim row. The account menu (with the wishlist) and the bag are on the right.
  */
 export function SiteHeader() {
   const { t } = useTranslation();
@@ -84,14 +84,14 @@ export function SiteHeader() {
       <div className="on-dark bg-charcoal text-paper">
         <div
           className={cn(
-            'mx-auto grid max-w-[90rem] grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 transition-[height] duration-200 sm:px-8',
+            'mx-auto grid max-w-[90rem] grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 transition-[height] duration-200 sm:gap-4 sm:px-8',
             scrolled ? 'h-12' : 'h-14 lg:h-16',
           )}
         >
           <div className="flex items-center gap-1">
             <button
               type="button"
-              className="rounded-control p-2 lg:hidden"
+              className="rounded-control p-1.5 sm:p-2 lg:hidden"
               aria-label={t('nav.openMenu')}
               aria-haspopup="dialog"
               onClick={() => setDrawer(true)}
@@ -100,7 +100,7 @@ export function SiteHeader() {
             </button>
             <button
               type="button"
-              className="rounded-control p-2 lg:hidden"
+              className="rounded-control p-1.5 sm:p-2 lg:hidden"
               aria-label={t('search.open')}
               aria-haspopup="dialog"
               onClick={() => setMobileSearch(true)}
@@ -112,10 +112,11 @@ export function SiteHeader() {
             </div>
           </div>
           <Link to="/" aria-label={t('brand.homeLink')} className="rounded-control p-1">
-            <Wordmark tone="light" className={cn('w-auto transition-[height] duration-200', scrolled ? 'h-3.5' : 'h-4 lg:h-5')} />
+            <Wordmark tone="light" className={cn('w-auto transition-[height] duration-200', scrolled ? 'h-3 sm:h-3.5' : 'h-3 sm:h-4 lg:h-5')} />
           </Link>
-          <div className="flex items-center justify-end">
+          <div className="flex items-center justify-end sm:gap-1">
             <AccountMenu />
+            <BagLink />
           </div>
         </div>
       </div>

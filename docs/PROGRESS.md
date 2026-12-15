@@ -61,7 +61,17 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Dev-only demo staff account (docs/setup.md)
 - [x] Tests: backend 100 (20 new: TOTP vectors, two-step flow, email change, wishlist); frontend 50 unit (12 new); Playwright 19 (3 new: staff set-up and sign-in with codes, email change through Mailpit, wishlist page; axe clean, screenshots at 1440 and 360)
 - [~] Wishlist with real products is covered by backend and unit tests only: every product is still a draft until its images exist.
-- [ ] Phase 4: Locations, stock, reservations, cart, guest cart merge
+
+### Phase 4: Stock, reservations, bag ✅ (2026-12-15)
+- [x] Flyway V6: append-only stock movements (opening entries for existing stock), reservations, bags and bag lines
+- [x] Stock service: reserve with one conditional update (last pair goes to exactly one buyer, 8-way race test), release, sell, 15-minute expiry job, metric for expired units (D34)
+- [x] Bag API for guests (HttpOnly cookie, only its hash stored) and accounts; quantity, size, colour, save for later, remove; 10 per size, stock checks, 50 lines (D35)
+- [x] Guest bag combined into the account's bag at sign-in, with a capped-quantity message; guest bags deleted after 30 days unused
+- [x] Price and stock changes explained on each line; unavailable products stay listed without price
+- [x] Product page: "Select size" / "Add to bag" with quantity, sticky on phones; bag drawer; header bag count; bag page with edit dialog; "Move to bag" on the wishlist
+- [x] Tests: backend 112 (12 new: stock race, release, expiry, append-only history, bag rules, merge, cleanup, move to bag); frontend 55 unit (5 new); Playwright 22 (3 new: guest bag journey through sign-in, price drop, empty bag; axe clean, screenshots at 1440 and 360)
+- [~] Checkout, "Buy now", coupons, gift cards, delivery and tax come with Phase 5; the bag has no checkout button until then.
+- [~] Stores and pickup stock (locations exist; store locator in Phase 14). Admin stock changes in Phase 8.
 - [ ] Phase 5: Pricing, tax, coupon engine, shipping, Stripe, webhooks, orders, order email
 - [ ] Phase 6: Order history, tracking, invoices, reviews and ratings
 

@@ -20,7 +20,8 @@ import { MfaSetupFlow, RecoveryCodesPanel } from '@/features/auth/MfaSetup';
 import { useMfaStatus, useNewRecoveryCodes, useResendVerification, useSession } from '@/features/auth/queries';
 import { Price } from '@/features/catalog/components/Price';
 import { ProductImage } from '@/features/catalog/components/ProductImage';
-import { useRemoveFromWishlist, useWishlist } from '@/features/wishlist/queries';
+import { useMoveToBag, useRemoveFromWishlist, useWishlist } from '@/features/wishlist/queries';
+import { bagErrorMessage } from '@/features/cart/errors';
 import type { WishlistItem } from '@/features/wishlist/types';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import {
@@ -362,6 +363,7 @@ const STATE_KEYS = {
 function WishlistCard({ item }: { item: WishlistItem }) {
   const { t } = useTranslation();
   const remove = useRemoveFromWishlist();
+  const move = useMoveToBag();
   const title = `${item.brand} ${item.name}`;
   const href = item.slug ? `/products/${item.slug}?colour=${encodeURIComponent(item.styleCode)}` : null;
   return (
@@ -386,6 +388,16 @@ function WishlistCard({ item }: { item: WishlistItem }) {
           <Badge tone={item.state === 'AVAILABLE' ? 'success' : item.state === 'COMING_SOON' ? 'accent' : 'neutral'}>
             {t(STATE_KEYS[item.state])}
           </Badge>
+          {item.sku && item.state === 'AVAILABLE' && (
+            <Button variant="secondary" size="sm" fullWidth className="mt-3" loading={move.isPending}
+              aria-label={t('wishlist.moveToBagLabel', { name: title })}
+              onClick={() => move.mutate(item.id, {
+                onSuccess: () => toast.success(t('wishlist.movedToBag')),
+                onError: (error) => toast.error(bagErrorMessage(t, error)),
+              })}>
+              {t('wishlist.moveToBag')}
+            </Button>
+          )}
         </div>
       </div>
       <Button variant="ghost" size="sm" className="absolute right-2 top-2 bg-paper" loading={remove.isPending}

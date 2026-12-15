@@ -156,6 +156,52 @@ erDiagram
 
 `wishlist_item` is unique on (wishlist, colourway, variant) with `NULLS NOT DISTINCT`, so a colour without a size is saved once too. `user_token` gained purpose `CHANGE_EMAIL` and a `new_email` column (set for that purpose only).
 
+## Stock and bag (Phase 4)
+
+```mermaid
+erDiagram
+    INVENTORY ||--o{ STOCK_MOVEMENT : "history of"
+    INVENTORY ||--o{ STOCK_RESERVATION : holds
+    APP_USER ||--o| CART : "one per account"
+    CART ||--o{ CART_ITEM : contains
+    PRODUCT_VARIANT ||--o{ CART_ITEM : "size in"
+    STOCK_MOVEMENT {
+        bigint id PK
+        bigint variant_id FK
+        bigint location_id FK
+        int on_hand_change
+        int reserved_change
+        varchar reason "RESERVED, RELEASED, EXPIRED, SOLD, ADJUSTMENT..."
+        varchar reference "e.g. reservation:42"
+        bigint user_id FK "NULL = system"
+    }
+    STOCK_RESERVATION {
+        bigint id PK
+        bigint variant_id FK
+        bigint location_id FK
+        int quantity
+        varchar reference "the checkout"
+        varchar status "ACTIVE, RELEASED, EXPIRED, CONSUMED"
+        timestamptz expires_at "15 minutes"
+    }
+    CART {
+        bigint id PK
+        bigint user_id UK, FK "or"
+        char guest_token_hash UK "SHA-256 of the cookie"
+        varchar notice "MERGE_CAPPED"
+    }
+    CART_ITEM {
+        bigint id PK
+        bigint cart_id FK
+        bigint variant_id FK
+        int quantity "1 to 10"
+        boolean saved_for_later
+        numeric price_seen
+    }
+```
+
+`stock_movement` is append-only (a trigger refuses UPDATE and DELETE). A cart belongs to exactly one account or one guest (check constraint), and holds each variant once.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -180,3 +226,4 @@ erDiagram
 | V3 `size_chart` | Size conversions for men, women, big kids and little kids |
 | V4 `accounts` | Users, roles, permissions (seeded per spec section 5), customer profiles, addresses, email tokens, email outbox |
 | V5 `mfa_email_change_wishlist` | Staff authenticator secrets and recovery codes, email change tokens, wishlists; `account.manage` for every staff role |
+| V6 `stock_cart` | Stock movements (append-only, opening entries for existing stock), reservations, bags and bag lines |

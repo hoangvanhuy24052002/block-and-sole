@@ -2,6 +2,7 @@ import { Outlet, ScrollRestoration } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AnnouncementBar, SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
+import { BagDrawer } from '@/features/cart/BagDrawer';
 
 export function SkipLink() {
   const { t } = useTranslation();
@@ -25,6 +26,7 @@ export function StorefrontLayout() {
         <Outlet />
       </main>
       <SiteFooter />
+      <BagDrawer />
       <ScrollRestoration />
     </div>
   );

@@ -113,7 +113,24 @@ Needs the current password. A single-use link (24 hours) goes to the new address
 - Signed-in customers only (`wishlist.manage`). A visitor who taps "Save to wishlist" signs in and comes back to the product, and the item is saved then (`?wish=1` in the return address).
 - An item is a colour, or a colour in one size. Saving the same thing twice keeps one row. Limit 100 items.
 - Each item shows its state now: in stock, size sold out, sold out, coming soon, or no longer available. A product taken off sale stays in the list with its name, without link or price.
-- Price-drop and back-in-stock email opt-ins are hidden until the phases that send them (prices and stock change in the admin, Phases 7 and 8). "Move to bag" arrives with the cart in Phase 4.
+- Price-drop and back-in-stock email opt-ins are hidden until the phases that send them (prices and stock change in the admin, Phases 7 and 8). "Move to bag" was added with the bag in Phase 4 (D35).
+
+## D34. Stock: one conditional update per change
+Available = `on_hand - reserved`, per variant and location; the database refuses negatives and `reserved > on_hand`.
+- Reserving is a single `UPDATE inventory SET reserved = reserved + q WHERE ... AND on_hand - reserved >= q`. Two checkouts racing for the last pair: the second update matches no row, so exactly one wins. Proven with 8 parallel buyers on real PostgreSQL (StockServiceTest).
+- A reservation comes from one warehouse that ships online (the one with the most left). Splitting one line across warehouses waits for real multi-warehouse stock (Phase 8).
+- Every change writes a `stock_movement` row in the same transaction. A database trigger makes that table append-only. Existing seed stock got an opening entry (`OPENING_BALANCE`) in V6.
+- Reservations last 15 minutes. A job every 30 seconds releases expired ones (`FOR UPDATE SKIP LOCKED`, so several app instances are safe) and counts them in the metric `stock.reservations.expired`. Checkout (Phase 5) is the first caller of reserve, release and sell.
+- Catalogue caches are cleared only when a size sells out online or comes back, not on every reservation.
+
+## D35. Bag (owner's choices)
+- Up to 10 of each size, and never more than the stock left when adding or raising a quantity. Lowering is always allowed. At most 50 lines.
+- Guests: a random 32-byte ID in an HttpOnly, SameSite=Lax cookie (`BSCART`, sent only to `/api`); the database stores only its SHA-256. Reading never creates a bag. Guest bags unused for 30 days are deleted hourly; the cookie lasts 30 days from the last visit. New guest bags: 30 per hour per network address.
+- At sign-in the guest bag is combined into the account's bag: quantities of the same size add up, capped at 10 and at the stock left (never below what either bag had), with a message the customer dismisses. A failure here never stops the sign-in.
+- Adding to the bag opens a drawer with the item and the bag total. The header shows the count.
+- Prices are always read from the catalogue. Each line remembers the price when the customer last changed it, so the bag can say "Price dropped from $140.00 to $119.99". Lines whose size sold out, has too little stock, or is no longer sold say so and stop "ready for checkout".
+- Change colour or size in a dialog on the bag page; save for later; "Move to bag" on the wishlist (one pair of the saved size).
+- Not yet, because their phases do not exist: checkout button, "Buy now", coupon, gift card, rewards, delivery and tax (Phases 5 and 12). The bag says delivery and tax are added at checkout.
 
 ## Later options (not in the first version, per spec section 1)
 - Student discount

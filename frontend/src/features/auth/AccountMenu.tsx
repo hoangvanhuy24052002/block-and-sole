@@ -7,7 +7,7 @@ import { errorMessage } from './formErrors';
 import { useLogout, useSession } from './queries';
 
 const HEADER_ICON =
-  'inline-flex h-10 items-center gap-2 rounded-control px-2 text-sm font-semibold text-paper hover:bg-ink';
+  'inline-flex h-10 items-center gap-2 rounded-control px-1.5 text-sm font-semibold text-paper hover:bg-ink sm:px-2';
 
 /** Header account control: "Sign in" for visitors, a menu with the account pages for customers. */
 export function AccountMenu() {
@@ -16,7 +16,7 @@ export function AccountMenu() {
   const { data, isPending } = useSession();
   const logout = useLogout();
 
-  if (isPending) return <span className="inline-block size-10" aria-hidden="true" />;
+  if (isPending) return <span className="inline-block size-8 sm:size-10" aria-hidden="true" />;
 
   if (!data?.authenticated || !data.user) {
     return (

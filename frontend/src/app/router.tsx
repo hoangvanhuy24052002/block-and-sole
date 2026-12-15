@@ -9,6 +9,7 @@ import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
 // Loaded on first visit to keep the first download small.
 const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const BrandsPage = lazy(() => import('@/pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
+const BagPage = lazy(() => import('@/pages/BagPage').then((m) => ({ default: m.BagPage })));
 const SizeGuidePage = lazy(() => import('@/pages/SizeGuidePage').then((m) => ({ default: m.SizeGuidePage })));
 const auth = () => import('@/pages/AuthPages');
 const SignInPage = lazy(() => auth().then((m) => ({ default: m.SignInPage })));
@@ -59,6 +60,7 @@ export const routes: RouteObject[] = [
           { path: 'brands/:slug', element: <BrandListPage /> },
           { path: 'products/:slug', element: <ProductPage /> },
           { path: 'size-guide', element: <SizeGuidePage /> },
+          { path: 'bag', element: <BagPage /> },
           { path: 'sign-in', element: <SignInPage /> },
           { path: 'sign-in/two-step', element: <TwoStepPage /> },
           { path: 'register', element: <RegisterPage /> },

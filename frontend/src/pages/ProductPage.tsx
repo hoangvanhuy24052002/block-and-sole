@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Ruler, Truck } from 'lucide-react';
@@ -22,6 +22,7 @@ import { SizeTables } from '@/features/catalog/components/SizeTables';
 import { Breadcrumbs } from './ProductListPage';
 import { NotFoundPage } from './ErrorPages';
 import { WishlistButton } from '@/features/wishlist/WishlistButton';
+import { AddToBag } from '@/features/cart/AddToBag';
 
 type DisplaySystem = 'US' | 'EU' | 'UK' | 'CM';
 const SHOE_SYSTEMS = new Set(['US_M', 'US_W', 'US_Y', 'US_C']);
@@ -43,6 +44,8 @@ function ProductView({ slug }: { slug: string }) {
   const [width, setWidth] = useState<string | null>(null);
   const [system, setSystem] = useState<DisplaySystem>('US');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [needSize, setNeedSize] = useState(false);
+  const sizesRef = useRef<HTMLDivElement>(null);
   const chart = useSizeChart(true);
   usePageTitle(product.data ? (product.data.seoTitle ?? `${product.data.brand.name} ${product.data.name}`) : t('catalog.loading'));
 
@@ -57,7 +60,8 @@ function ProductView({ slug }: { slug: string }) {
   const variants = (colour?.variants ?? []).filter((v) => v.width === activeWidth);
   const stock = new Map((availability.data?.skus ?? []).map((s) => [s.sku, s]));
   const isShoe = variants.some((v) => SHOE_SYSTEMS.has(v.sizeSystem));
-  const selected = variants.find((v) => v.sku === size);
+  const oneSize = variants.length === 1 && variants[0]?.sizeSystem === 'ONE_SIZE';
+  const selected = oneSize ? variants[0] : variants.find((v) => v.sku === size);
   const selectedStock = selected ? stock.get(selected.sku) : undefined;
 
   if (product.error instanceof ApiError && product.error.status === 404) return <NotFoundPage />;
@@ -164,7 +168,7 @@ function ProductView({ slug }: { slug: string }) {
           )}
 
           {variants.length > 0 && !(variants.length === 1 && variants[0]?.sizeSystem === 'ONE_SIZE') && (
-            <div className="flex flex-col gap-3">
+            <div ref={sizesRef} className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-3">
                 {isShoe ? (
                   <label className="flex items-center gap-2 text-sm">
@@ -196,11 +200,15 @@ function ProductView({ slug }: { slug: string }) {
                   available: availability.isSuccess ? stock.get(v.sku)?.state !== 'SOLD_OUT' : true,
                 }))}
                 value={size}
-                onChange={setSize}
+                onChange={(value) => {
+                  setSize(value);
+                  setNeedSize(false);
+                }}
                 soldOutLabel={t('catalog.soldOut')}
                 name="size"
               />
               <p className="min-h-5 text-sm" aria-live="polite">
+                {needSize && !selected && <span className="font-semibold text-brick">{t('bag.chooseSizeFirst')}</span>}
                 {selectedStock?.state === 'LOW' && selectedStock.remaining !== undefined && (
                   <span className="font-semibold text-brick">{t('product.onlyLeft', { count: selectedStock.remaining })}</span>
                 )}
@@ -209,6 +217,19 @@ function ProductView({ slug }: { slug: string }) {
                 {availability.isError && <span className="text-steel">{t('product.stockUnavailable')}</span>}
               </p>
             </div>
+          )}
+
+          {!p.comingSoon && variants.length > 0 && (
+            <AddToBag
+              key={selected?.sku ?? 'none'}
+              sku={selected?.sku ?? null}
+              soldOut={selectedStock?.state === 'SOLD_OUT'}
+              remaining={selectedStock?.state === 'LOW' ? selectedStock.remaining : undefined}
+              onNeedSize={() => {
+                setNeedSize(true);
+                sizesRef.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+              }}
+            />
           )}
 
           <WishlistButton slug={p.slug} styleCode={colour.styleCode} sku={selected?.sku ?? null} />

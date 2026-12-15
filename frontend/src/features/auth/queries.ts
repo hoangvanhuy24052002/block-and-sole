@@ -19,6 +19,8 @@ function useSessionUpdate() {
   return (session: SessionView) => {
     client.setQueryData(sessionQuery.queryKey, session);
     client.removeQueries({ queryKey: ['account'] });
+    // The bag changes with the account (a guest bag is combined into it at sign-in).
+    void client.resetQueries({ queryKey: ['cart'] });
   };
 }
 

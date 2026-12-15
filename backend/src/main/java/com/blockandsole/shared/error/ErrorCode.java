@@ -24,6 +24,7 @@ public enum ErrorCode {
     ACCOUNT_DISABLED(HttpStatus.FORBIDDEN),
     TOKEN_INVALID(HttpStatus.BAD_REQUEST),
     LIMIT_REACHED(HttpStatus.CONFLICT),
+    OUT_OF_STOCK(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

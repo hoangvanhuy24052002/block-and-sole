@@ -20,6 +20,15 @@ public final class CurrentUser {
         throw new ApiException(ErrorCode.UNAUTHENTICATED, "Sign in to continue.");
     }
 
+    /** The signed-in user's id, or empty for a guest. */
+    public static java.util.OptionalLong optionalId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal principal) {
+            return java.util.OptionalLong.of(principal.id());
+        }
+        return java.util.OptionalLong.empty();
+    }
+
     /** True when this session passed two-step sign-in. */
     public static boolean mfaVerified() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

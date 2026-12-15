@@ -41,6 +41,11 @@ class WishlistController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(wishlist.add(CurrentUser.id(), body));
     }
 
+    @PostMapping("/items/{id}/move-to-bag")
+    ResponseEntity<WishlistView> moveToBag(@PathVariable long id) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(wishlist.moveToBag(CurrentUser.id(), id));
+    }
+
     @DeleteMapping("/items/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remove(@PathVariable long id) {

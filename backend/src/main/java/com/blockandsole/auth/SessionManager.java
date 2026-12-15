@@ -40,14 +40,17 @@ class SessionManager {
     private final CsrfLogoutHandler csrfLogout;
     private final FindByIndexNameSessionRepository<?> sessions;
     private final AuthProperties properties;
+    private final org.springframework.beans.factory.ObjectProvider<SignInListener> listeners;
 
     SessionManager(SecurityContextRepository contextRepository, CsrfTokenRepository csrfTokenRepository,
-                   FindByIndexNameSessionRepository<?> sessions, AuthProperties properties) {
+                   FindByIndexNameSessionRepository<?> sessions, AuthProperties properties,
+                   org.springframework.beans.factory.ObjectProvider<SignInListener> listeners) {
         this.contextRepository = contextRepository;
         this.csrfStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
         this.csrfLogout = new CsrfLogoutHandler(csrfTokenRepository);
         this.sessions = sessions;
         this.properties = properties;
+        this.listeners = listeners;
     }
 
     void signIn(HttpServletRequest request, HttpServletResponse response, AccountPrincipal principal,
@@ -71,6 +74,14 @@ class SessionManager {
         // page load in between to pick it up.
         if (request.getAttribute(CsrfToken.class.getName()) instanceof CsrfToken token) {
             token.getToken();
+        }
+        for (SignInListener listener : listeners) {
+            try {
+                listener.signedIn(principal.id(), request, response);
+            } catch (RuntimeException e) {
+                log.warn("Sign-in listener {} failed for user {}: {}", listener.getClass().getSimpleName(), principal.id(),
+                        e.getMessage());
+            }
         }
     }
 

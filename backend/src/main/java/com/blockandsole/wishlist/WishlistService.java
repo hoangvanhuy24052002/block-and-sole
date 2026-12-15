@@ -1,5 +1,8 @@
 package com.blockandsole.wishlist;
 
+import com.blockandsole.cart.CartApi;
+import com.blockandsole.cart.CartService;
+import com.blockandsole.cart.CartService.CartOwner;
 import com.blockandsole.catalog.ImageUrls;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
@@ -30,11 +33,13 @@ public class WishlistService {
     private final JdbcClient jdbc;
     private final ImageUrls images;
     private final Clock clock;
+    private final CartService carts;
 
-    WishlistService(JdbcClient jdbc, ImageUrls images, Clock clock) {
+    WishlistService(JdbcClient jdbc, ImageUrls images, Clock clock, CartService carts) {
         this.jdbc = jdbc;
         this.images = images;
         this.clock = clock;
+        this.carts = carts;
     }
 
     @Transactional(readOnly = true)
@@ -139,6 +144,28 @@ public class WishlistService {
         if (removed == 0) {
             throw ApiException.notFound("Wishlist item");
         }
+    }
+
+    /**
+     * Puts a saved size in the bag (one pair) and takes it off the wishlist, in one transaction: if the
+     * bag refuses (sold out, limit), the item stays saved. An item without a size answers CONFLICT.
+     */
+    @Transactional
+    public WishlistView moveToBag(long userId, long itemId) {
+        String sku = jdbc.sql("""
+                        SELECT v.sku FROM wishlist_item wi JOIN wishlist w ON w.id = wi.wishlist_id
+                        LEFT JOIN product_variant v ON v.id = wi.variant_id
+                        WHERE wi.id = :id AND w.user_id = :userId
+                        """)
+                .param("id", itemId).param("userId", userId)
+                .query((rs, n) -> java.util.Optional.ofNullable(rs.getString("sku")))
+                .optional()
+                .orElseThrow(() -> ApiException.notFound("Wishlist item"))
+                .orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "Choose a size on the product page first."));
+        carts.add(CartOwner.user(userId), new CartApi.AddItemRequest(sku, 1));
+        remove(userId, itemId);
+        log.info("Account {} moved a wishlist item to its bag", userId);
+        return get(userId);
     }
 
     private WishlistItem item(ResultSet rs) throws SQLException {

@@ -34,6 +34,7 @@ async function signOut(page: Page) {
 }
 
 test('staff set up an authenticator, save recovery codes and need a code at every sign-in', async ({ page }) => {
+  test.setTimeout(90_000); // a long journey with screenshots and accessibility checks at two widths
   const email = `e2e-staff-${Date.now()}@blockandsole.test`;
   const errors: string[] = [];
   page.on('console', (m) => {

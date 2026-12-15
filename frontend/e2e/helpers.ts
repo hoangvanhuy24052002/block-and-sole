@@ -19,8 +19,16 @@ export async function settle(page: Page) {
 }
 
 export async function expectAccessible(page: Page) {
+  // Colour checks during a fade-in see half-transparent text: let finite animations finish first.
+  // Capped at 2 s: an animation on an element that is not painted may never report that it finished.
+  await page.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations()
+      .filter((a) => a.effect?.getTiming().iterations !== Infinity)
+      .map((a) => a.finished.catch(() => undefined))),
+    new Promise((resolve) => setTimeout(resolve, 2000)),
+  ]));
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  const summary = results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+  const summary = results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)}`).join(', ')}`);
   expect(summary).toEqual([]);
 }
 
@@ -92,4 +100,58 @@ export function totp(key: string, offset = 0): string {
 export function resetRateLimits() {
   execFileSync('docker', ['compose', 'exec', '-T', 'redis', 'sh', '-c',
     "redis-cli --scan --pattern 'bs:rl:*' | xargs -r redis-cli del"], { cwd: '..', stdio: 'pipe' });
+}
+
+/** Deletes the catalogue caches (keys bs:cache:*) in the compose Redis after test-only catalogue changes. */
+export function clearCatalogueCache() {
+  execFileSync('docker', ['compose', 'exec', '-T', 'redis', 'sh', '-c',
+    "redis-cli --scan --pattern 'bs:cache:*' | xargs -r redis-cli del"], { cwd: '..', stdio: 'pipe' });
+}
+
+export const TEST_PRODUCT = '/products/e2e-bag-runner';
+
+/**
+ * Puts one test product on sale for the bag checks: two colours (one on sale), sizes 9–11, with size 9
+ * of the white colour sold out and only 2 of size 10 left. Its picture is the site's own logo mark (stored
+ * as a non-local file so its saved address is used as is), so nothing is downloaded. Idempotent; {@link retireTestProduct} archives it again afterwards.
+ */
+export function liveTestProduct() {
+  sql(`
+    INSERT INTO brand (slug, name) VALUES ('e2e-testline', 'Testline') ON CONFLICT (slug) DO NOTHING;
+    INSERT INTO product (slug, name, brand_id, gender, description, tax_category, release_at, material, status, published_at)
+    VALUES ('e2e-bag-runner', 'Bag Test Runner', (SELECT id FROM brand WHERE slug = 'e2e-testline'), 'MEN',
+            'Test product for automated browser checks.', 'FOOTWEAR_ADULT', now() - INTERVAL '5 days', 'Mesh', 'ACTIVE', now())
+    ON CONFLICT (slug) DO UPDATE SET status = 'ACTIVE', updated_at = now();
+    INSERT INTO product_category (product_id, category_id)
+    SELECT p.id, c.id FROM product p, category c WHERE p.slug = 'e2e-bag-runner' AND c.path = 'men' ON CONFLICT DO NOTHING;
+    INSERT INTO colourway (product_id, style_code, name, filter_colour, regular_price, sale_price, position)
+    SELECT p.id, v.code, v.name, v.colour, 140.00, v.sale, v.pos FROM product p,
+      (VALUES ('E2E-BAG-WHT', 'Cloud White', 'white', NULL::NUMERIC, 0), ('E2E-BAG-BLK', 'Night Black', 'black', 105.00, 1))
+        AS v(code, name, colour, sale, pos)
+    WHERE p.slug = 'e2e-bag-runner' ON CONFLICT (style_code) DO NOTHING;
+    INSERT INTO product_variant (colourway_id, sku, size_label, size_system, size_sort)
+    SELECT c.id, c.style_code || '-' || s.size, s.size, 'US_M', s.sort FROM colourway c,
+      (VALUES ('9', 1), ('10', 2), ('11', 3)) AS s(size, sort)
+    WHERE c.style_code IN ('E2E-BAG-WHT', 'E2E-BAG-BLK') ON CONFLICT (sku) DO NOTHING;
+    WITH added AS (
+      INSERT INTO inventory (variant_id, location_id, on_hand)
+      SELECT v.id, (SELECT id FROM location WHERE code = 'WH-ON-01'),
+             CASE v.sku WHEN 'E2E-BAG-WHT-9' THEN 0 WHEN 'E2E-BAG-WHT-10' THEN 2 ELSE 20 END
+      FROM product_variant v WHERE v.sku LIKE 'E2E-BAG-%'
+      ON CONFLICT (variant_id, location_id) DO NOTHING RETURNING variant_id, location_id, on_hand)
+    INSERT INTO stock_movement (variant_id, location_id, on_hand_change, reason, reference)
+    SELECT variant_id, location_id, on_hand, 'ADJUSTMENT', 'e2e' FROM added WHERE on_hand > 0;
+    INSERT INTO product_image (colourway_id, storage_provider, storage_key, url, image_type, alt_text, is_primary,
+                               width, height, file_size, format, status, created_by, illustrative)
+    SELECT c.id, 'CLOUDINARY', 'e2e/' || c.style_code, '/brand/mark-dark.svg', 'MAIN', 'Test product placeholder', TRUE,
+           1200, 1200, 1, 'png', 'READY', 'e2e', TRUE
+    FROM colourway c WHERE c.style_code IN ('E2E-BAG-WHT', 'E2E-BAG-BLK')
+    ON CONFLICT (storage_provider, storage_key) DO NOTHING;`);
+  clearCatalogueCache();
+}
+
+/** Takes the test product off sale again, so the dev storefront shows only real products. */
+export function retireTestProduct() {
+  sql("UPDATE product SET status = 'ARCHIVED', updated_at = now() WHERE slug = 'e2e-bag-runner'");
+  clearCatalogueCache();
 }

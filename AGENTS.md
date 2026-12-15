@@ -48,6 +48,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Do not call Stripe or send email inside a DB transaction. Email: `OutboxService.enqueueEmail` inside the transaction (needs one); `OutboxSender` delivers it.
 - The signed-in user: `CurrentUser.id()`. Guard controllers with `@PreAuthorize("hasAuthority('<permission>')")`; permission codes are in `V4__accounts.sql`. Look up owned rows by id **and** user id so another user's id is a 404.
 - Rate limits: `RateLimiter` with a named `Limit`; it fails open if Redis is down, so keep a durable check in PostgreSQL where it matters.
+- Stock changes only through `StockService` (conditional update plus a `stock_movement` row in one transaction). Never write `inventory` directly outside tests and seeds.
 - Staff permissions reach a session only after two-step sign-in (`MfaService`); `AccountPrincipal.mfaVerified` records it. Never grant a staff-role permission any other way.
 - Never log email addresses, passwords, tokens or addresses; log user ids.
 

@@ -1,0 +1,204 @@
+package com.blockandsole.inventory;
+
+import com.blockandsole.catalog.CatalogueCache;
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Stock levels per variant and location (spec section 10). Available = on_hand - reserved.
+ * <ul>
+ *   <li>Every change is one conditional UPDATE on the {@code inventory} row, so two checkouts racing
+ *       for the last pair cannot both succeed: the second UPDATE finds nothing left and matches no row.
+ *       The table's CHECK constraints are the last line of defence.</li>
+ *   <li>Every change writes an append-only {@code stock_movement} in the same transaction.</li>
+ *   <li>Adding to the bag never reserves. Checkout (Phase 5) reserves for {@link #RESERVATION_TTL};
+ *       {@link #expireDue()} gives back what was never paid for.</li>
+ * </ul>
+ */
+@Service
+public class StockService {
+
+    public static final Duration RESERVATION_TTL = Duration.ofMinutes(15);
+    private static final Logger log = LoggerFactory.getLogger(StockService.class);
+
+    private final JdbcClient jdbc;
+    private final Clock clock;
+    private final CatalogueCache cache;
+    private final Counter expired;
+
+    StockService(JdbcClient jdbc, Clock clock, CatalogueCache cache, MeterRegistry meters) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+        this.cache = cache;
+        this.expired = Counter.builder("stock.reservations.expired")
+                .description("Units whose checkout reservation ran out unpaid")
+                .register(meters);
+    }
+
+    /** One held line: what was reserved, where. */
+    public record Reservation(long id, long variantId, long locationId, int quantity, Instant expiresAt) {
+    }
+
+    /** Units of a variant customers can buy online now (warehouses that ship online). */
+    @Transactional(readOnly = true)
+    public int availableOnline(long variantId) {
+        return jdbc.sql("SELECT COALESCE(MAX(available), 0) FROM variant_online_availability WHERE variant_id = :v")
+                .param("v", variantId).query(Integer.class).single();
+    }
+
+    /**
+     * Holds {@code quantity} units of a variant for a checkout, from one location that ships online
+     * (the one with the most available first). Throws {@link ErrorCode#OUT_OF_STOCK} when no single
+     * location can cover it. Joins the caller's transaction, so a checkout reserving several lines
+     * holds all of them or none.
+     */
+    @Transactional
+    public Reservation reserve(long variantId, int quantity, String reference) {
+        if (quantity < 1) {
+            throw new IllegalArgumentException("quantity must be positive");
+        }
+        List<Long> candidates = jdbc.sql("""
+                        SELECT i.location_id FROM inventory i
+                        JOIN location l ON l.id = i.location_id AND l.active AND l.ships_online
+                        WHERE i.variant_id = :v AND i.on_hand - i.reserved >= :q
+                        ORDER BY i.on_hand - i.reserved DESC, i.location_id
+                        """)
+                .param("v", variantId).param("q", quantity)
+                .query(Long.class).list();
+        for (long locationId : candidates) {
+            // The check and the change are one statement: another transaction that took the units first
+            // makes this match no row (PostgreSQL re-checks the WHERE after waiting for its row lock).
+            Integer left = jdbc.sql("""
+                            UPDATE inventory SET reserved = reserved + :q, version = version + 1, updated_at = now()
+                            WHERE variant_id = :v AND location_id = :l AND on_hand - reserved >= :q
+                            RETURNING on_hand - reserved
+                            """)
+                    .param("q", quantity).param("v", variantId).param("l", locationId)
+                    .query(Integer.class).optional().orElse(null);
+            if (left == null) {
+                continue;
+            }
+            Instant expiresAt = clock.instant().plus(RESERVATION_TTL);
+            long id = jdbc.sql("""
+                            INSERT INTO stock_reservation (variant_id, location_id, quantity, reference, expires_at)
+                            VALUES (:v, :l, :q, :ref, :exp) RETURNING id
+                            """)
+                    .param("v", variantId).param("l", locationId).param("q", quantity).param("ref", reference)
+                    .param("exp", Timestamp.from(expiresAt))
+                    .query(Long.class).single();
+            movement(variantId, locationId, 0, quantity, "RESERVED", reservationRef(id), null);
+            if (left == 0) {
+                cache.evictAll(); // the size may have just sold out online
+            }
+            return new Reservation(id, variantId, locationId, quantity, expiresAt);
+        }
+        throw new ApiException(ErrorCode.OUT_OF_STOCK, "There is not enough stock left for this size.");
+    }
+
+    /** Gives back every active reservation of a checkout (cancelled or failed payment). Returns units released. */
+    @Transactional
+    public int release(String reference) {
+        return finish(reference, "RELEASED", "RELEASED", false);
+    }
+
+    /** Turns a paid checkout's reservations into a sale: the units leave on_hand. Returns units sold. */
+    @Transactional
+    public int consume(String reference) {
+        return finish(reference, "CONSUMED", "SOLD", true);
+    }
+
+    /**
+     * Releases reservations past their expiry. Rows are claimed with SKIP LOCKED, so several app
+     * instances can run this at once without double-releasing. Returns units released.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int expireDue() {
+        List<Reservation> due = jdbc.sql("""
+                        UPDATE stock_reservation SET status = 'EXPIRED', updated_at = now()
+                        WHERE id IN (SELECT id FROM stock_reservation WHERE status = 'ACTIVE' AND expires_at <= :now
+                                     ORDER BY expires_at LIMIT 500 FOR UPDATE SKIP LOCKED)
+                        RETURNING id, variant_id, location_id, quantity, expires_at
+                        """)
+                .param("now", Timestamp.from(clock.instant()))
+                .query((rs, n) -> new Reservation(rs.getLong("id"), rs.getLong("variant_id"), rs.getLong("location_id"),
+                        rs.getInt("quantity"), rs.getTimestamp("expires_at").toInstant()))
+                .list();
+        int units = giveBack(due, "EXPIRED", false);
+        if (units > 0) {
+            expired.increment(units);
+            log.info("Released {} expired reservation(s), {} unit(s)", due.size(), units);
+        }
+        return units;
+    }
+
+    private int finish(String reference, String status, String reason, boolean sold) {
+        List<Reservation> held = jdbc.sql("""
+                        UPDATE stock_reservation SET status = :status, updated_at = now()
+                        WHERE reference = :ref AND status = 'ACTIVE'
+                        RETURNING id, variant_id, location_id, quantity, expires_at
+                        """)
+                .param("status", status).param("ref", reference)
+                .query((rs, n) -> new Reservation(rs.getLong("id"), rs.getLong("variant_id"), rs.getLong("location_id"),
+                        rs.getInt("quantity"), rs.getTimestamp("expires_at").toInstant()))
+                .list();
+        return giveBack(held, reason, sold);
+    }
+
+    private int giveBack(List<Reservation> reservations, String reason, boolean sold) {
+        int units = 0;
+        boolean backInStock = false;
+        List<Reservation> ordered = new ArrayList<>(reservations);
+        // Same lock order everywhere (variant, location) so concurrent releases cannot deadlock.
+        ordered.sort((a, b) -> a.variantId() != b.variantId()
+                ? Long.compare(a.variantId(), b.variantId()) : Long.compare(a.locationId(), b.locationId()));
+        for (Reservation r : ordered) {
+            int before = jdbc.sql("""
+                            UPDATE inventory SET reserved = reserved - :q, on_hand = on_hand - :sold,
+                                version = version + 1, updated_at = now()
+                            WHERE variant_id = :v AND location_id = :l
+                            RETURNING on_hand - reserved - :freed
+                            """)
+                    .param("q", r.quantity()).param("sold", sold ? r.quantity() : 0)
+                    .param("freed", sold ? 0 : r.quantity())
+                    .param("v", r.variantId()).param("l", r.locationId())
+                    .query(Integer.class).single();
+            backInStock |= !sold && before == 0;
+            movement(r.variantId(), r.locationId(), sold ? -r.quantity() : 0, -r.quantity(), reason,
+                    reservationRef(r.id()), null);
+            units += r.quantity();
+        }
+        if (backInStock) {
+            cache.evictAll(); // a sold-out size is available again
+        }
+        return units;
+    }
+
+    private void movement(long variantId, long locationId, int onHandChange, int reservedChange, String reason,
+                          String reference, Long userId) {
+        jdbc.sql("""
+                        INSERT INTO stock_movement (variant_id, location_id, on_hand_change, reserved_change, reason, reference, user_id)
+                        VALUES (:v, :l, :oh, :rc, :reason, :ref, :user)
+                        """)
+                .param("v", variantId).param("l", locationId).param("oh", onHandChange).param("rc", reservedChange)
+                .param("reason", reason).param("ref", reference).param("user", userId, java.sql.Types.BIGINT)
+                .update();
+    }
+
+    private static String reservationRef(long id) {
+        return "reservation:" + id;
+    }
+}

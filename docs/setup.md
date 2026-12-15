@@ -45,7 +45,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run e2e     # Playwright: needs the API and dev server running
 ```
 
-`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
+`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. The bag tests put a test product ("Bag Test Runner", brand "Testline") on sale and archive it again when they finish; its picture is the site's logo mark. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
 
 ## Ports in use?
 Change `DB_PORT`, `REDIS_PORT`, `MAIL_PORT`, `MAILPIT_UI_PORT` or `APP_PORT` in `.env`. If you move PostgreSQL, update `DB_URL` too.

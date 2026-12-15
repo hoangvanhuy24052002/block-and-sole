@@ -29,7 +29,7 @@ import org.springframework.util.LinkedMultiValueMap;
 public class ProductDetailService {
 
     /** "Only N left" shows at or below this many units, and only when true. */
-    static final int LOW_STOCK_THRESHOLD = 3;
+    public static final int LOW_STOCK_THRESHOLD = 3;
 
     private final JdbcClient jdbc;
     private final ImageUrls images;

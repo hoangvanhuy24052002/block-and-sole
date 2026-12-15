@@ -181,8 +181,12 @@ class CatalogueSeeder {
             for (SeedCatalogue.Variant v : c.variants()) {
                 long variantId = upsertVariant(colourwayId, v);
                 jdbc.sql("""
-                        INSERT INTO inventory (variant_id, location_id, on_hand) VALUES (:v, :l, :q)
-                        ON CONFLICT (variant_id, location_id) DO NOTHING
+                        WITH added AS (
+                            INSERT INTO inventory (variant_id, location_id, on_hand) VALUES (:v, :l, :q)
+                            ON CONFLICT (variant_id, location_id) DO NOTHING
+                            RETURNING variant_id, location_id, on_hand)
+                        INSERT INTO stock_movement (variant_id, location_id, on_hand_change, reason, reference)
+                        SELECT variant_id, location_id, on_hand, 'OPENING_BALANCE', 'dev-seed' FROM added WHERE on_hand > 0
                         """).param("v", variantId).param("l", warehouseId).param("q", v.stock()).update();
             }
             for (SeedCatalogue.Image image : c.images()) {
