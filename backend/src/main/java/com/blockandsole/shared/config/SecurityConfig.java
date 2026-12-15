@@ -17,6 +17,13 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.DelegatingSecurityContextRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
+import org.springframework.boot.autoconfigure.session.DefaultCookieSerializerCustomizer;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -51,14 +58,33 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    CsrfTokenRepository csrfTokenRepository() {
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookieCustomizer(cookie -> cookie
                 .sameSite("Lax")
                 .secure(properties.cookies().secure())
                 .path("/"));
+        return csrfRepository;
+    }
 
+    /** Where the signed-in user is kept: the HTTP session (in Redis), plus the request for this call. */
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new DelegatingSecurityContextRepository(
+                new RequestAttributeSecurityContextRepository(), new HttpSessionSecurityContextRepository());
+    }
+
+    /** "Keep me signed in": the sign-in code sets this request attribute and the session cookie persists. */
+    @Bean
+    DefaultCookieSerializerCustomizer rememberMeCookie() {
+        return serializer -> serializer.setRememberMeRequestAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR);
+    }
+
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, CsrfTokenRepository csrfRepository,
+                                            SecurityContextRepository contextRepository) throws Exception {
         http
+                .securityContext(context -> context.securityContextRepository(contextRepository))
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
@@ -73,6 +99,10 @@ public class SecurityConfig {
                                 "/api/v1/products/*/availability", "/api/v1/search", "/api/v1/search/*",
                                 "/api/v1/content/home").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/session").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",
+                                "/api/v1/auth/logout", "/api/v1/auth/verify-email", "/api/v1/auth/password/forgot",
+                                "/api/v1/auth/password/reset").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()

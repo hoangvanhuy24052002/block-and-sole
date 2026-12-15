@@ -142,7 +142,33 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
       });
     }
     const body = typeof route === 'function' ? (route as Handler)(url) : route;
+    if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });
   return calls;
+}
+
+/** A Problem Details error response, for routes that should fail. */
+export function problem(status: number, code: string, detail: string, errors?: Array<{ field: string; code: string; message: string }>) {
+  return new Response(JSON.stringify({ status, code, detail, errors }), {
+    status,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+}
+
+export const ANONYMOUS = { authenticated: false };
+
+export function signedIn(overrides: Record<string, unknown> = {}) {
+  return {
+    authenticated: true,
+    user: {
+      id: 7,
+      email: 'avery@example.com',
+      firstName: 'Avery',
+      lastName: 'Stone',
+      emailVerified: true,
+      permissions: ['account.manage'],
+      ...overrides,
+    },
+  };
 }

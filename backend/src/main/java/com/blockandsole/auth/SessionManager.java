@@ -1,0 +1,113 @@
+package com.blockandsole.auth;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+import java.time.Duration;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfLogoutHandler;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
+import org.springframework.stereotype.Component;
+
+/**
+ * Starts and ends sessions (stored in Redis by Spring Session).
+ * <ul>
+ *   <li>Sign-in always starts a new session ID (no session fixation) and a new CSRF token.</li>
+ *   <li>"Keep me signed in" sets a long idle timeout and a persistent cookie; otherwise the
+ *       cookie ends with the browser and the session after {@code app.auth.session-idle}.</li>
+ *   <li>A password change ends every other session of that user, found through the principal index.</li>
+ * </ul>
+ */
+@Component
+class SessionManager {
+
+    private static final Logger log = LoggerFactory.getLogger(SessionManager.class);
+
+    private final SecurityContextRepository contextRepository;
+    private final CsrfAuthenticationStrategy csrfStrategy;
+    private final CsrfLogoutHandler csrfLogout;
+    private final FindByIndexNameSessionRepository<?> sessions;
+    private final AuthProperties properties;
+
+    SessionManager(SecurityContextRepository contextRepository, CsrfTokenRepository csrfTokenRepository,
+                   FindByIndexNameSessionRepository<?> sessions, AuthProperties properties) {
+        this.contextRepository = contextRepository;
+        this.csrfStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
+        this.csrfLogout = new CsrfLogoutHandler(csrfTokenRepository);
+        this.sessions = sessions;
+        this.properties = properties;
+    }
+
+    void signIn(HttpServletRequest request, HttpServletResponse response, AccountPrincipal principal,
+                List<GrantedAuthority> authorities, boolean rememberMe) {
+        HttpSession previous = request.getSession(false);
+        if (previous != null) {
+            previous.invalidate();
+        }
+        HttpSession session = request.getSession(true);
+        Duration idle = rememberMe ? properties.rememberMe() : properties.sessionIdle();
+        session.setMaxInactiveInterval((int) idle.toSeconds());
+        if (rememberMe) {
+            // Read by Spring Session's cookie serializer: the session cookie becomes persistent.
+            request.setAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR, Boolean.TRUE);
+        }
+        Authentication authentication = saveContext(request, response, principal, authorities);
+        csrfStrategy.onAuthentication(authentication, request, response);
+    }
+
+    /** Replaces the permissions in the current session, for example after the email is verified. */
+    void refresh(HttpServletRequest request, HttpServletResponse response, AccountPrincipal principal,
+                 List<GrantedAuthority> authorities) {
+        saveContext(request, response, principal, authorities);
+    }
+
+    /** Gives the current session a new ID, keeping the user signed in. */
+    void rotateSessionId(HttpServletRequest request) {
+        if (request.getSession(false) != null) {
+            request.changeSessionId();
+        }
+    }
+
+    void signOut(HttpServletRequest request, HttpServletResponse response) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        SecurityContextHolder.clearContext();
+        csrfLogout.logout(request, response, authentication);
+    }
+
+    /** Ends every session of the user except {@code keepSessionId} (may be null to end all). */
+    void endSessions(long userId, String keepSessionId) {
+        try {
+            sessions.findByPrincipalName(Long.toString(userId)).keySet().stream()
+                    .filter(id -> !id.equals(keepSessionId))
+                    .forEach(sessions::deleteById);
+        } catch (RuntimeException e) {
+            // Sessions are in Redis. If it is down nobody can use a session anyway; log and continue.
+            log.warn("Could not end other sessions for user {}: {}", userId, e.getMessage());
+        }
+    }
+
+    private Authentication saveContext(HttpServletRequest request, HttpServletResponse response,
+                                       AccountPrincipal principal, List<GrantedAuthority> authorities) {
+        Authentication authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities);
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(authentication);
+        SecurityContextHolder.setContext(context);
+        contextRepository.saveContext(context, request, response);
+        return authentication;
+    }
+}

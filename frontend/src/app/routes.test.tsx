@@ -17,7 +17,13 @@ function renderAt(path: string) {
   return router;
 }
 
-const BASE = { '/site': SITE, '/navigation': NAVIGATION, '/content/home': HOME, '/search/popular': { searches: [] } };
+const BASE = {
+  '/site': SITE,
+  '/navigation': NAVIGATION,
+  '/content/home': HOME,
+  '/search/popular': { searches: [] },
+  '/auth/session': { authenticated: false },
+};
 
 describe('storefront shell', () => {
   it('shows the announcement, support email and homepage content from the API', async () => {

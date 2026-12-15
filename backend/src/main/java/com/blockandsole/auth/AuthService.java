@@ -1,0 +1,292 @@
+package com.blockandsole.auth;
+
+import com.blockandsole.auth.AuthApi.ChangePasswordRequest;
+import com.blockandsole.auth.AuthApi.LoginRequest;
+import com.blockandsole.auth.AuthApi.RegisterRequest;
+import com.blockandsole.auth.AuthApi.SessionView;
+import com.blockandsole.auth.AuthApi.UserView;
+import com.blockandsole.auth.TokenService.Purpose;
+import com.blockandsole.auth.TokenService.ValidToken;
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.error.Problems.FieldErrorDto;
+import com.blockandsole.shared.ratelimit.RateLimiter;
+import com.blockandsole.shared.ratelimit.RateLimiter.Limit;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Registration, sign-in, email verification and passwords.
+ * <p>
+ * No response reveals whether an email address has an account: registration and "forgot password"
+ * always answer the same way, and a wrong email costs the same password check as a wrong password.
+ */
+@Service
+public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
+
+    static final Limit LOGIN_PER_IP = new Limit("login-ip", 30, Duration.ofMinutes(15));
+    static final Limit LOGIN_PER_EMAIL = new Limit("login-email", 10, Duration.ofMinutes(15));
+    static final Limit REGISTER_PER_IP = new Limit("register-ip", 10, Duration.ofHours(1));
+    static final Limit REGISTER_NOTICE_PER_EMAIL = new Limit("register-notice", 3, Duration.ofHours(1));
+    static final Limit FORGOT_PER_IP = new Limit("forgot-ip", 10, Duration.ofMinutes(15));
+    static final Limit FORGOT_PER_EMAIL = new Limit("forgot-email", 3, Duration.ofHours(1));
+    static final Limit RESEND_PER_USER = new Limit("verify-resend", 3, Duration.ofHours(1));
+    static final Limit CHANGE_PASSWORD_PER_USER = new Limit("password-change", 5, Duration.ofMinutes(15));
+
+    private static final String TOO_MANY_SIGN_INS =
+            "Too many sign-in attempts. Wait 15 minutes and try again, or reset your password.";
+    private static final String WRONG_CREDENTIALS = "The email or password is incorrect.";
+
+    private final UserRepository users;
+    private final PasswordEncoder encoder;
+    private final PasswordPolicy policy;
+    private final TokenService tokens;
+    private final AuthorityService authorities;
+    private final SessionManager sessions;
+    private final AccountMailer mailer;
+    private final RateLimiter limiter;
+    private final AuthProperties properties;
+    private final JdbcClient jdbc;
+    private final Clock clock;
+    /** Compared against when the email is unknown, so both cases take the same time. */
+    private final String dummyHash;
+
+    AuthService(UserRepository users, PasswordEncoder encoder, PasswordPolicy policy, TokenService tokens,
+                AuthorityService authorities, SessionManager sessions, AccountMailer mailer, RateLimiter limiter,
+                AuthProperties properties, JdbcClient jdbc, Clock clock) {
+        this.users = users;
+        this.encoder = encoder;
+        this.policy = policy;
+        this.tokens = tokens;
+        this.authorities = authorities;
+        this.sessions = sessions;
+        this.mailer = mailer;
+        this.limiter = limiter;
+        this.properties = properties;
+        this.jdbc = jdbc;
+        this.clock = clock;
+        this.dummyHash = encoder.encode("timing-equaliser-not-a-real-password");
+    }
+
+    // ---------------------------------------------------------------- registration
+
+    /** Creates a customer account, or emails the existing owner. The caller cannot tell which. */
+    @Transactional
+    public void register(RegisterRequest request, String clientIp) {
+        limiter.acquire(REGISTER_PER_IP, clientIp,
+                "Too many accounts were created from this connection. Try again later.");
+        String email = normalise(request.email());
+        policy.check("password", request.password(), email).ifPresent(AuthService::rejectField);
+
+        Optional<User> existing = users.findByEmail(email);
+        if (existing.isPresent()) {
+            encoder.encode(request.password()); // same work as a new account
+            if (limiter.tryAcquire(REGISTER_NOTICE_PER_EMAIL, email)) {
+                mailer.alreadyRegistered(existing.get());
+            }
+            return;
+        }
+
+        Instant now = clock.instant();
+        User user = new User(email, encoder.encode(request.password()),
+                request.firstName().strip(), request.lastName().strip(), now);
+        user.grantRole("CUSTOMER", now);
+        users.saveAndFlush(user);
+        jdbc.sql("INSERT INTO customer_profile (user_id, created_at, updated_at) VALUES (:id, :now, :now)")
+                .param("id", user.id())
+                .param("now", java.sql.Timestamp.from(now))
+                .update();
+        mailer.verifyEmail(user, tokens.issue(user.id(), Purpose.VERIFY_EMAIL, properties.verifyTokenTtl()));
+        log.info("Account {} registered", user.id());
+    }
+
+    // ---------------------------------------------------------------- sign-in
+
+    @Transactional(noRollbackFor = ApiException.class)
+    public SessionView login(LoginRequest request, String clientIp, HttpServletRequest httpRequest,
+                             HttpServletResponse httpResponse) {
+        String email = normalise(request.email());
+        limiter.acquire(LOGIN_PER_IP, clientIp, TOO_MANY_SIGN_INS);
+        limiter.acquire(LOGIN_PER_EMAIL, email, TOO_MANY_SIGN_INS);
+
+        Instant now = clock.instant();
+        Optional<User> found = users.findByEmailForUpdate(email);
+        if (found.isEmpty()) {
+            encoder.matches(request.password(), dummyHash);
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, WRONG_CREDENTIALS);
+        }
+        User user = found.get();
+        if (user.isLocked(now)) {
+            throw new ApiException(ErrorCode.RATE_LIMITED, TOO_MANY_SIGN_INS);
+        }
+        if (!encoder.matches(request.password(), user.passwordHash())) {
+            if (user.recordFailedLogin(now, properties.lockoutThreshold(), properties.lockoutDuration())) {
+                mailer.accountLocked(user);
+                log.warn("Account {} paused after {} wrong passwords", user.id(), properties.lockoutThreshold());
+            }
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, WRONG_CREDENTIALS);
+        }
+        if (user.status() != UserStatus.ACTIVE) {
+            throw new ApiException(ErrorCode.ACCOUNT_DISABLED,
+                    "This account can't be used right now. Contact customer support for help.");
+        }
+        if (encoder.upgradeEncoding(user.passwordHash())) {
+            user.upgradePasswordHash(encoder.encode(request.password()));
+        }
+        user.recordLogin(now);
+        limiter.reset(LOGIN_PER_EMAIL, email);
+
+        List<GrantedAuthority> granted = authorities.authoritiesFor(user.id(), user.emailVerified(), false);
+        sessions.signIn(httpRequest, httpResponse, principal(user), granted, request.rememberMe());
+        log.info("Account {} signed in", user.id());
+        return view(user, granted);
+    }
+
+    public void logout(HttpServletRequest request, HttpServletResponse response) {
+        sessions.signOut(request, response);
+    }
+
+    /** The current visitor. A session whose account is gone or no longer active is ended. */
+    @Transactional(readOnly = true)
+    public SessionView currentSession(HttpServletRequest request, HttpServletResponse response) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !(authentication.getPrincipal() instanceof AccountPrincipal principal)) {
+            return SessionView.anonymous();
+        }
+        Optional<User> user = users.findById(principal.id()).filter(u -> u.status() == UserStatus.ACTIVE);
+        if (user.isEmpty()) {
+            sessions.signOut(request, response);
+            return SessionView.anonymous();
+        }
+        return view(user.get(), List.copyOf(authentication.getAuthorities()));
+    }
+
+    // ---------------------------------------------------------------- email verification
+
+    @Transactional
+    public SessionView verifyEmail(String rawToken, HttpServletRequest request, HttpServletResponse response) {
+        ValidToken token = tokens.findValid(rawToken, Purpose.VERIFY_EMAIL).orElseThrow(AuthService::linkInvalid);
+        User user = users.findById(token.userId()).orElseThrow(AuthService::linkInvalid);
+        user.markEmailVerified(clock.instant());
+        tokens.retireAll(user.id(), Purpose.VERIFY_EMAIL);
+        log.info("Account {} verified its email", user.id());
+
+        // If this browser is signed in as the same user, unlock the verified-only permissions now.
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        if (current != null && current.getPrincipal() instanceof AccountPrincipal principal
+                && principal.id() == user.id()) {
+            List<GrantedAuthority> granted = authorities.authoritiesFor(user.id(), true, false);
+            sessions.refresh(request, response, principal, granted);
+            return view(user, granted);
+        }
+        return currentSession(request, response);
+    }
+
+    @Transactional
+    public void resendVerification(long userId) {
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account"));
+        if (user.emailVerified()) {
+            return;
+        }
+        limiter.acquire(RESEND_PER_USER, Long.toString(userId),
+                "We already sent several emails. Check your spam folder, or try again in an hour.");
+        mailer.verifyEmail(user, tokens.issue(user.id(), Purpose.VERIFY_EMAIL, properties.verifyTokenTtl()));
+    }
+
+    // ---------------------------------------------------------------- passwords
+
+    /** Always succeeds from the caller's point of view. */
+    @Transactional
+    public void forgotPassword(String rawEmail, String clientIp) {
+        limiter.acquire(FORGOT_PER_IP, clientIp, "Too many requests from this connection. Try again in 15 minutes.");
+        String email = normalise(rawEmail);
+        Optional<User> user = users.findByEmail(email).filter(u -> u.status() == UserStatus.ACTIVE);
+        if (user.isEmpty() || !limiter.tryAcquire(FORGOT_PER_EMAIL, email)) {
+            return;
+        }
+        mailer.passwordReset(user.get(),
+                tokens.issue(user.get().id(), Purpose.RESET_PASSWORD, properties.resetTokenTtl()));
+    }
+
+    /** Sets a new password from an emailed link and signs the account out everywhere. */
+    @Transactional
+    public void resetPassword(String rawToken, String newPassword) {
+        ValidToken token = tokens.findValid(rawToken, Purpose.RESET_PASSWORD).orElseThrow(AuthService::linkInvalid);
+        User user = users.findById(token.userId()).orElseThrow(AuthService::linkInvalid);
+        policy.check("password", newPassword, user.email()).ifPresent(AuthService::rejectField);
+
+        Instant now = clock.instant();
+        user.changePassword(encoder.encode(newPassword), now);
+        // Opening the link proves the person controls the inbox.
+        user.markEmailVerified(now);
+        tokens.retireAll(user.id(), Purpose.RESET_PASSWORD);
+        mailer.passwordChanged(user);
+        sessions.endSessions(user.id(), null);
+        log.info("Account {} reset its password", user.id());
+    }
+
+    /** Changes the password of the signed-in user; other sessions end, this one gets a new ID. */
+    @Transactional
+    public void changePassword(long userId, ChangePasswordRequest request, HttpServletRequest httpRequest) {
+        limiter.acquire(CHANGE_PASSWORD_PER_USER, Long.toString(userId),
+                "Too many attempts. Wait 15 minutes and try again.");
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account"));
+        if (!encoder.matches(request.currentPassword(), user.passwordHash())) {
+            rejectField(new FieldErrorDto("currentPassword", "Incorrect", "Your current password is incorrect."));
+        }
+        if (request.currentPassword().equals(request.newPassword())) {
+            rejectField(new FieldErrorDto("newPassword", "Unchanged", "Choose a password you haven't used here."));
+        }
+        policy.check("newPassword", request.newPassword(), user.email()).ifPresent(AuthService::rejectField);
+
+        user.changePassword(encoder.encode(request.newPassword()), clock.instant());
+        mailer.passwordChanged(user);
+        // End the others first: Spring Session applies the new ID only when this request finishes,
+        // so the session index still knows this session by its current ID.
+        jakarta.servlet.http.HttpSession current = httpRequest.getSession(false);
+        sessions.endSessions(user.id(), current == null ? null : current.getId());
+        sessions.rotateSessionId(httpRequest);
+        log.info("Account {} changed its password", user.id());
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    static String normalise(String email) {
+        return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static AccountPrincipal principal(User user) {
+        return new AccountPrincipal(user.id(), user.firstName());
+    }
+
+    private static SessionView view(User user, List<? extends GrantedAuthority> granted) {
+        return new SessionView(true, new UserView(user.id(), user.email(), user.firstName(), user.lastName(),
+                user.emailVerified(), granted.stream().map(GrantedAuthority::getAuthority).sorted().toList()));
+    }
+
+    private static ApiException linkInvalid() {
+        return new ApiException(ErrorCode.TOKEN_INVALID,
+                "This link has expired or was already used. Request a new one.");
+    }
+
+    private static void rejectField(FieldErrorDto error) {
+        throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some fields are not valid.", List.of(error));
+    }
+}

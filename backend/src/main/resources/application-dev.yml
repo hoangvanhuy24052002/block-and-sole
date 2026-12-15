@@ -8,6 +8,10 @@ app:
     secure: ${COOKIE_SECURE:false}
   seed:
     enabled: ${SEED_ENABLED:true}
+    # Demo customer for local use only (docs/setup.md). Leave DEMO_PASSWORD empty to skip it.
+    demo-password: ${DEMO_PASSWORD:Sole-demo-2026!}
+  mail:
+    public-url: ${APP_PUBLIC_URL:http://localhost:5173}
 
 springdoc:
   api-docs:

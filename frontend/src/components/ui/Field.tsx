@@ -1,5 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
-import { CircleAlert } from 'lucide-react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
 const CONTROL =
@@ -118,5 +118,46 @@ export function Checkbox({ label, id, className, ...rest }: CheckboxProps) {
         {label}
       </label>
     </div>
+  );
+}
+
+interface PasswordFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
+  label: string;
+  hint?: string;
+  error?: string;
+  showLabel: string;
+  hideLabel: string;
+  ref?: React.Ref<HTMLInputElement>;
+}
+
+/** Password input with a show/hide toggle (helps people check what they typed; WCAG 3.3.8). */
+export function PasswordField({ label, hint, error, id, className, required, showLabel, hideLabel, ...rest }: PasswordFieldProps) {
+  const autoId = useId();
+  const fieldId = id ?? autoId;
+  const [visible, setVisible] = useState(false);
+  return (
+    <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required}>
+      <div className="relative">
+        <input
+          id={fieldId}
+          type={visible ? 'text' : 'password'}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy(fieldId, hint, error)}
+          className={cn(CONTROL, 'h-11 pr-12', error ? 'border-brick' : 'border-line hover:border-steel', className)}
+          {...rest}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? hideLabel : showLabel}
+          aria-pressed={visible}
+          aria-controls={fieldId}
+          className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-control text-steel hover:text-ink"
+        >
+          {visible ? <EyeOff className="size-5" aria-hidden="true" /> : <Eye className="size-5" aria-hidden="true" />}
+        </button>
+      </div>
+    </FieldShell>
   );
 }

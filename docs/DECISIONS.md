@@ -62,6 +62,40 @@ A query shows in "popular searches" only once it has been searched at least 3 ti
 ## D20. Phase 2 storefront leaves out features owned by later phases
 No control ships before it works (D7), so these wait for their phases: bag, add to bag and buy now (Phase 4); wishlist (Phase 3); notify me and release reminders (Phase 13); ratings and reviews (Phase 6); store availability (Phase 14); rewards (Phase 12); newsletter (Phase 15); best sellers and "frequently bought together", which need order data (Phase 5 onward). Sold-out sizes stay selectable so notify-me can attach to them later; the page then says the size is sold out online.
 
+## D21. Password rules (owner's choice)
+12 to 64 characters with no forced character types. Refused: common passwords and anything built on a common word (`Password2026!`), passwords with very few different characters, and passwords containing the email name. The blocklist is `auth/common-passwords.txt`, written for this project (no download). BCrypt reads at most 72 bytes, so longer UTF-8 input is refused rather than cut.
+
+## D22. Unverified customers can sign in (owner's choice)
+A new account can sign in before confirming its email. The account pages show a banner with "Send the link again". Permissions that need a confirmed email (`review.write`, `rewards.use`) are left out of the session until it is confirmed. Opening a password reset link also counts as confirming the email.
+
+## D23. Sessions: 2 hours idle, or 30 days with "Keep me signed in" (owner's choice)
+Sessions stay in Redis (Spring Session, indexed repository so a password change can end the user's other sessions). Without "Keep me signed in" the cookie ends with the browser. With it, the session idles out after 30 days and the cookie persists (Spring Session sets `Max-Age` to its maximum; the server-side 30 days is what counts). Sign-in always starts a new session ID and CSRF token.
+
+## D24. Wrong passwords: rate limits plus a 15-minute pause (owner's choice)
+Redis fixed-window limits per IP and per email (hashed in the key). After 10 wrong passwords in a row the account is paused for 15 minutes in PostgreSQL and the owner gets an email. A paused account and an over-limit email get the same `RATE_LIMITED` answer, whether or not the email exists. If Redis is down the limiter lets requests through and logs a warning; the PostgreSQL pause still works. No CAPTCHA.
+
+## D25. BCrypt now, Argon2id later
+The spec allows Argon2id or BCrypt. Spring's Argon2 encoder needs the BouncyCastle library, which would be a new download; BCrypt (cost 12) ships with Spring Security. Hashes are stored with a `{bcrypt}` prefix behind a delegating encoder, and sign-in re-hashes when the encoder's settings change, so moving to Argon2id later needs no reset.
+
+## D26. Registration never reveals an existing account
+`POST /auth/register` always answers 202. A new address gets a confirmation link; an existing one gets "You already have an account" (at most 3 per hour) and nothing changes. The account is not signed in automatically: the page says to check the inbox and offers "Sign in". Wrong email and wrong password give the same 401 and cost the same BCrypt check.
+
+## D27. Email outbox from Phase 3a
+The spec puts the outbox in Phase 5, but account emails need it now and must not be sent inside a transaction. `outbox_message` rows are written in the same transaction as the change; a scheduled job claims them with `FOR UPDATE SKIP LOCKED` and sends with retries (1 min up to 4 hours, then `FAILED` after 8 attempts). Bodies are cleared once sent. Order emails in Phase 5 reuse it.
+
+## D28. Email links carry the token in the fragment
+Links look like `/reset-password#token=...`. Browsers never send the fragment to a server or in the Referer header, so tokens stay out of access logs. The page reads the token, removes it from the address bar and posts it. Only a SHA-256 of each token is stored.
+
+## D29. Staff permissions wait for MFA (Phase 3b)
+Roles marked `is_staff` give their permissions only to a session that passed multi-factor sign-in. That arrives in Phase 3b, so for now a staff account signs in with its customer permissions only (an ADMIN-only account gets none). The rules "nobody grants a permission they lack" and "the last active ADMIN stays" are in `RoleAssignmentService` with tests; the staff screens that call it come in Phase 9.
+
+## D30. Not in Phase 3a
+- Changing the email address (needs confirmation of the new address): the profile says to contact support for now. Planned with Phase 3b.
+- Wishlist and staff MFA: Phase 3b.
+- Notification preferences, download my data, delete account (spec section 8): listed for Phase 16, with the privacy review.
+- Language choice: French arrives in Phase 16, so no language picker yet (`customer_profile.preferred_language` exists).
+- Server error messages are English; the storefront shows its own translated text for every known error code.
+
 ## Later options (not in the first version, per spec section 1)
 - Student discount
 - Pay-later (for example Affirm or Klarna via Stripe)

@@ -59,6 +59,65 @@ erDiagram
 
 Also: `size_chart` (US to UK, EU, cm), `search_query_stat` (popular searches), views `variant_online_availability` and `colourway_listing` (current price, discount, available units, primary image).
 
+## Accounts (Phase 3a)
+
+```mermaid
+erDiagram
+    APP_USER ||--o{ USER_ROLE : has
+    ROLE ||--o{ USER_ROLE : "given to"
+    ROLE ||--o{ ROLE_PERMISSION : bundles
+    PERMISSION ||--o{ ROLE_PERMISSION : "part of"
+    APP_USER ||--o| CUSTOMER_PROFILE : has
+    APP_USER ||--o{ USER_ADDRESS : saves
+    APP_USER ||--o{ USER_TOKEN : "emailed"
+    APP_USER {
+        bigint id PK
+        varchar email UK "lower case"
+        varchar password_hash "{bcrypt}..."
+        varchar first_name
+        varchar last_name
+        varchar status "ACTIVE, SUSPENDED, DISABLED"
+        timestamptz email_verified_at
+        int failed_login_count
+        timestamptz locked_until "15-minute pause"
+        timestamptz password_changed_at
+        bigint version
+    }
+    ROLE {
+        varchar code PK "CUSTOMER, STAFF, INVENTORY_MANAGER, ORDER_MANAGER, ADMIN"
+        boolean is_staff "needs MFA (Phase 3b)"
+    }
+    PERMISSION {
+        varchar code PK "e.g. account.manage"
+    }
+    CUSTOMER_PROFILE {
+        bigint user_id PK, FK
+        varchar phone
+        date birth_date
+        varchar preferred_language "en until French ships"
+    }
+    USER_ADDRESS {
+        bigint id PK
+        bigint user_id FK
+        varchar province "check: 13 codes"
+        varchar postal_code "check: A1A 1A1"
+        varchar country "CA"
+        boolean is_default "partial unique: one per user"
+    }
+    USER_TOKEN {
+        bigint id PK
+        bigint user_id FK
+        varchar purpose "VERIFY_EMAIL, RESET_PASSWORD"
+        char token_hash UK "SHA-256; raw token only in the email"
+        timestamptz expires_at
+        timestamptz used_at "single use"
+    }
+```
+
+Also `outbox_message`: email queued in the same transaction as the change that causes it, delivered afterwards with retries (`PENDING` → `SENT` or `FAILED` after 8 attempts). Bodies are cleared once sent, because they can hold single-use links.
+
+Permissions per role are seeded in V4 (spec section 5). ADMIN has every staff permission plus `account.manage`; customer-only permissions (wishlist, reviews, rewards, returns, support tickets) stay with CUSTOMER.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -81,3 +140,4 @@ erDiagram
 | V1 `foundation` | `pg_trgm`; `setting` table; seed store name, slogan, announcement, support email, country, currency, time zone |
 | V2 `catalogue` | Brands, categories, products, colourways, variants, images, locations, inventory, search stats, media assets, homepage sections; availability and listing views; `store.delivery-note` setting |
 | V3 `size_chart` | Size conversions for men, women, big kids and little kids |
+| V4 `accounts` | Users, roles, permissions (seeded per spec section 5), customer profiles, addresses, email tokens, email outbox |

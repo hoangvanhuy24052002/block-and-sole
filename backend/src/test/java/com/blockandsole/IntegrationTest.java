@@ -12,7 +12,8 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = {"app.cookies.secure=false", "logging.structured.format.console=",
-        "app.storage.local.root=target/test-media"})
+        "app.storage.local.root=target/test-media", "app.mail.poller-enabled=false",
+        "app.mail.public-url=http://localhost:5173"})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

@@ -10,6 +10,17 @@ import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
 const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const BrandsPage = lazy(() => import('@/pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
 const SizeGuidePage = lazy(() => import('@/pages/SizeGuidePage').then((m) => ({ default: m.SizeGuidePage })));
+const auth = () => import('@/pages/AuthPages');
+const SignInPage = lazy(() => auth().then((m) => ({ default: m.SignInPage })));
+const RegisterPage = lazy(() => auth().then((m) => ({ default: m.RegisterPage })));
+const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = lazy(() => auth().then((m) => ({ default: m.VerifyEmailPage })));
+const account = () => import('@/pages/account/AccountPages');
+const AccountLayout = lazy(() => account().then((m) => ({ default: m.AccountLayout })));
+const ProfilePage = lazy(() => account().then((m) => ({ default: m.ProfilePage })));
+const AddressesPage = lazy(() => account().then((m) => ({ default: m.AddressesPage })));
+const SecurityPage = lazy(() => account().then((m) => ({ default: m.SecurityPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -45,6 +56,20 @@ export const routes: RouteObject[] = [
           { path: 'brands/:slug', element: <BrandListPage /> },
           { path: 'products/:slug', element: <ProductPage /> },
           { path: 'size-guide', element: <SizeGuidePage /> },
+          { path: 'sign-in', element: <SignInPage /> },
+          { path: 'register', element: <RegisterPage /> },
+          { path: 'forgot-password', element: <ForgotPasswordPage /> },
+          { path: 'reset-password', element: <ResetPasswordPage /> },
+          { path: 'verify-email', element: <VerifyEmailPage /> },
+          {
+            path: 'account',
+            element: <AccountLayout />,
+            children: [
+              { index: true, element: <ProfilePage /> },
+              { path: 'addresses', element: <AddressesPage /> },
+              { path: 'security', element: <SecurityPage /> },
+            ],
+          },
           ...devRoutes,
           // Category pages: /men, /women/running. Unknown paths get the 404 page from the API's 404.
           { path: ':department', element: <CategoryListPage /> },

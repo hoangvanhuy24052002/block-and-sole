@@ -27,7 +27,7 @@ cd frontend && npm install && npm run dev  # storefront on :5173, proxies /api t
 cd backend  && ./mvnw verify               # build + all tests (needs Docker for Testcontainers)
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run brand               # regenerate logo SVGs from src/components/brand/geometry.ts
-cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots) + axe; needs the stack running
+cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots) + axe; needs the stack running and Mailpit
 node seed/build.ts                         # regenerate seed catalogue JSON, image manifest and prompts
 
 docker compose --profile app up -d --build # whole app in containers on http://localhost:8088
@@ -45,7 +45,10 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Money is `BigDecimal` / `NUMERIC(12,2)`. Time is `Instant` / `TIMESTAMPTZ`, UTC. Inject `java.time.Clock`; never call `Instant.now()` in business logic.
 - Every cache name goes in `CacheNames` **and** `CacheConfig.CACHE_TTLS`. Caches are transaction-aware (evict after commit). Redis failures fall through to PostgreSQL.
 - Migrations: `V<n>__<what>.sql`. Never edit an applied migration. Add tables in the phase that needs them. Constraints (FK, unique, check) live in the schema.
-- Do not call Stripe or send email inside a DB transaction: use the outbox (Phase 5).
+- Do not call Stripe or send email inside a DB transaction. Email: `OutboxService.enqueueEmail` inside the transaction (needs one); `OutboxSender` delivers it.
+- The signed-in user: `CurrentUser.id()`. Guard controllers with `@PreAuthorize("hasAuthority('<permission>')")`; permission codes are in `V4__accounts.sql`. Look up owned rows by id **and** user id so another user's id is a 404.
+- Rate limits: `RateLimiter` with a named `Limit`; it fails open if Redis is down, so keep a durable check in PostgreSQL where it matters.
+- Never log email addresses, passwords, tokens or addresses; log user ids.
 
 **Frontend**
 - `src/app` (router, providers), `components/ui` (design system), `components/brand`, `features/<feature>` (API hooks + feature components), `pages`, `layouts`, `lib`, `i18n`, `styles`.
@@ -53,6 +56,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Every user-facing string goes in `src/i18n/en.json`. No hardcoded copy in components (except the dev-only `/design-system` page).
 - Use design tokens (`bg-ink`, `text-steel`, `rounded-control`...). Tailwind's default palette is disabled on purpose.
 - Every screen has loading, empty, error and success states. No control that does nothing: a feature's header icon or nav entry ships with the feature.
+- Forms: React Hook Form + Zod, then `applyServerErrors` to put API field errors on fields. Pages that need sign-in sit under `RequireAuth`.
 - Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
 
 ## Key business rules (summary; the spec wins)

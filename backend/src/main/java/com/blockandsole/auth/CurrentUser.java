@@ -1,0 +1,22 @@
+package com.blockandsole.auth;
+
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/** Reads the signed-in user from the security context. */
+public final class CurrentUser {
+
+    private CurrentUser() {
+    }
+
+    /** The signed-in user's id; throws UNAUTHENTICATED for anonymous requests. */
+    public static long id() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal principal) {
+            return principal.id();
+        }
+        throw new ApiException(ErrorCode.UNAUTHENTICATED, "Sign in to continue.");
+    }
+}

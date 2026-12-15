@@ -65,4 +65,13 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 - Check every stored image is present and readable: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--app.verify-images=true` (exits 1 on problems).
 - Uploaded images are stored under `backend/data/media` (git-ignored). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
 
-Demo logins arrive in Phase 3 (local only).
+## Demo login and email (local only)
+
+With the `dev` profile the backend also creates a verified demo customer, unless one exists:
+
+- Email: `demo.customer@blockandsole.test`
+- Password: the value of `DEMO_PASSWORD` (default in `application-dev.yml`; set it empty to skip the account)
+
+The seeder only runs with `SEED_ENABLED=true` in the dev profile, so the account never exists in production.
+
+Every email (confirm email, reset password, password changed, sign-in paused) is queued in the `outbox_message` table and delivered within about 5 seconds. Locally it lands in Mailpit at http://localhost:8025. Links in emails use `APP_PUBLIC_URL` (http://localhost:5173 in dev, http://localhost:8088 in containers).

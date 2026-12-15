@@ -15,10 +15,12 @@ interface DropdownMenuProps {
   label: string;
   items: MenuItem[];
   align?: 'start' | 'end';
+  /** Custom trigger look (for example an icon in the dark header). Its content must give the button a name. */
+  trigger?: { content: ReactNode; className: string };
 }
 
 /** WAI-ARIA menu button: arrows, Home/End, Escape returns focus, click outside closes. */
-export function DropdownMenu({ label, items, align = 'start' }: DropdownMenuProps) {
+export function DropdownMenu({ label, items, align = 'start', trigger }: DropdownMenuProps) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -90,10 +92,19 @@ export function DropdownMenu({ label, items, align = 'start' }: DropdownMenuProp
         aria-controls={open ? menuId : undefined}
         onClick={() => (open ? close(false) : openAt(0))}
         onKeyDown={onButtonKeyDown}
-        className="inline-flex h-11 items-center gap-2 rounded-control border border-line bg-paper px-4 text-sm font-semibold hover:border-ink"
+        className={
+          trigger?.className ??
+          'inline-flex h-11 items-center gap-2 rounded-control border border-line bg-paper px-4 text-sm font-semibold hover:border-ink'
+        }
       >
-        {label}
-        <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+        {trigger ? (
+          trigger.content
+        ) : (
+          <>
+            {label}
+            <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
+          </>
+        )}
       </button>
       {open && (
         <ul
@@ -103,7 +114,7 @@ export function DropdownMenu({ label, items, align = 'start' }: DropdownMenuProp
           aria-label={label}
           onKeyDown={onMenuKeyDown}
           className={cn(
-            'absolute z-30 mt-1 min-w-52 animate-fade-in rounded-card border border-line bg-paper py-1.5 shadow-pop',
+            'absolute z-50 mt-1 min-w-52 animate-fade-in rounded-card border border-line bg-paper py-1.5 text-ink shadow-pop',
             align === 'end' ? 'right-0' : 'left-0',
           )}
         >

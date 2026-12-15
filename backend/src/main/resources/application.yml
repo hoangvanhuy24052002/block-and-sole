@@ -28,9 +28,12 @@ spring:
       timeout: 2s
       connect-timeout: 2s
   session:
-    timeout: 8h
+    # Normal sessions; "Keep me signed in" sessions use app.auth.remember-me instead.
+    timeout: 2h
     redis:
       namespace: bs:session
+      # The principal index lets a password change end the user's other sessions.
+      repository-type: indexed
   cache:
     type: redis
   jackson:
@@ -78,6 +81,17 @@ app:
     local:
       root: ${MEDIA_ROOT:./data/media}
       public-path: /media
+  mail:
+    from: ${MAIL_FROM:Block & Sole <no-reply@blockandsole.ca>}
+    # Storefront address used in email links.
+    public-url: ${APP_PUBLIC_URL:https://www.blockandsole.ca}
+  auth:
+    session-idle: 2h
+    remember-me: 30d
+    lockout-threshold: 10
+    lockout-duration: 15m
+    verify-token-ttl: 48h
+    reset-token-ttl: 30m
   seed:
     # Development only: loads the demo catalogue and uploads seed-images/. Never enable in production.
     enabled: false

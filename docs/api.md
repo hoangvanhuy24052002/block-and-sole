@@ -102,3 +102,57 @@ Money is a JSON number in CAD (two decimals). Only ACTIVE and COMING_SOON produc
 | `collection` | `new`, `sale`, `under-100`, `coming-soon` | |
 | `sort` | `recommended`, `relevance`, `newest`, `price-asc`, `price-desc`, `discount` | |
 | `page`, `pageSize` | `2`, `24` | Page 1–200; size up to 48 (default 24) |
+
+### Auth (Phase 3a)
+
+Sessions use the `BSSESSION` cookie (HttpOnly, SameSite=Lax, Secure outside localhost) and the `XSRF-TOKEN` cookie echoed in `X-XSRF-TOKEN` on every `POST`, `PUT`, `PATCH` and `DELETE`. No response ever reveals whether an email address has an account.
+
+| Endpoint | Access | Body | Returns |
+|---|---|---|---|
+| `GET /api/v1/auth/session` | public | | `SessionView`, always 200 (`no-store`) |
+| `POST /api/v1/auth/register` | public | `{email, password, firstName, lastName}` | 202, also when the email already has an account (the owner gets an email instead) |
+| `POST /api/v1/auth/login` | public | `{email, password, rememberMe}` | `SessionView`; new session ID |
+| `POST /api/v1/auth/logout` | public | | 204 |
+| `POST /api/v1/auth/verify-email` | public | `{token}` | `SessionView` (permissions refreshed if this browser is that user) |
+| `POST /api/v1/auth/verify-email/resend` | signed in | | 202; 3 per hour |
+| `POST /api/v1/auth/password/forgot` | public | `{email}` | 202 always |
+| `POST /api/v1/auth/password/reset` | public | `{token, password}` | 204; ends every session of the account |
+
+```json
+{
+  "authenticated": true,
+  "user": {
+    "id": 42, "email": "avery@example.com", "firstName": "Avery", "lastName": "Stone",
+    "emailVerified": false, "permissions": ["account.manage", "returns.request", "support.use", "wishlist.manage"]
+  }
+}
+```
+
+Tokens arrive in email links as a URL fragment (`/verify-email#token=...`, `/reset-password#token=...`) so they never reach server logs. They are single-use; verification links last 48 hours, reset links 30 minutes.
+
+| Code | Status | When |
+|---|---|---|
+| `INVALID_CREDENTIALS` | 401 | Wrong email or password (same answer for both) |
+| `RATE_LIMITED` | 429 | Too many attempts, or the account is paused after 10 wrong passwords (15 minutes) |
+| `ACCOUNT_DISABLED` | 403 | Correct password, but the account is suspended or closed |
+| `TOKEN_INVALID` | 400 | Email link expired, already used or unknown |
+| `VALIDATION_FAILED` | 400 | Field errors. Password codes: `TooShort`, `TooLong`, `Common`, `TooSimple`, `ContainsEmail` |
+
+Rate limits (Redis, per 15 minutes unless stated): sign-in 30 per IP and 10 per email; registration 10 per IP per hour; forgot password 10 per IP and 3 emails per address per hour; password change 5 per user.
+
+### Account (Phase 3a): needs permission `account.manage`
+
+Every call works on the signed-in user only. Another customer's address id answers 404, exactly like a missing one.
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/v1/account/profile` | | `{email, emailVerified, firstName, lastName, phone?, birthDate?}` |
+| `PUT /api/v1/account/profile` | `{firstName, lastName, phone, birthDate}` | profile |
+| `POST /api/v1/account/password` | `{currentPassword, newPassword}` | 204; other sessions end, this one gets a new ID |
+| `GET /api/v1/account/addresses` | | addresses, default first |
+| `POST /api/v1/account/addresses` | address | 201 address; at most 10 (`LIMIT_REACHED`, 409) |
+| `PUT /api/v1/account/addresses/{id}` | address | address |
+| `POST /api/v1/account/addresses/{id}/default` | | address |
+| `DELETE /api/v1/account/addresses/{id}` | | 204; deleting the default promotes the newest remaining address |
+
+Address body: `{firstName, lastName, company?, line1, line2?, city, province, postalCode, phone?, makeDefault}`. `province` is a two-letter code (AB … YT); `postalCode` accepts any spacing or case and is stored as `A1A 1A1`. Country is always `CA` for now.
