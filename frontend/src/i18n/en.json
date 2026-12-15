@@ -495,7 +495,6 @@
     "subtotalItems_other": "Subtotal ({{count}} items)",
     "summary": "Summary",
     "savings": "You save",
-    "deliveryNote": "Delivery and tax are added when you check out. Standard shipping is free on orders of $99 or more.",
     "fixLines": "Some items need your attention before you can check out.",
     "emptyTitle": "Your bag is empty",
     "emptyBody": "Find your next pair in new arrivals.",
@@ -532,6 +531,40 @@
       "perSize": "You can buy up to 10 of each size.",
       "bagFull": "Your bag is full (50 items). Remove something to add this.",
       "unavailable": "This item is no longer available."
+    },
+    "totalBeforeTax": "Total before tax",
+    "estimatedTotal": "Estimated total",
+    "delivery": {
+      "standard": "Standard delivery",
+      "free": "Free",
+      "remaining": "Spend {{amount}} more for free standard delivery."
+    },
+    "tax": {
+      "province": "Estimate tax for",
+      "hint": "Tax depends on where your order goes. You confirm the address at checkout.",
+      "choose": "Choose a province or territory",
+      "line": "{{type}} ({{rate}})"
+    },
+    "coupon": {
+      "label": "Promo code",
+      "apply": "Apply",
+      "required": "Enter a promo code.",
+      "applied": "Promo code applied.",
+      "removed": "Promo code removed.",
+      "remove": "Remove promo code {{code}}",
+      "discount": "Promo code {{code}}",
+      "problem": {
+        "NOT_ELIGIBLE": "This code doesn’t apply to the items in your bag.",
+        "MIN_SPEND": "Spend {{amount}} more to use this code.",
+        "NEEDS_MORE_ITEMS_one": "Add {{count}} more eligible item to use this code.",
+        "NEEDS_MORE_ITEMS_other": "Add {{count}} more eligible items to use this code.",
+        "EXPIRED": "This code has expired.",
+        "NOT_STARTED": "This code isn’t active yet.",
+        "INACTIVE": "This code is no longer available.",
+        "USED_UP": "This code has been fully used.",
+        "SIGN_IN_REQUIRED": "Sign in to use this code.",
+        "LIMIT_REACHED": "You’ve already used this code."
+      }
     }
   }
 }

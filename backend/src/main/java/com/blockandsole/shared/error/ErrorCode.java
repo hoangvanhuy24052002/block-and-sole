@@ -25,6 +25,7 @@ public enum ErrorCode {
     TOKEN_INVALID(HttpStatus.BAD_REQUEST),
     LIMIT_REACHED(HttpStatus.CONFLICT),
     OUT_OF_STOCK(HttpStatus.CONFLICT),
+    COUPON_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

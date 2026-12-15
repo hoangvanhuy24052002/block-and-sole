@@ -210,4 +210,18 @@ Errors: 409 `OUT_OF_STOCK` (more than is left), 409 `LIMIT_REACHED` (10 per size
 
 Line: `{id, sku, size, sizeSystem, width, slug?, name, brand, colourway, styleCode, image?, unitPrice?, regularPrice?, discountPercent, priceSeen, lineTotal?, quantity, maxQuantity, remaining?, state, savedForLater}`. `state` is `AVAILABLE`, `NOT_ENOUGH_STOCK`, `SOLD_OUT` or `UNAVAILABLE` (no longer sold: no link, price or image). `remaining` is set when 3 or fewer are left. Totals count only lines in the bag that can be bought.
 
+### Promo code and estimate (Phase 5a): public, same bag as above
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `PUT /api/v1/cart/coupon` | `{code}` (case and spaces ignored) | `CartView` with `coupon`; replaces any other code |
+| `DELETE /api/v1/cart/coupon` | | `CartView` without `coupon` |
+| `GET /api/v1/cart/estimate?province=ON&delivery=STANDARD` | | `EstimateView` (`delivery`: `STANDARD` or `EXPRESS`) |
+
+Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not started, used up, sign in needed, already used, not for these items, minimum spend, more items needed, empty bag); 429 after 10 tries in 10 minutes; 400 `VALIDATION_FAILED` for an unknown province or delivery method.
+
+`CartView` also has `coupon?`, `discount`, `shipping` (standard delivery), `shippingDiscount`, `freeShippingRemaining` and `estimatedTotal` (before tax). `coupon`: `{code, description, problem?, amount?}`; `problem` is one of `NOT_ELIGIBLE`, `MIN_SPEND` (`amount` to spend), `NEEDS_MORE_ITEMS` (`amount` items), `EXPIRED`, `NOT_STARTED`, `INACTIVE`, `USED_UP`, `SIGN_IN_REQUIRED`, `LIMIT_REACHED`.
+
+`EstimateView`: `{province, delivery, subtotal, discount, shipping, shippingDiscount, taxes: [{type, rate, amount}], tax, total, freeShippingRemaining}`; `rate` is a fraction (0.09975 is 9.975%).
+
 `POST /api/v1/wishlist/items/{id}/move-to-bag` (`wishlist.manage`): puts one pair of the saved size in the bag and removes it from the wishlist; 409 `CONFLICT` when the item has no size. Returns the wishlist.

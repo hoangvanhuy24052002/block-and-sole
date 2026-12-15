@@ -3,6 +3,14 @@ package com.blockandsole.cart;
 import com.blockandsole.auth.CurrentUser;
 import com.blockandsole.cart.CartApi.AddItemRequest;
 import com.blockandsole.cart.CartApi.CartView;
+import com.blockandsole.cart.CartApi.CouponRequest;
+import com.blockandsole.cart.CartApi.EstimateView;
+import com.blockandsole.pricing.PriceCalculator.Delivery;
+import com.blockandsole.pricing.PricingService;
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.blockandsole.cart.CartApi.UpdateItemRequest;
 import com.blockandsole.cart.CartService.CartOwner;
 import com.blockandsole.shared.ratelimit.RateLimiter;
@@ -32,6 +40,8 @@ class CartController {
 
     /** New guest bags per IP: generous for shared networks, but stops filling the table with empty bags. */
     static final Limit NEW_GUEST_CART_PER_IP = new Limit("guest-cart", 30, Duration.ofHours(1));
+    /** Coupon tries per network address: enough for typos, too few to guess codes. */
+    static final Limit COUPON_PER_IP = new Limit("coupon-ip", 10, Duration.ofMinutes(10));
 
     private final CartService carts;
     private final GuestCartCookie cookie;
@@ -67,6 +77,35 @@ class CartController {
     @DeleteMapping("/items/{id}")
     ResponseEntity<CartView> remove(@PathVariable long id, HttpServletRequest request, HttpServletResponse response) {
         return ok(carts.remove(owner(request, response, false), id));
+    }
+
+    @PutMapping("/coupon")
+    ResponseEntity<CartView> applyCoupon(@Valid @RequestBody CouponRequest body, HttpServletRequest request,
+                                         HttpServletResponse response) {
+        limiter.acquire(COUPON_PER_IP, request.getRemoteAddr(), "Too many codes tried. Try again in a few minutes.");
+        return ok(carts.applyCoupon(owner(request, response, false), body.code()));
+    }
+
+    @DeleteMapping("/coupon")
+    ResponseEntity<CartView> removeCoupon(HttpServletRequest request, HttpServletResponse response) {
+        return ok(carts.removeCoupon(owner(request, response, false)));
+    }
+
+    /** Delivery and tax for a province (and STANDARD or EXPRESS delivery) before checkout. */
+    @GetMapping("/estimate")
+    ResponseEntity<EstimateView> estimate(@RequestParam String province,
+                                          @RequestParam(defaultValue = "STANDARD") String delivery,
+                                          HttpServletRequest request, HttpServletResponse response) {
+        if (!PricingService.PROVINCES.contains(province)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Choose a Canadian province or territory.");
+        }
+        Delivery method = switch (delivery) {
+            case "STANDARD" -> Delivery.STANDARD;
+            case "EXPRESS" -> Delivery.EXPRESS;
+            default -> throw new ApiException(ErrorCode.VALIDATION_FAILED, "Choose standard or express delivery.");
+        };
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(carts.estimate(owner(request, response, false), province, method));
     }
 
     @PostMapping("/notice/dismiss")

@@ -67,6 +67,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - PostgreSQL is the source of truth for carts, orders, stock and points. Redis never holds the only copy.
 - The server calculates all totals; ignore prices from the browser.
 - Stock: `available = on_hand - reserved`; reserve only when payment starts (15 min); last pair = exactly one reservation.
+- Pricing order (spec section 9): sale price, promotion, one coupon, rewards, delivery, tax (half-up per tax type on the order), gift card. Everything goes through `PricingService`/`PriceCalculator`; coupon uses only through `CouponService.claim`/`release`.
 - Only a verified webhook marks an order paid. Checkout needs an `Idempotency-Key`.
 - Reference images in `docs/references/` are for study only and are git-ignored. Never ship or copy them.
 - Based on Foot Locker Canada for features only: never use its name, branding, photos, wording or code.

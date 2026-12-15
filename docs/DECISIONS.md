@@ -132,6 +132,22 @@ Available = `on_hand - reserved`, per variant and location; the database refuses
 - Change colour or size in a dialog on the bag page; save for later; "Move to bag" on the wishlist (one pair of the saved size).
 - Not yet, because their phases do not exist: checkout button, "Buy now", coupon, gift card, rewards, delivery and tax (Phases 5 and 12). The bag says delivery and tax are added at checkout.
 
+## D36. Pricing and tax (Phase 5a)
+- One pure `PriceCalculator` follows spec section 9's order; `PricingService` loads rates and settings. The browser never sends a price.
+- Tax is rounded half-up to the cent once per tax type on the whole order, not per line. Delivery is taxed in the same share as the goods it carries (so BC PST is charged on delivery for an adult shoe, not for an exempt children's shoe). This reproduces the spec's three cases exactly.
+- Rates and exemptions have effective dates (store time zone, America/Toronto). NS HST is 14% from 2025-04-01 as the spec says. **An accountant must verify every rate and exemption before launch** (README).
+- Free standard delivery is judged on merchandise after discounts. A free-delivery code makes standard delivery free; express is still charged.
+- The bag shows standard delivery and, when a province is chosen, a tax estimate. The province is remembered in the browser only (a convenience). Checkout (5b) taxes the real address, or the store's province for pickup.
+
+## D37. Coupons (Phase 5a)
+- Types: `PERCENT`, `FIXED`, `FREE_SHIPPING`, `BUY_X_GET_Y` (value = percent off the free items; buy one get one is 1 + 1 at 100). Product, brand, category (including sub-categories) and member-only offers are conditions on any type.
+- Minimum spend is on the bag subtotal after sale prices. Free items are the cheapest eligible units. A fixed discount never exceeds the eligible items, so totals never go below zero.
+- One code per bag. A code is refused when applied if it is unknown, not usable now, or gives nothing on this bag, with the reason. A code already on the bag stays and explains why it gives nothing (for example "Spend $20.00 more").
+- Uses are counted in `coupon.times_used` by one conditional update when payment starts (`claim`, called by checkout in 5b). The row lock it takes also serialises the per-customer count, so neither limit can be passed by simultaneous checkouts. `release` gives a use back when a checkout fails or expires unpaid; a paid use is never given back.
+- Per-customer limits count accounts and, for guests, the SHA-256 of the lower-cased email (no second copy of the address).
+- Releases are excluded unless the coupon allows them; nothing is a release until Phase 13 adds them. "Stackable" means combinable with automatic promotions (Phase 10), never with a second code.
+- Tries are rate-limited to 10 per 10 minutes per network address.
+
 ## Later options (not in the first version, per spec section 1)
 - Student discount
 - Pay-later (for example Affirm or Klarna via Stripe)

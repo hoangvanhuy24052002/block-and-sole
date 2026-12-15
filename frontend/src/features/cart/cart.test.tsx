@@ -15,7 +15,8 @@ const SHELL = { '/site': SITE, '/navigation': NAVIGATION, '/search/popular': { s
   '/auth/session': ANONYMOUS };
 const PRODUCT_ROUTES = { '/products/test-runner': PRODUCT, '/products/test-runner/availability': AVAILABILITY };
 const EMPTY: CartView = { items: [], savedForLater: [], itemCount: 0, subtotal: 0, savings: 0, currency: 'CAD',
-  readyForCheckout: false, maxQuantity: 10, maxLines: 50 };
+  readyForCheckout: false, maxQuantity: 10, maxLines: 50, discount: 0, shipping: 0, shippingDiscount: 0,
+  freeShippingRemaining: 99, estimatedTotal: 0 };
 
 function line(overrides: Partial<CartLine> = {}): CartLine {
   return {
@@ -170,5 +171,58 @@ describe('bag', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss message' }));
     expect(await screen.findByRole('link', { name: 'Shop new arrivals' })).toBeInTheDocument();
     expect(screen.queryByText(/lowered to the limit/)).not.toBeInTheDocument();
+  });
+
+  it('applies a promo code, explains a refused one, and estimates tax for a province', async () => {
+    localStorage.clear();
+    const base = bag([line()], { shipping: 0, freeShippingRemaining: 0, estimatedTotal: 120 });
+    let view = base;
+    let tries = 0;
+    const calls = mockApi({
+      ...SHELL,
+      '/cart': () => view,
+      '/cart/coupon': () => {
+        tries += 1;
+        if (tries === 1) return problem(422, 'COUPON_REJECTED', 'This code has expired.');
+        view = { ...base, coupon: { code: 'WELCOME10', description: '10% off your order' }, discount: 12, estimatedTotal: 108 };
+        return view;
+      },
+      '/cart/estimate': (url: URL) => ({
+        province: url.searchParams.get('province'), delivery: 'STANDARD', subtotal: 120, discount: 12, shipping: 0,
+        shippingDiscount: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 14.04 }], tax: 14.04, total: 122.04,
+        freeShippingRemaining: 0,
+      }),
+    });
+    renderAt('/bag');
+    const user = userEvent.setup();
+    const summary = await screen.findByRole('complementary', { name: 'Summary' });
+    expect(within(summary).getByText('Total before tax')).toBeInTheDocument();
+
+    await user.click(within(summary).getByRole('button', { name: 'Apply' }));
+    expect(within(summary).getByText('Enter a promo code.')).toBeInTheDocument();
+    await user.type(within(summary).getByRole('textbox', { name: 'Promo code' }), 'old');
+    await user.click(within(summary).getByRole('button', { name: 'Apply' }));
+    expect(await within(summary).findByText('This code has expired.')).toBeInTheDocument();
+    await user.click(within(summary).getByRole('button', { name: 'Apply' }));
+    expect(await within(summary).findByText('Promo code WELCOME10')).toBeInTheDocument();
+    expect(within(summary).getByText('−$12.00')).toBeInTheDocument();
+
+    await user.selectOptions(within(summary).getByRole('combobox', { name: /Estimate tax for/ }), 'ON');
+    expect(await within(summary).findByText('HST (13%)')).toBeInTheDocument();
+    expect(within(summary).getByText('Estimated total')).toBeInTheDocument();
+    expect(within(summary).getByText('$122.04')).toBeInTheDocument();
+    expect(calls.some((c) => c.pathname === '/api/v1/cart/estimate' && c.searchParams.get('province') === 'ON')).toBe(true);
+    expect(localStorage.getItem('bs.estimateProvince')).toBe('ON');
+  });
+
+  it('says why a code on the bag gives nothing right now', async () => {
+    mockApi({
+      ...SHELL,
+      '/cart': bag([line()], { coupon: { code: 'SAVE20', description: '$20 off', problem: 'MIN_SPEND', amount: 30 },
+        freeShippingRemaining: 0 }),
+    });
+    renderAt('/bag');
+    expect(await screen.findByText('Spend $30.00 more to use this code.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove promo code SAVE20' })).toBeInTheDocument();
   });
 });

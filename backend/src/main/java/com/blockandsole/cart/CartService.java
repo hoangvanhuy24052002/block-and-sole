@@ -6,6 +6,16 @@ import com.blockandsole.cart.CartApi.CartView;
 import com.blockandsole.cart.CartApi.UpdateItemRequest;
 import com.blockandsole.catalog.ImageUrls;
 import com.blockandsole.catalog.ProductDetailService;
+import com.blockandsole.cart.CartApi.CouponView;
+import com.blockandsole.cart.CartApi.EstimateView;
+import com.blockandsole.pricing.CouponService;
+import com.blockandsole.pricing.CouponService.CouponCheck;
+import com.blockandsole.pricing.CouponService.CouponCustomer;
+import com.blockandsole.pricing.PriceCalculator;
+import com.blockandsole.pricing.PriceCalculator.CouponRule;
+import com.blockandsole.pricing.PriceCalculator.Delivery;
+import com.blockandsole.pricing.PriceCalculator.Quote;
+import com.blockandsole.pricing.PricingService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import java.math.BigDecimal;
@@ -16,7 +26,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -45,11 +57,15 @@ public class CartService {
     private final JdbcClient jdbc;
     private final ImageUrls images;
     private final Clock clock;
+    private final PricingService pricing;
+    private final CouponService coupons;
 
-    CartService(JdbcClient jdbc, ImageUrls images, Clock clock) {
+    CartService(JdbcClient jdbc, ImageUrls images, Clock clock, PricingService pricing, CouponService coupons) {
         this.jdbc = jdbc;
         this.images = images;
         this.clock = clock;
+        this.pricing = pricing;
+        this.coupons = coupons;
     }
 
     /** Whose bag: a signed-in account, or a guest identified by the SHA-256 of its cookie value. */
@@ -191,6 +207,50 @@ public class CartService {
     }
 
     /**
+     * Puts a coupon on the bag (one per order). Refused with {@code COUPON_REJECTED} and the reason when the
+     * code is unknown, not usable by this customer now, or gives nothing on this bag. Replaces any other code.
+     */
+    @Transactional
+    public CartView applyCoupon(CartOwner owner, String code) {
+        long cartId = find(owner, true).orElseThrow(() -> CouponService.rejected("EMPTY_BAG"));
+        long couponId = coupons.idForCode(code).orElseThrow(() -> CouponService.rejected("UNKNOWN"));
+        CouponCheck check = coupons.check(couponId, customer(cartId));
+        if (check.problem() != null) {
+            throw CouponService.rejected(check.problem());
+        }
+        List<PriceCalculator.Line> lines = pricingLines(cartId);
+        if (lines.isEmpty()) {
+            throw CouponService.rejected("EMPTY_BAG");
+        }
+        Quote quote = pricing.quote(lines, check.rule(), Delivery.STANDARD, null);
+        if (quote.couponProblem() != null) {
+            throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
+        }
+        jdbc.sql("UPDATE cart SET coupon_id = :c WHERE id = :id").param("c", couponId).param("id", cartId).update();
+        touch(cartId);
+        return view(cartId);
+    }
+
+    @Transactional
+    public CartView removeCoupon(CartOwner owner) {
+        Optional<Long> cartId = find(owner, true);
+        cartId.ifPresent(id -> jdbc.sql("UPDATE cart SET coupon_id = NULL WHERE id = :id").param("id", id).update());
+        return view(cartId.orElse(null));
+    }
+
+    /** Delivery and tax for a destination province, before the customer reaches checkout. */
+    @Transactional(readOnly = true)
+    public EstimateView estimate(CartOwner owner, String province, Delivery delivery) {
+        Long cartId = find(owner, false).orElse(null);
+        List<PriceCalculator.Line> lines = cartId == null ? List.of() : pricingLines(cartId);
+        CouponRule rule = cartId == null ? null : usableCoupon(cartId);
+        Quote q = pricing.quote(lines, rule, delivery, province);
+        return new EstimateView(province, delivery.name(), q.subtotal(), q.discount(), q.shipping(), q.shippingDiscount(),
+                q.taxes().stream().map(t -> new CartApi.TaxView(t.type(), t.rate(), t.amount())).toList(), q.tax(),
+                q.total(), q.freeShippingRemaining());
+    }
+
+    /**
      * Combines a guest bag into the account's bag, then deletes the guest bag. Quantities of the same
      * size add up, capped at {@link #MAX_QUANTITY} and at the stock left (never below what either bag
      * had). Runs in its own transaction: a problem here must never stop the sign-in.
@@ -258,8 +318,9 @@ public class CartService {
 
     private CartView view(Long cartId) {
         if (cartId == null) {
-            return new CartView(List.of(), List.of(), 0, BigDecimal.ZERO.setScale(2), BigDecimal.ZERO.setScale(2),
-                    "CAD", false, null, MAX_QUANTITY, MAX_LINES);
+            BigDecimal zero = BigDecimal.ZERO.setScale(2);
+            return new CartView(List.of(), List.of(), 0, zero, zero, "CAD", false, null, MAX_QUANTITY, MAX_LINES,
+                    null, zero, zero, zero, pricing.shippingRates().freeThreshold().setScale(2), zero);
         }
         String notice = jdbc.sql("SELECT notice FROM cart WHERE id = :id").param("id", cartId)
                 .query(String.class).optional().orElse(null);
@@ -303,8 +364,80 @@ public class CartService {
                 savings = savings.add(l.regularPrice().subtract(l.unitPrice()).multiply(BigDecimal.valueOf(l.quantity())));
             }
         }
+        Summary summary = summary(cartId);
         return new CartView(bag, saved, count, subtotal, savings, "CAD", ready && !bag.isEmpty(), notice,
-                MAX_QUANTITY, MAX_LINES);
+                MAX_QUANTITY, MAX_LINES, summary.coupon(), summary.quote().discount(), summary.quote().shipping(),
+                summary.quote().shippingDiscount(), summary.quote().freeShippingRemaining(),
+                summary.quote().subtotal().subtract(summary.quote().discount()).add(summary.quote().shipping()));
+    }
+
+    private record Summary(CouponView coupon, Quote quote) {
+    }
+
+    /** Coupon and standard delivery for the bag; tax waits for a destination. */
+    private Summary summary(long cartId) {
+        List<PriceCalculator.Line> lines = pricingLines(cartId);
+        Long couponId = jdbc.sql("SELECT coupon_id FROM cart WHERE id = :id").param("id", cartId)
+                .query(Long.class).optional().orElse(null);
+        if (couponId == null) {
+            return new Summary(null, pricing.quote(lines, null, Delivery.STANDARD, null));
+        }
+        CouponCheck check = coupons.check(couponId, customer(cartId));
+        CouponRule rule = check.rule();
+        if (check.problem() != null) {
+            return new Summary(new CouponView(rule.code(), rule.description(), check.problem(), null),
+                    pricing.quote(lines, null, Delivery.STANDARD, null));
+        }
+        Quote quote = pricing.quote(lines, rule, Delivery.STANDARD, null);
+        var problem = quote.couponProblem();
+        return new Summary(new CouponView(rule.code(), rule.description(), problem == null ? null : problem.code(),
+                problem == null ? null : problem.amount()), quote);
+    }
+
+    /** The bag's coupon when it can be used now, else null. */
+    private CouponRule usableCoupon(long cartId) {
+        Long couponId = jdbc.sql("SELECT coupon_id FROM cart WHERE id = :id").param("id", cartId)
+                .query(Long.class).optional().orElse(null);
+        if (couponId == null) {
+            return null;
+        }
+        CouponCheck check = coupons.check(couponId, customer(cartId));
+        return check.problem() == null ? check.rule() : null;
+    }
+
+    /** The account behind a bag, for members-only codes and per-customer limits; a guest has none yet. */
+    private CouponCustomer customer(long cartId) {
+        return jdbc.sql("SELECT c.user_id, u.email FROM cart c LEFT JOIN app_user u ON u.id = c.user_id WHERE c.id = :id")
+                .param("id", cartId)
+                .query((rs, n) -> new CouponCustomer((Long) rs.getObject("user_id"), rs.getString("email")))
+                .single();
+    }
+
+    /** Bag lines that have a price now (the same ones the subtotal counts), ready for the pricing engine. */
+    private List<PriceCalculator.Line> pricingLines(long cartId) {
+        record Raw(long id, long productId, long brandId, String taxCategory, java.math.BigDecimal price, int quantity) {
+        }
+        List<Raw> raw = jdbc.sql("""
+                        SELECT ci.id, p.id AS product_id, p.brand_id, p.tax_category, cl.price, ci.quantity
+                        FROM cart_item ci
+                        JOIN product_variant v ON v.id = ci.variant_id
+                        JOIN colourway c ON c.id = v.colourway_id
+                        JOIN product p ON p.id = c.product_id
+                        JOIN colourway_listing cl ON cl.id = c.id
+                        LEFT JOIN variant_online_availability va ON va.variant_id = v.id
+                        WHERE ci.cart_id = :cart AND NOT ci.saved_for_later AND p.status = 'ACTIVE' AND v.active
+                          AND COALESCE(va.available, 0) > 0
+                        ORDER BY ci.created_at DESC, ci.id DESC
+                        """)
+                .param("cart", cartId)
+                .query((rs, n) -> new Raw(rs.getLong("id"), rs.getLong("product_id"), rs.getLong("brand_id"),
+                        rs.getString("tax_category"), rs.getBigDecimal("price"), rs.getInt("quantity")))
+                .list();
+        Map<Long, Set<Long>> categories = pricing.categoryIds(raw.stream().map(Raw::productId).distinct().toList());
+        // Releases (Phase 13) are not in the catalogue yet, so no line is a release.
+        return raw.stream().map(r -> new PriceCalculator.Line(r.id(), r.productId(), r.brandId(),
+                categories.getOrDefault(r.productId(), Set.of()), r.taxCategory(), false, r.price(), r.quantity()))
+                .toList();
     }
 
     private CartLine line(ResultSet rs) throws SQLException {

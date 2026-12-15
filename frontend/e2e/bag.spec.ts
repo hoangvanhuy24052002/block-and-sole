@@ -10,6 +10,9 @@ import { PASSWORD, TEST_PRODUCT, expectAccessible, linkFromEmail, liveTestProduc
 test.beforeAll(() => {
   resetRateLimits();
   liveTestProduct();
+  // Phase 5a: a promo code for the bag summary check.
+  sql(`INSERT INTO coupon (code, description, type, value) VALUES ('E2E-TEN', '10% off for browser tests', 'PERCENT', 10)
+       ON CONFLICT (code) DO UPDATE SET active = TRUE, times_used = 0`);
 });
 test.afterAll(retireTestProduct);
 
@@ -123,4 +126,43 @@ test('an empty bag points back to the shop', async ({ page }) => {
   await page.goto('/bag');
   await expect(page.getByRole('heading', { name: 'Your bag is empty' })).toBeVisible();
   await shoot(page, 'bag-empty');
+});
+
+test('a guest applies a promo code and estimates tax for Ontario', async ({ page }) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !m.text().includes('422')) errors.push(m.text());
+  });
+  await page.goto(TEST_PRODUCT);
+  await page.getByRole('radio', { name: /^11/ }).check({ force: true });
+  await page.getByRole('button', { name: 'Add to bag' }).click();
+  await page.getByRole('dialog', { name: 'Added to your bag' }).getByRole('link', { name: /View bag/ }).click();
+
+  const summary = page.getByRole('complementary', { name: 'Summary' });
+  await expect(summary).toContainText('Total before tax');
+  await expect(summary).toContainText('$140.00');
+
+  // A wrong code is refused with the reason; the right one shows its discount.
+  const code = summary.getByRole('textbox', { name: 'Promo code' });
+  await code.fill('NOT-A-CODE');
+  await summary.getByRole('button', { name: 'Apply' }).click();
+  await expect(summary.getByText('This code isn’t valid.').or(summary.getByText("This code isn't valid."))).toBeVisible();
+  await code.fill('e2e-ten');
+  await summary.getByRole('button', { name: 'Apply' }).click();
+  await expect(summary.getByText('Promo code E2E-TEN')).toBeVisible();
+  await expect(summary).toContainText('−$14.00');
+  await expect(summary).toContainText('Free');
+
+  // $140 - $14 = $126, free delivery, HST 13% = $16.38, total $142.38.
+  await summary.getByRole('combobox', { name: /Estimate tax for/ }).selectOption('ON');
+  await expect(summary.getByText('HST (13%)')).toBeVisible();
+  await expect(summary).toContainText('$16.38');
+  await expect(summary).toContainText('$142.38');
+  await shoot(page, 'bag-promo-estimate');
+
+  await summary.getByRole('button', { name: 'Remove promo code E2E-TEN' }).click();
+  await expect(summary.getByRole('textbox', { name: 'Promo code' })).toBeVisible();
+  await expect(summary).toContainText('$158.20'); // 140 + 13% HST
+  expect(errors).toEqual([]);
 });

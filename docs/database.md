@@ -202,6 +202,62 @@ erDiagram
 
 `stock_movement` is append-only (a trigger refuses UPDATE and DELETE). A cart belongs to exactly one account or one guest (check constraint), and holds each variant once.
 
+## Pricing and coupons (Phase 5a)
+
+```mermaid
+erDiagram
+    COUPON ||--o{ COUPON_TARGET : "limited to / excludes"
+    COUPON ||--o{ COUPON_REDEMPTION : "used by"
+    COUPON |o--o{ CART : "applied to"
+    APP_USER |o--o{ COUPON_REDEMPTION : "used"
+    TAX_RATE {
+        bigint id PK
+        char province
+        varchar tax_type "GST PST HST QST"
+        numeric rate "7,5 fraction"
+        date effective_from
+        date effective_to
+    }
+    TAX_EXEMPTION {
+        bigint id PK
+        char province
+        varchar tax_type
+        varchar tax_category
+        date effective_from
+        date effective_to
+    }
+    COUPON {
+        bigint id PK
+        varchar code UK "upper case"
+        varchar type "PERCENT FIXED FREE_SHIPPING BUY_X_GET_Y"
+        numeric value
+        int total_limit
+        int per_customer_limit
+        int times_used "never above total_limit"
+        numeric min_spend
+        boolean members_only
+        boolean include_releases
+        boolean stackable
+    }
+    COUPON_TARGET {
+        bigint id PK
+        bigint coupon_id FK
+        varchar target_type "PRODUCT BRAND CATEGORY"
+        bigint target_id
+        boolean excluded
+    }
+    COUPON_REDEMPTION {
+        bigint id PK
+        bigint coupon_id FK
+        bigint user_id FK
+        char email_hash "SHA-256"
+        varchar reference UK "checkout"
+        varchar status "CLAIMED REDEEMED RELEASED"
+    }
+```
+
+Delivery prices are settings (`shipping.standard-price`, `shipping.free-threshold`, `shipping.express-price`, `shipping.pickup-price`). `cart.coupon_id` is set to NULL if the coupon is deleted.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -227,3 +283,4 @@ erDiagram
 | V4 `accounts` | Users, roles, permissions (seeded per spec section 5), customer profiles, addresses, email tokens, email outbox |
 | V5 `mfa_email_change_wishlist` | Staff authenticator secrets and recovery codes, email change tokens, wishlists; `account.manage` for every staff role |
 | V6 `stock_cart` | Stock movements (append-only, opening entries for existing stock), reservations, bags and bag lines |
+| V7 `pricing_coupons` | Tax rates and exemptions with dates (BC PST children's footwear), delivery-price settings, coupons, coupon targets and uses, `cart.coupon_id` |

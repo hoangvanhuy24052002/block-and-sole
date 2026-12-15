@@ -42,4 +42,48 @@ export interface CartView {
   notice?: 'MERGE_CAPPED';
   maxQuantity: number;
   maxLines: number;
+  /** The code on the bag; absent when there is none. */
+  coupon?: CouponView;
+  /** The coupon's discount. */
+  discount: number;
+  /** Standard delivery after the free threshold and any free-delivery code. */
+  shipping: number;
+  shippingDiscount: number;
+  /** Still to spend for free standard delivery; 0 once reached. */
+  freeShippingRemaining: number;
+  /** Before tax, which needs a destination. */
+  estimatedTotal: number;
+}
+
+export type CouponProblem =
+  | 'NOT_ELIGIBLE' | 'MIN_SPEND' | 'NEEDS_MORE_ITEMS' | 'EXPIRED' | 'NOT_STARTED'
+  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED';
+
+export interface CouponView {
+  code: string;
+  description: string;
+  /** Set when the code gives nothing right now. */
+  problem?: CouponProblem;
+  /** Money still to spend (MIN_SPEND) or items to add (NEEDS_MORE_ITEMS). */
+  amount?: number;
+}
+
+export interface TaxView {
+  type: 'GST' | 'PST' | 'HST' | 'QST';
+  /** A fraction: 0.13 is 13%. */
+  rate: number;
+  amount: number;
+}
+
+export interface EstimateView {
+  province: string;
+  delivery: 'STANDARD' | 'EXPRESS';
+  subtotal: number;
+  discount: number;
+  shipping: number;
+  shippingDiscount: number;
+  taxes: TaxView[];
+  tax: number;
+  total: number;
+  freeShippingRemaining: number;
 }

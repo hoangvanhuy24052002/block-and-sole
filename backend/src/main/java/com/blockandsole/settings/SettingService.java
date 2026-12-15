@@ -1,6 +1,7 @@
 package com.blockandsole.settings;
 
 import com.blockandsole.shared.config.CacheNames;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.cache.annotation.Cacheable;
@@ -31,6 +32,13 @@ public class SettingService {
                 required(values, "store.country"),
                 required(values, "store.currency"),
                 required(values, "store.delivery-note"));
+    }
+
+    /** A money setting such as a delivery price. Read from PostgreSQL every time: it is one indexed row. */
+    @Transactional(readOnly = true)
+    public BigDecimal decimal(String key) {
+        return repository.findById(key).map(s -> new BigDecimal(s.getValue().trim()))
+                .orElseThrow(() -> new IllegalStateException("Required setting is missing: " + key));
     }
 
     private static String required(Map<String, String> values, String key) {

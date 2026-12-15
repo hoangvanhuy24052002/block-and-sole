@@ -72,7 +72,17 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Tests: backend 112 (12 new: stock race, release, expiry, append-only history, bag rules, merge, cleanup, move to bag); frontend 55 unit (5 new); Playwright 22 (3 new: guest bag journey through sign-in, price drop, empty bag; axe clean, screenshots at 1440 and 360)
 - [~] Checkout, "Buy now", coupons, gift cards, delivery and tax come with Phase 5; the bag has no checkout button until then.
 - [~] Stores and pickup stock (locations exist; store locator in Phase 14). Admin stock changes in Phase 8.
-- [ ] Phase 5: Pricing, tax, coupon engine, shipping, Stripe, webhooks, orders, order email
+### Phase 5a: Pricing, tax, coupons, delivery ✅ (2026-12-15)
+- [x] Flyway V7: tax rates and exemptions with effective dates (BC PST exemption for children's footwear seeded), delivery-price settings, coupons, coupon targets, coupon uses; the bag carries one coupon
+- [x] Pricing engine in the spec's order: sale price, coupon, delivery (free standard at $99 after discounts), tax per destination rounded half-up once per tax type; discount spread over lines with leftover cents on the last (D36)
+- [x] The three required tax cases pass as unit tests and end to end through the bag API ($132.20, $100.79, $63.00)
+- [x] Coupons: percent, fixed, free delivery, buy X get Y (buy one get one is X=1, Y=1); minimum spend; included and excluded products, brands, categories; members-only; dates; total and per-customer limits; releases excluded by default (D37)
+- [x] Usage limits hold under simultaneous checkouts: claim is one conditional update (8-way race test, and a same-customer race); release gives a use back once
+- [x] Bag: promo code field with reasons for a refused code, applied code with its status, standard delivery and "spend $X more", tax estimate by province, estimated total; coupon tries rate-limited
+- [x] Dev demo coupons: WELCOME10, SAVE20, FREESHIP, PAIRUP, MEMBER15 (docs/setup.md)
+- [x] Tests: backend 138 (26 new: 16 pricing unit tests, 10 integration incl. coupon races); frontend 57 unit (2 new); Playwright 23 (1 new: promo code and Ontario estimate; axe clean, screenshots at 1440 and 360)
+- [~] Automatic promotions (Phase 10), rewards (Phase 12) and gift cards (Phase 10) have their place in the calculation order but no data yet. First-order codes need orders (Phase 5b); until then they only require sign-in.
+- [ ] Phase 5b: checkout steps, checkout button and "Buy now", orders with three statuses and history, Stripe (`PaymentProvider`), verified webhooks, `Idempotency-Key`, Stripe outbox, order email, unpaid-order expiry
 - [ ] Phase 6: Order history, tracking, invoices, reviews and ratings
 
 ## Priority 2: Business management

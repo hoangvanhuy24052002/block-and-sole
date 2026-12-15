@@ -65,6 +65,9 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 - Check every stored image is present and readable: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--app.verify-images=true` (exits 1 on problems).
 - Uploaded images are stored under `backend/data/media` (git-ignored). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
 
+## Demo promo codes (local only)
+With the `dev` profile the backend also adds demo codes, unless they exist: `WELCOME10` (10% off, once per customer), `SAVE20` ($20 off from $100), `FREESHIP` (free standard delivery), `PAIRUP` (second pair half price) and `MEMBER15` (15% off, signed-in members only). Try them in the bag. Coupons get an admin screen in Phase 10.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates two verified demo accounts, unless they exist:

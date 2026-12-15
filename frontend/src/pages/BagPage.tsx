@@ -17,6 +17,7 @@ import { useAvailability, useProduct } from '@/features/catalog/queries';
 import { useCart, useDismissCartNotice, useRemoveLine, useUpdateLine } from '@/features/cart/queries';
 import type { CartLine } from '@/features/cart/types';
 import { bagErrorMessage } from '@/features/cart/errors';
+import { BagSummary } from '@/features/cart/BagSummary';
 
 /** The bag (spec section 9): change quantity, size or colour; save for later; totals from the server. */
 export function BagPage() {
@@ -62,19 +63,7 @@ export function BagPage() {
               </ul>
               <aside aria-labelledby="bag-summary" className="flex flex-col gap-4 rounded-card bg-offwhite p-6 lg:sticky lg:top-32">
                 <h2 id="bag-summary" className="text-xl">{t('bag.summary')}</h2>
-                <dl className="flex flex-col gap-2 text-sm">
-                  {cart.data.savings > 0 && (
-                    <div className="flex justify-between text-brick">
-                      <dt>{t('bag.savings')}</dt>
-                      <dd className="font-semibold">−{formatPrice(cart.data.savings)}</dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between border-t border-line pt-3 text-base">
-                    <dt className="font-semibold">{t('bag.subtotalItems', { count: cart.data.itemCount })}</dt>
-                    <dd className="font-bold">{formatPrice(cart.data.subtotal)}</dd>
-                  </div>
-                </dl>
-                <p className="text-sm text-steel">{t('bag.deliveryNote')}</p>
+                <BagSummary cart={cart.data} />
                 {!cart.data.readyForCheckout && <p className="text-sm font-semibold">{t('bag.fixLines')}</p>}
               </aside>
             </div>
