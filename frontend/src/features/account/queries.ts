@@ -62,3 +62,11 @@ export function useDeleteAddress() {
 export function useMakeDefaultAddress() {
   return useAddressMutation((id: number) => api<Address>(`/account/addresses/${id}/default`, { method: 'POST' }));
 }
+
+/** Sends a confirmation link to the new address; nothing changes until it is opened. */
+export function useChangeEmail() {
+  return useMutation({
+    mutationFn: (input: { newEmail: string; currentPassword: string }) =>
+      api<undefined>('/account/email', { method: 'POST', body: input }),
+  });
+}

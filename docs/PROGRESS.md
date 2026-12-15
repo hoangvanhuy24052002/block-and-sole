@@ -50,7 +50,17 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Header account menu; sign-in, register, forgot, reset and verify pages; verify banner
 - [x] Dev-only demo customer (docs/setup.md)
 - [x] Tests: backend 80 (40 new: auth flow, sessions, lockout, tokens, accounts, ownership, roles, outbox, password rules); frontend 38 unit (13 new); Playwright 16 (5 new, full register → confirm → sign in → profile → address → sign out and reset journeys with Mailpit, axe clean, screenshots at 1440 and 360)
-- [ ] Phase 3b: Staff MFA, wishlist, change of email address
+
+### Phase 3b: Staff two-step sign-in, email change, wishlist ✅ (2026-12-15)
+- [x] Flyway V5: authenticator secrets (encrypted) and recovery codes, email change tokens, wishlists; `account.manage` for every staff role
+- [x] Staff two-step sign-in with an authenticator app (TOTP): set-up with QR code and key, 10 recovery codes, replay protection, rate limit, notice emails; staff permissions only after the code (D31)
+- [x] Security page for staff: recovery codes left, new codes, connect a new authenticator
+- [x] Change of email address with the password and a link to the new address; notices to the old one; never reveals other accounts (D32)
+- [x] Wishlist: save a colour or a size from the product page (visitors sign in and come back), wishlist page with live state, remove, limit 100 (D33)
+- [x] Sign-in sends the new CSRF token at once (the code step posts straight after sign-in)
+- [x] Dev-only demo staff account (docs/setup.md)
+- [x] Tests: backend 100 (20 new: TOTP vectors, two-step flow, email change, wishlist); frontend 50 unit (12 new); Playwright 19 (3 new: staff set-up and sign-in with codes, email change through Mailpit, wishlist page; axe clean, screenshots at 1440 and 360)
+- [~] Wishlist with real products is covered by backend and unit tests only: every product is still a draft until its images exist.
 - [ ] Phase 4: Locations, stock, reservations, cart, guest cart merge
 - [ ] Phase 5: Pricing, tax, coupon engine, shipping, Stripe, webhooks, orders, order email
 - [ ] Phase 6: Order history, tracking, invoices, reviews and ratings

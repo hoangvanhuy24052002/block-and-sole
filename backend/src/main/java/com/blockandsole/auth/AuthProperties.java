@@ -16,6 +16,8 @@ import org.springframework.validation.annotation.Validated;
  * @param verifyTokenTtl    lifetime of an email verification link
  * @param resetTokenTtl     lifetime of a password reset link
  * @param maxAddresses      saved addresses per customer
+ * @param mfaEncryptionKey  base64 of 32 random bytes; encrypts authenticator secrets (environment only)
+ * @param emailChangeTtl    lifetime of the link that confirms a new email address
  */
 @Validated
 @ConfigurationProperties(prefix = "app.auth")
@@ -26,5 +28,7 @@ public record AuthProperties(
         @DefaultValue("15m") Duration lockoutDuration,
         @DefaultValue("48h") Duration verifyTokenTtl,
         @DefaultValue("30m") Duration resetTokenTtl,
-        @Min(1) @DefaultValue("10") int maxAddresses) {
+        @Min(1) @DefaultValue("10") int maxAddresses,
+        @jakarta.validation.constraints.NotBlank String mfaEncryptionKey,
+        @DefaultValue("24h") Duration emailChangeTtl) {
 }

@@ -92,6 +92,9 @@ app:
     lockout-duration: 15m
     verify-token-ttl: 48h
     reset-token-ttl: 30m
+    email-change-ttl: 24h
+    # Encrypts staff authenticator secrets: base64 of 32 random bytes. Required; no default outside dev.
+    mfa-encryption-key: ${MFA_ENCRYPTION_KEY:}
   seed:
     # Development only: loads the demo catalogue and uploads seed-images/. Never enable in production.
     enabled: false

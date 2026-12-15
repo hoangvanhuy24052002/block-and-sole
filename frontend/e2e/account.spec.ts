@@ -1,62 +1,12 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { PASSWORD, SHOTS, expectAccessible, linkFromEmail, resetRateLimits, shoot } from './helpers';
+
+test.beforeAll(resetRateLimits);
 
 /**
- * Phase 3a account pages against the running stack, with emails read from Mailpit
+ * Phase 3a and 3b account pages against the running stack, with emails read from Mailpit
  * (MAILPIT_URL, default http://localhost:8025). Screenshots go to docs/screenshots.
  */
-const SHOTS = '../docs/screenshots';
-const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
-const PASSWORD = 'Quiet-river-stone-42';
-const WIDTHS = [
-  { label: '1440', width: 1440, height: 900 },
-  { label: '360', width: 360, height: 780 },
-];
-
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready);
-}
-
-async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-  const summary = results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-  expect(summary).toEqual([]);
-}
-
-async function shoot(page: Page, name: string) {
-  for (const { label, width, height } of WIDTHS) {
-    await page.setViewportSize({ width, height });
-    await settle(page);
-    await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true });
-    await expectAccessible(page);
-  }
-  await page.setViewportSize({ width: 1440, height: 900 });
-}
-
-/** Waits for an email to `to` whose subject contains `subject` and returns the link with a token. */
-async function linkFromEmail(page: Page, to: string, subject: string): Promise<string> {
-  let link: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const search = await page.request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${to}" subject:"${subject}"` } });
-        const found = (await search.json()) as { messages: Array<{ ID: string }> };
-        const id = found.messages[0]?.ID;
-        if (!id) return false;
-        const message = (await (await page.request.get(`${MAILPIT}/api/v1/message/${id}`)).json()) as { Text: string };
-        link = /https?:\/\/\S+#token=[A-Za-z0-9_-]+/.exec(message.Text)?.[0];
-        return Boolean(link);
-      },
-      { timeout: 30_000, intervals: [1000] },
-    )
-    .toBe(true);
-  // Emails link to APP_PUBLIC_URL; open the same path on the site under test.
-  const url = new URL(link!);
-  return url.pathname + url.hash;
-}
-
 for (const { name, path, heading } of [
   { name: 'sign-in', path: '/sign-in', heading: 'Sign in' },
   { name: 'register', path: '/register', heading: 'Create an account' },
@@ -127,7 +77,7 @@ test('register, confirm email, sign in, manage profile, addresses and password, 
   await shoot(page, 'account-addresses');
 
   // Password
-  await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Password' }).click();
+  await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Security' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Password' })).toBeVisible();
   await shoot(page, 'account-password');
 

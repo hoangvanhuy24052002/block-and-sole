@@ -21,6 +21,7 @@ import { RecentlyViewed } from '@/features/catalog/components/RecentlyViewed';
 import { SizeTables } from '@/features/catalog/components/SizeTables';
 import { Breadcrumbs } from './ProductListPage';
 import { NotFoundPage } from './ErrorPages';
+import { WishlistButton } from '@/features/wishlist/WishlistButton';
 
 type DisplaySystem = 'US' | 'EU' | 'UK' | 'CM';
 const SHOE_SYSTEMS = new Set(['US_M', 'US_W', 'US_Y', 'US_C']);
@@ -209,6 +210,8 @@ function ProductView({ slug }: { slug: string }) {
               </p>
             </div>
           )}
+
+          <WishlistButton slug={p.slug} styleCode={colour.styleCode} sku={selected?.sku ?? null} />
 
           {site.data && (
             <p className="flex items-start gap-2 border-t border-line pt-5 text-sm">

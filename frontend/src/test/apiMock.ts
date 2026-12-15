@@ -168,6 +168,7 @@ export function signedIn(overrides: Record<string, unknown> = {}) {
       lastName: 'Stone',
       emailVerified: true,
       permissions: ['account.manage'],
+      mfa: 'NOT_REQUIRED',
       ...overrides,
     },
   };

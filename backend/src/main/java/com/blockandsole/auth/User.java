@@ -128,6 +128,13 @@ class User {
         }
     }
 
+    /** The new address was confirmed through a link sent to it. */
+    void changeEmail(String newEmail, Instant now) {
+        this.email = newEmail;
+        markEmailVerified(now);
+        updatedAt = now;
+    }
+
     void rename(String firstName, String lastName, Instant now) {
         this.firstName = firstName;
         this.lastName = lastName;

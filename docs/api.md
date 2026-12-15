@@ -117,16 +117,20 @@ Sessions use the `BSSESSION` cookie (HttpOnly, SameSite=Lax, Secure outside loca
 | `POST /api/v1/auth/verify-email/resend` | signed in | | 202; 3 per hour |
 | `POST /api/v1/auth/password/forgot` | public | `{email}` | 202 always |
 | `POST /api/v1/auth/password/reset` | public | `{token, password}` | 204; ends every session of the account |
+| `POST /api/v1/auth/email/confirm` | public | `{token}` | `SessionView`; applies an email change (link sent to the new address) |
 
 ```json
 {
   "authenticated": true,
   "user": {
     "id": 42, "email": "avery@example.com", "firstName": "Avery", "lastName": "Stone",
-    "emailVerified": false, "permissions": ["account.manage", "returns.request", "support.use", "wishlist.manage"]
+    "emailVerified": false, "permissions": ["account.manage", "returns.request", "support.use", "wishlist.manage"],
+    "mfa": "NOT_REQUIRED"
   }
 }
 ```
+
+`mfa` is `NOT_REQUIRED` for customers. For staff it is `SETUP_REQUIRED` or `CODE_REQUIRED` until the code step is done (staff permissions are held back), then `VERIFIED`.
 
 Tokens arrive in email links as a URL fragment (`/verify-email#token=...`, `/reset-password#token=...`) so they never reach server logs. They are single-use; verification links last 48 hours, reset links 30 minutes.
 
@@ -156,3 +160,34 @@ Every call works on the signed-in user only. Another customer's address id answe
 | `DELETE /api/v1/account/addresses/{id}` | | 204; deleting the default promotes the newest remaining address |
 
 Address body: `{firstName, lastName, company?, line1, line2?, city, province, postalCode, phone?, makeDefault}`. `province` is a two-letter code (AB … YT); `postalCode` accepts any spacing or case and is stored as `A1A 1A1`. Country is always `CA` for now.
+
+### Staff two-step sign-in (Phase 3b): signed in, staff roles only
+
+Customers get 403 `ACCESS_DENIED`. Responses are `no-store`.
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/v1/auth/mfa` | | `{mfa, enrolled, recoveryCodesLeft}` |
+| `POST /api/v1/auth/mfa/setup` | | `{key, uri}`: base32 key and `otpauth://` URI for the QR code. First set-up: within 10 minutes of the password sign-in. Replacing: session must be `VERIFIED` (else 403) |
+| `POST /api/v1/auth/mfa/setup/confirm` | `{code}` | `{codes, session}`: 10 recovery codes, shown once, and the session with staff permissions |
+| `POST /api/v1/auth/mfa/verify` | `{code}` or `{recoveryCode}` | `SessionView` with staff permissions; new session ID |
+| `POST /api/v1/auth/mfa/recovery-codes` | | 10 new codes; the old ones stop working. Session must be `VERIFIED` |
+
+A wrong code is 400 `VALIDATION_FAILED` on field `code` or `recoveryCode` (code `Incorrect`). 10 tries per 15 minutes per account, then 429.
+
+### Email change (Phase 3b)
+
+| Endpoint | Access | Body | Returns |
+|---|---|---|---|
+| `POST /api/v1/account/email` | `account.manage` | `{newEmail, currentPassword}` | 202, also when the address has an account (it gets a notice instead); 3 per hour. Field codes: `currentPassword` `Incorrect`, `newEmail` `Unchanged` |
+| `POST /api/v1/auth/email/confirm` | public | `{token}` | `SessionView`; 400 `TOKEN_INVALID`, or 409 `CONFLICT` if the address was taken meanwhile |
+
+### Wishlist (Phase 3b): needs permission `wishlist.manage`
+
+| Endpoint | Body | Returns |
+|---|---|---|
+| `GET /api/v1/wishlist` | | `{items, limit}`, newest first |
+| `POST /api/v1/wishlist/items` | `{styleCode, sku?}` | the list; saving the same colour and size again changes nothing. 404 for hidden products or a size of another colour; 409 `LIMIT_REACHED` at 100 |
+| `DELETE /api/v1/wishlist/items/{id}` | | 204; another customer's item is 404 |
+
+Item: `{id, slug?, name, brand, colourway, styleCode, sku?, size?, price?, regularPrice?, discountPercent, currency?, state, image?, addedAt}`. `state` is `AVAILABLE`, `SIZE_SOLD_OUT`, `SOLD_OUT`, `COMING_SOON` or `UNAVAILABLE`; an unavailable item has no `slug`, price or image.

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
  * Turns a user's roles into permission authorities for the session. Access checks use these
  * permissions, never role names (spec section 5).
  * <ul>
- *   <li>Permissions from staff roles apply only after multi-factor sign-in (Phase 3b). Until then a
+ *   <li>Permissions from staff roles apply only after multi-factor sign-in ({@link MfaService}). Until then a
  *       staff account signs in with its customer permissions only.</li>
  *   <li>Some customer permissions need a verified email (D22).</li>
  * </ul>
@@ -62,6 +62,17 @@ class AuthorityService {
                 .param("role", roleCode)
                 .query(String.class)
                 .list());
+    }
+
+    /** True when any of the user's roles is a staff role (needs MFA). */
+    boolean isStaff(long userId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.code = ur.role_code
+                                       WHERE ur.user_id = :userId AND r.is_staff)
+                        """)
+                .param("userId", userId)
+                .query(Boolean.class)
+                .single();
     }
 
     boolean roleExists(String roleCode) {

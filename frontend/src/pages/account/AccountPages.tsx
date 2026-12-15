@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslation } from 'react-i18next';
-import { CircleAlert, MailWarning, MapPin, Plus } from 'lucide-react';
+import { CircleAlert, Heart, MailWarning, MapPin, Plus, ShieldCheck, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { buttonClasses } from '@/components/ui/buttonStyles';
 import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, PasswordField, SelectField, TextField } from '@/components/ui/Field';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/States';
@@ -15,10 +16,16 @@ import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { applyServerErrors, errorMessage } from '@/features/auth/formErrors';
-import { useResendVerification, useSession } from '@/features/auth/queries';
+import { MfaSetupFlow, RecoveryCodesPanel } from '@/features/auth/MfaSetup';
+import { useMfaStatus, useNewRecoveryCodes, useResendVerification, useSession } from '@/features/auth/queries';
+import { Price } from '@/features/catalog/components/Price';
+import { ProductImage } from '@/features/catalog/components/ProductImage';
+import { useRemoveFromWishlist, useWishlist } from '@/features/wishlist/queries';
+import type { WishlistItem } from '@/features/wishlist/types';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import {
   useAddresses,
+  useChangeEmail,
   useChangePassword,
   useDeleteAddress,
   useMakeDefaultAddress,
@@ -58,6 +65,9 @@ function AccountFrame() {
   const sections = [
     { to: '/account', label: t('account.nav.profile'), end: true },
     { to: '/account/addresses', label: t('account.nav.addresses'), end: false },
+    ...(user?.permissions.includes('wishlist.manage')
+      ? [{ to: '/account/wishlist', label: t('account.nav.wishlist'), end: false }]
+      : []),
     { to: '/account/security', label: t('account.nav.security'), end: false },
   ];
   return (
@@ -210,8 +220,8 @@ function ProfileForm({ profile }: { profile: Profile }) {
   });
 
   return (
-    <form noValidate onSubmit={onSubmit} className="grid max-w-xl gap-5">
-      <FormAlert message={formError} />
+    <div className="grid max-w-xl gap-5">
+      {/* Outside the form: the change-email dialog has a form of its own. */}
       <div>
         <p className="text-sm font-semibold">{t('account.profile.email')}</p>
         <p className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -220,8 +230,10 @@ function ProfileForm({ profile }: { profile: Profile }) {
             {profile.emailVerified ? t('account.profile.verified') : t('account.profile.unverified')}
           </Badge>
         </p>
-        <p className="mt-1 text-sm text-steel">{t('account.profile.emailHint')}</p>
+        <ChangeEmail />
       </div>
+    <form noValidate onSubmit={onSubmit} className="grid gap-5">
+      <FormAlert message={formError} />
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField label={t('account.profile.firstName')} autoComplete="given-name" required
           error={formState.errors.firstName?.message} {...register('firstName')} />
@@ -236,6 +248,155 @@ function ProfileForm({ profile }: { profile: Profile }) {
         <Button type="submit" loading={update.isPending}>{t('account.profile.save')}</Button>
       </div>
     </form>
+    </div>
+  );
+}
+
+function ChangeEmail() {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const change = useChangeEmail();
+  const [formError, setFormError] = useState<string | null>(null);
+  const schema = z.object({
+    newEmail: z.string().trim().min(1, t('auth.required')).max(254).email(t('auth.emailInvalid')),
+    currentPassword: z.string().min(1, t('auth.required')).max(200),
+  });
+  type Values = z.infer<typeof schema>;
+  const { register, handleSubmit, formState, setError, reset } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { newEmail: '', currentPassword: '' },
+  });
+  const close = () => {
+    setOpen(false);
+    setSentTo(null);
+    setFormError(null);
+    reset();
+  };
+
+  const onSubmit = handleSubmit(async (values) => {
+    setFormError(null);
+    try {
+      await change.mutateAsync(values);
+      setSentTo(values.newEmail);
+    } catch (error) {
+      setFormError(applyServerErrors(t, error, setError, ['newEmail', 'currentPassword']));
+    }
+  });
+
+  return (
+    <>
+      <Button variant="secondary" size="sm" className="mt-3" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        {t('account.email.change')}
+      </Button>
+      <Dialog open={open} onClose={close} title={t('account.email.title')}
+        description={sentTo ? undefined : t('account.email.intro')}>
+        {sentTo ? (
+          <div role="status" className="grid gap-5">
+            <p>{t('account.email.sent', { email: sentTo })}</p>
+            <div><Button onClick={close}>{t('account.email.done')}</Button></div>
+          </div>
+        ) : (
+          <form noValidate onSubmit={onSubmit} className="grid gap-5">
+            <FormAlert message={formError} />
+            <TextField label={t('account.email.newEmail')} type="email" autoComplete="email" required
+              error={formState.errors.newEmail?.message} {...register('newEmail')} />
+            <PasswordField label={t('account.security.current')} autoComplete="current-password" required
+              showLabel={t('auth.password.show')} hideLabel={t('auth.password.hide')}
+              error={formState.errors.currentPassword?.message} {...register('currentPassword')} />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" loading={change.isPending}>{t('account.email.submit')}</Button>
+              <Button variant="ghost" onClick={close}>{t('account.addresses.cancel')}</Button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ wishlist
+
+export function WishlistPage() {
+  const { t } = useTranslation();
+  const wishlist = useWishlist();
+  return (
+    <section>
+      <SectionHeader title={t('wishlist.title')} intro={t('wishlist.intro')} />
+      {wishlist.isPending ? (
+        <div aria-busy="true" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-80" />)}
+        </div>
+      ) : wishlist.isError ? (
+        <LoadError error={wishlist.error} onRetry={() => void wishlist.refetch()} />
+      ) : wishlist.data.items.length === 0 ? (
+        <EmptyState
+          className="rounded-card border border-line"
+          icon={<Heart className="size-8" aria-hidden="true" />}
+          title={t('wishlist.emptyTitle')}
+          body={t('wishlist.emptyBody')}
+          action={<Link to="/new-arrivals" className={buttonClasses('primary')}>{t('wishlist.browse')}</Link>}
+        />
+      ) : (
+        <>
+          <p className="mb-4 text-sm text-steel">
+            {t('wishlist.count', { count: wishlist.data.items.length, limit: wishlist.data.limit })}
+          </p>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {wishlist.data.items.map((item) => <WishlistCard key={item.id} item={item} />)}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+const STATE_KEYS = {
+  AVAILABLE: 'wishlist.state.available',
+  SIZE_SOLD_OUT: 'wishlist.state.sizeSoldOut',
+  SOLD_OUT: 'wishlist.state.soldOut',
+  COMING_SOON: 'wishlist.state.comingSoon',
+  UNAVAILABLE: 'wishlist.state.unavailable',
+} as const;
+
+function WishlistCard({ item }: { item: WishlistItem }) {
+  const { t } = useTranslation();
+  const remove = useRemoveFromWishlist();
+  const title = `${item.brand} ${item.name}`;
+  const href = item.slug ? `/products/${item.slug}?colour=${encodeURIComponent(item.styleCode)}` : null;
+  return (
+    <li className="relative flex flex-col rounded-card border border-line">
+      <div className="aspect-square bg-offwhite">
+        {item.image ? (
+          <ProductImage image={item.image} sizes="(min-width: 1280px) 22vw, (min-width: 640px) 40vw, 90vw" alt="" />
+        ) : null}
+      </div>
+      <div className="flex flex-1 flex-col gap-1.5 p-4">
+        <p className="text-sm font-semibold text-steel">{item.brand}</p>
+        <h3 className="text-base font-bold">
+          {href ? <Link to={href} className="underline-offset-4 hover:underline">{item.name}</Link> : item.name}
+        </h3>
+        <p className="text-sm text-steel">
+          {item.colourway}{item.size ? ` · ${t('wishlist.size', { size: item.size })}` : ''}
+        </p>
+        {item.price !== undefined && item.regularPrice !== undefined && (
+          <Price price={item.price} regularPrice={item.regularPrice} discountPercent={item.discountPercent} />
+        )}
+        <div className="mt-auto pt-2">
+          <Badge tone={item.state === 'AVAILABLE' ? 'success' : item.state === 'COMING_SOON' ? 'accent' : 'neutral'}>
+            {t(STATE_KEYS[item.state])}
+          </Badge>
+        </div>
+      </div>
+      <Button variant="ghost" size="sm" className="absolute right-2 top-2 bg-paper" loading={remove.isPending}
+        aria-label={t('wishlist.removeLabel', { name: title })}
+        onClick={() => remove.mutate(item.id, {
+          onSuccess: () => toast.info(t('wishlist.removed')),
+          onError: (error) => toast.error(errorMessage(t, error)),
+        })}>
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+    </li>
   );
 }
 
@@ -503,6 +664,7 @@ export function SecurityPage() {
 
   const passwordLabels = { showLabel: t('auth.password.show'), hideLabel: t('auth.password.hide') };
   return (
+    <>
     <section>
       <SectionHeader title={t('account.security.title')} intro={t('account.security.intro')} />
       <form noValidate onSubmit={onSubmit} className="grid max-w-md gap-5">
@@ -517,6 +679,66 @@ export function SecurityPage() {
           <Button type="submit" loading={change.isPending}>{t('account.security.save')}</Button>
         </div>
       </form>
+    </section>
+    <TwoStepSection />
+    </>
+  );
+}
+
+/** Staff only: the authenticator app and recovery codes. */
+function TwoStepSection() {
+  const { t } = useTranslation();
+  const { data } = useSession();
+  const isStaff = data?.user !== undefined && data.user.mfa !== 'NOT_REQUIRED';
+  const status = useMfaStatus(isStaff);
+  const newCodes = useNewRecoveryCodes();
+  const [mode, setMode] = useState<'view' | 'codes' | 'replace'>('view');
+  if (!isStaff) return null;
+
+  const done = () => {
+    setMode('view');
+    newCodes.reset();
+    void status.refetch();
+  };
+
+  return (
+    <section aria-labelledby="two-step-title" className="mt-12 border-t border-line pt-10">
+      <div className="mb-6">
+        <h2 id="two-step-title" className="text-2xl">{t('account.twoStep.title')}</h2>
+        <p className="mt-2 max-w-xl text-steel">{t('account.twoStep.intro')}</p>
+      </div>
+      {status.isPending ? (
+        <Skeleton className="h-24 max-w-md" />
+      ) : status.isError ? (
+        <LoadError error={status.error} onRetry={() => void status.refetch()} />
+      ) : mode === 'codes' && newCodes.data ? (
+        <RecoveryCodesPanel codes={newCodes.data} onDone={done} doneLabel={t('account.twoStep.done')} />
+      ) : mode === 'replace' ? (
+        <div className="grid gap-4">
+          <MfaSetupFlow onDone={done} doneLabel={t('account.twoStep.done')} />
+          <div><Button variant="ghost" onClick={() => setMode('view')}>{t('account.addresses.cancel')}</Button></div>
+        </div>
+      ) : (
+        <div className="grid max-w-xl gap-5">
+          <p className="flex items-center gap-2 font-semibold">
+            <ShieldCheck className="size-5 text-moss" aria-hidden="true" />
+            {t('account.twoStep.on')}
+          </p>
+          <p className={cn('text-sm', status.data.recoveryCodesLeft <= 3 ? 'font-semibold text-brick' : 'text-steel')}>
+            {t('account.twoStep.codesLeft', { count: status.data.recoveryCodesLeft })}
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button variant="secondary" loading={newCodes.isPending}
+              onClick={() => newCodes.mutate(undefined, {
+                onSuccess: () => setMode('codes'),
+                onError: (error) => toast.error(errorMessage(t, error)),
+              })}>
+              {t('account.twoStep.newCodes')}
+            </Button>
+            <Button variant="secondary" onClick={() => setMode('replace')}>{t('account.twoStep.replace')}</Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

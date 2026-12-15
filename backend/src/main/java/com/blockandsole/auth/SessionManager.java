@@ -15,6 +15,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
 import org.springframework.security.web.csrf.CsrfLogoutHandler;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
@@ -62,8 +63,15 @@ class SessionManager {
             // Read by Spring Session's cookie serializer: the session cookie becomes persistent.
             request.setAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR, Boolean.TRUE);
         }
+        // Lets a staff member set up an authenticator shortly after entering the password (MfaService).
+        session.setAttribute(MfaService.PASSWORD_AT, java.time.Instant.now().getEpochSecond());
         Authentication authentication = saveContext(request, response, principal, authorities);
         csrfStrategy.onAuthentication(authentication, request, response);
+        // Write the new token cookie now: the next request may be a POST (the staff code step) with no
+        // page load in between to pick it up.
+        if (request.getAttribute(CsrfToken.class.getName()) instanceof CsrfToken token) {
+            token.getToken();
+        }
     }
 
     /** Replaces the permissions in the current session, for example after the email is verified. */

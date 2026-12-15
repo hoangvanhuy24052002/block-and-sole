@@ -6,6 +6,9 @@ spring:
 app:
   cookies:
     secure: ${COOKIE_SECURE:false}
+  auth:
+    # Development key, public on purpose. Production sets MFA_ENCRYPTION_KEY from the secret store.
+    mfa-encryption-key: ${MFA_ENCRYPTION_KEY:ZGV2LW9ubHktbWZhLWtleS1ub3QtZm9yLXByb2R1Y3Q=}
   seed:
     enabled: ${SEED_ENABLED:true}
     # Demo customer for local use only (docs/setup.md). Leave DEMO_PASSWORD empty to skip it.

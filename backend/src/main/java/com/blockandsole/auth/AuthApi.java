@@ -51,7 +51,36 @@ public final class AuthApi {
         }
     }
 
+    /**
+     * {@code mfa}: NOT_REQUIRED (no staff role), SETUP_REQUIRED or CODE_REQUIRED (staff permissions are held
+     * back until the step is done), VERIFIED.
+     */
     public record UserView(long id, String email, String firstName, String lastName, boolean emailVerified,
-                           List<String> permissions) {
+                           List<String> permissions, String mfa) {
+    }
+
+    /** Exactly one of the two codes. */
+    public record MfaVerifyRequest(
+            @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code.") String code,
+            @Size(max = 20) String recoveryCode) {
+    }
+
+    public record MfaCodeRequest(@NotBlank @Pattern(regexp = "^\\d{6}$", message = "Enter the 6-digit code.") String code) {
+    }
+
+    /** {@code key} is the base32 secret for typing in by hand; {@code uri} is the QR code content. */
+    public record MfaSetupView(String key, String uri) {
+    }
+
+    /** Shown once. {@code session} is the session with staff permissions. */
+    public record RecoveryCodesView(List<String> codes, SessionView session) {
+    }
+
+    public record MfaStatusView(String mfa, boolean enrolled, int recoveryCodesLeft) {
+    }
+
+    public record ChangeEmailRequest(
+            @NotBlank @Email @Size(max = 254) String newEmail,
+            @NotBlank @Size(max = 200) String currentPassword) {
     }
 }

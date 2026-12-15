@@ -16,7 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Development only: a verified demo customer for trying the account pages (docs/setup.md).
+ * Development only: a verified demo customer for trying the account pages, and a demo staff member
+ * (role STAFF) for trying two-step sign-in (docs/setup.md).
  * Runs only with {@code app.seed.enabled=true}, which production never sets, and only when a demo
  * password is configured. Never overwrites an existing account.
  */
@@ -25,6 +26,7 @@ import org.springframework.util.StringUtils;
 class DemoAccountSeeder {
 
     static final String DEMO_EMAIL = "demo.customer@blockandsole.test";
+    static final String DEMO_STAFF_EMAIL = "demo.staff@blockandsole.test";
     private static final Logger log = LoggerFactory.getLogger(DemoAccountSeeder.class);
 
     private final UserRepository users;
@@ -45,18 +47,28 @@ class DemoAccountSeeder {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void seed() {
-        if (!StringUtils.hasText(password) || users.findByEmail(DEMO_EMAIL).isPresent()) {
+        if (!StringUtils.hasText(password)) {
             return;
         }
         Instant now = clock.instant();
-        User user = new User(DEMO_EMAIL, encoder.encode(password), "Demo", "Customer", now);
-        user.grantRole("CUSTOMER", now);
+        if (users.findByEmail(DEMO_EMAIL).isEmpty()) {
+            User user = create(DEMO_EMAIL, "Demo", "Customer", "CUSTOMER", now);
+            jdbc.sql("INSERT INTO customer_profile (user_id, created_at, updated_at) VALUES (:id, :now, :now)")
+                    .param("id", user.id())
+                    .param("now", Timestamp.from(now))
+                    .update();
+            log.info("Demo customer account created (development only, see docs/setup.md)");
+        }
+        if (users.findByEmail(DEMO_STAFF_EMAIL).isEmpty()) {
+            create(DEMO_STAFF_EMAIL, "Demo", "Staff", "STAFF", now);
+            log.info("Demo staff account created (development only, see docs/setup.md)");
+        }
+    }
+
+    private User create(String email, String firstName, String lastName, String role, Instant now) {
+        User user = new User(email, encoder.encode(password), firstName, lastName, now);
+        user.grantRole(role, now);
         user.markEmailVerified(now);
-        users.saveAndFlush(user);
-        jdbc.sql("INSERT INTO customer_profile (user_id, created_at, updated_at) VALUES (:id, :now, :now)")
-                .param("id", user.id())
-                .param("now", Timestamp.from(now))
-                .update();
-        log.info("Demo customer account created (development only, see docs/setup.md)");
+        return users.saveAndFlush(user);
     }
 }

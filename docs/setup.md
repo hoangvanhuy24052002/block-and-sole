@@ -45,7 +45,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run e2e     # Playwright: needs the API and dev server running
 ```
 
-`npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
+`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
 
 ## Ports in use?
 Change `DB_PORT`, `REDIS_PORT`, `MAIL_PORT`, `MAILPIT_UI_PORT` or `APP_PORT` in `.env`. If you move PostgreSQL, update `DB_URL` too.
@@ -67,11 +67,16 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 
 ## Demo login and email (local only)
 
-With the `dev` profile the backend also creates a verified demo customer, unless one exists:
+With the `dev` profile the backend also creates two verified demo accounts, unless they exist:
 
-- Email: `demo.customer@blockandsole.test`
+- Customer: `demo.customer@blockandsole.test`
+- Staff (role STAFF): `demo.staff@blockandsole.test`. The first sign-in asks you to connect an authenticator app (scan the QR code with your phone). To move to another phone later, use Security, then "Connect a new authenticator".
 - Password: the value of `DEMO_PASSWORD` (default in `application-dev.yml`; set it empty to skip the account)
+- Both use the same password.
 
-The seeder only runs with `SEED_ENABLED=true` in the dev profile, so the account never exists in production.
+The seeder only runs with `SEED_ENABLED=true` in the dev profile, so the accounts never exists in production.
 
-Every email (confirm email, reset password, password changed, sign-in paused) is queued in the `outbox_message` table and delivered within about 5 seconds. Locally it lands in Mailpit at http://localhost:8025. Links in emails use `APP_PUBLIC_URL` (http://localhost:5173 in dev, http://localhost:8088 in containers).
+Every email (confirm email, reset password, password changed, sign-in paused, email change, two-step sign-in notices) is queued in the `outbox_message` table and delivered within about 5 seconds. Locally it lands in Mailpit at http://localhost:8025. Links in emails use `APP_PUBLIC_URL` (http://localhost:5173 in dev, http://localhost:8088 in containers).
+
+## Staff two-step sign-in key
+Authenticator secrets are encrypted with `MFA_ENCRYPTION_KEY` (32 random bytes, base64; `openssl rand -base64 32`). The dev profile has a built-in public key, so nothing is needed locally. Production must set its own in the secret store: without it the backend does not start. Changing the key makes every connected authenticator unusable, so staff would need to set theirs up again.

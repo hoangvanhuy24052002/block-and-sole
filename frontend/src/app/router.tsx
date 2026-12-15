@@ -16,11 +16,14 @@ const RegisterPage = lazy(() => auth().then((m) => ({ default: m.RegisterPage })
 const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
 const VerifyEmailPage = lazy(() => auth().then((m) => ({ default: m.VerifyEmailPage })));
+const TwoStepPage = lazy(() => auth().then((m) => ({ default: m.TwoStepPage })));
+const ConfirmEmailPage = lazy(() => auth().then((m) => ({ default: m.ConfirmEmailPage })));
 const account = () => import('@/pages/account/AccountPages');
 const AccountLayout = lazy(() => account().then((m) => ({ default: m.AccountLayout })));
 const ProfilePage = lazy(() => account().then((m) => ({ default: m.ProfilePage })));
 const AddressesPage = lazy(() => account().then((m) => ({ default: m.AddressesPage })));
 const SecurityPage = lazy(() => account().then((m) => ({ default: m.SecurityPage })));
+const WishlistPage = lazy(() => account().then((m) => ({ default: m.WishlistPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -57,10 +60,12 @@ export const routes: RouteObject[] = [
           { path: 'products/:slug', element: <ProductPage /> },
           { path: 'size-guide', element: <SizeGuidePage /> },
           { path: 'sign-in', element: <SignInPage /> },
+          { path: 'sign-in/two-step', element: <TwoStepPage /> },
           { path: 'register', element: <RegisterPage /> },
           { path: 'forgot-password', element: <ForgotPasswordPage /> },
           { path: 'reset-password', element: <ResetPasswordPage /> },
           { path: 'verify-email', element: <VerifyEmailPage /> },
+          { path: 'confirm-email', element: <ConfirmEmailPage /> },
           {
             path: 'account',
             element: <AccountLayout />,
@@ -68,6 +73,7 @@ export const routes: RouteObject[] = [
               { index: true, element: <ProfilePage /> },
               { path: 'addresses', element: <AddressesPage /> },
               { path: 'security', element: <SecurityPage /> },
+              { path: 'wishlist', element: <WishlistPage /> },
             ],
           },
           ...devRoutes,

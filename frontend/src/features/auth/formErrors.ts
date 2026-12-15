@@ -23,6 +23,13 @@ const FIELD_CODE_KEYS: Record<string, string> = {
   PostalCode: 'account.addresses.postalCodeInvalid',
 };
 
+/** Wording that depends on the field as well as the code. */
+const FIELD_SPECIFIC_KEYS: Record<string, string> = {
+  'code.Incorrect': 'auth.twoStep.codeIncorrect',
+  'recoveryCode.Incorrect': 'auth.twoStep.recoveryIncorrect',
+  'newEmail.Unchanged': 'account.email.unchanged',
+};
+
 export function errorMessage(t: TFunction, error: unknown): string {
   if (error instanceof ApiError) {
     const key = CODE_KEYS[error.code];
@@ -47,7 +54,7 @@ export function applyServerErrors<T extends FieldValues>(
     let unmatched = false;
     for (const fieldError of error.fieldErrors) {
       const field = fields.find((f) => f === fieldError.field);
-      const key = FIELD_CODE_KEYS[fieldError.code];
+      const key = FIELD_SPECIFIC_KEYS[`${fieldError.field}.${fieldError.code}`] ?? FIELD_CODE_KEYS[fieldError.code];
       const message = key ? t(key as never) : fieldError.message;
       if (field) setError(field, { type: 'server', message }, { shouldFocus: true });
       else unmatched = true;

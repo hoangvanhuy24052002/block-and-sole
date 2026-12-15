@@ -11,14 +11,20 @@ import { Checkbox, PasswordField, TextField } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
 import { applyServerErrors, errorMessage } from '@/features/auth/formErrors';
+import { MfaSetupFlow } from '@/features/auth/MfaSetup';
+import { CODE_INPUT, useCodeSchema } from '@/features/auth/mfaCode';
 import {
+  useConfirmEmailChange,
   useForgotPassword,
   useLogin,
+  useLogout,
   useRegister,
   useResetPassword,
   useSession,
   useVerifyEmail,
+  useVerifyMfa,
 } from '@/features/auth/queries';
+import { needsMfa, type SessionUser } from '@/features/auth/types';
 import { safeNext } from '@/features/auth/safeNext';
 import { useFragmentToken } from '@/features/auth/useFragmentToken';
 import { usePageTitle } from '@/lib/usePageTitle';
@@ -85,6 +91,11 @@ function usePasswordSchema() {
   return z.string().min(12, t('auth.password.tooShort')).max(64, t('auth.password.tooLong'));
 }
 
+/** Where a staff member goes after the password: the code step, then {@code next}. */
+function twoStepUrl(next: string) {
+  return `/sign-in/two-step?next=${encodeURIComponent(next)}`;
+}
+
 // ------------------------------------------------------------------ sign in
 
 export function SignInPage() {
@@ -106,13 +117,15 @@ export function SignInPage() {
     defaultValues: { email: '', password: '', rememberMe: false },
   });
 
-  if (session.data?.authenticated && !login.isSuccess) return <Navigate to={next} replace />;
+  if (session.data?.authenticated && !login.isSuccess) {
+    return <Navigate to={needsMfa(session.data.user) ? twoStepUrl(next) : next} replace />;
+  }
 
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     try {
-      await login.mutateAsync(values);
-      void navigate(next, { replace: true });
+      const signedIn = await login.mutateAsync(values);
+      void navigate(needsMfa(signedIn.user) ? twoStepUrl(next) : next, { replace: true });
     } catch (error) {
       setFormError(errorMessage(t, error));
     }
@@ -144,6 +157,116 @@ export function SignInPage() {
         </Link>
       </div>
     </AuthShell>
+  );
+}
+
+// ------------------------------------------------------------------ two-step sign-in (staff)
+
+export function TwoStepPage() {
+  const { t } = useTranslation();
+  const [params] = useSearchParams();
+  const session = useSession();
+  const next = safeNext(params.get('next'));
+
+  if (session.isPending) {
+    return (
+      <AuthShell title={t('auth.twoStep.title')}>
+        <Skeleton className="h-40 w-full" />
+      </AuthShell>
+    );
+  }
+  if (!session.data?.authenticated || !session.data.user) {
+    return <Navigate to={`/sign-in?next=${encodeURIComponent(next)}`} replace />;
+  }
+  return <TwoStep user={session.data.user} next={next} />;
+}
+
+function TwoStep({ user, next }: { user: SessionUser; next: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const logout = useLogout();
+  // The state on arrival decides the screen: after set-up the session is already verified, but the
+  // recovery codes must still be shown.
+  const [arrival] = useState(user.mfa);
+  const finish = () => void navigate(next, { replace: true });
+
+  if (arrival === 'NOT_REQUIRED' || arrival === 'VERIFIED') return <Navigate to={next} replace />;
+
+  const signOut = (
+    <div className="mt-10 border-t border-line pt-6">
+      <Button variant="ghost" loading={logout.isPending}
+        onClick={() => logout.mutate(undefined, { onSuccess: () => void navigate('/', { replace: true }) })}>
+        {t('auth.twoStep.signOutInstead')}
+      </Button>
+    </div>
+  );
+
+  if (arrival === 'SETUP_REQUIRED') {
+    return (
+      <AuthShell title={t('auth.twoStep.setupTitle')} intro={t('auth.twoStep.setupIntro')}>
+        <MfaSetupFlow onDone={finish} doneLabel={t('auth.twoStep.continue')} />
+        {signOut}
+      </AuthShell>
+    );
+  }
+  return (
+    <AuthShell title={t('auth.twoStep.title')} intro={t('auth.twoStep.intro')}>
+      <VerifyCodeForm onVerified={finish} />
+      {signOut}
+    </AuthShell>
+  );
+}
+
+function VerifyCodeForm({ onVerified }: { onVerified: () => void }) {
+  const { t } = useTranslation();
+  const verify = useVerifyMfa();
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const codeSchema = useCodeSchema();
+  const schema = useRecovery
+    ? z.object({ code: z.string(), recoveryCode: z.string().trim().min(1, t('auth.required')).max(20) })
+    : z.object({ code: codeSchema, recoveryCode: z.string() });
+  type Values = { code: string; recoveryCode: string };
+  const { register, handleSubmit, formState, setError, clearErrors } = useForm<Values>({
+    resolver: zodResolver(schema as z.ZodType<Values, Values>),
+    defaultValues: { code: '', recoveryCode: '' },
+  });
+
+  const onSubmit = handleSubmit(async ({ code, recoveryCode }) => {
+    setFormError(null);
+    try {
+      await verify.mutateAsync(useRecovery ? { recoveryCode } : { code });
+      onVerified();
+    } catch (error) {
+      setFormError(applyServerErrors(t, error, setError, ['code', 'recoveryCode']));
+    }
+  });
+
+  return (
+    <>
+      <FormAlert message={formError} />
+      <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+        {useRecovery ? (
+          <TextField key="recovery" label={t('auth.twoStep.recoveryLabel')} hint={t('auth.twoStep.recoveryHint')}
+            autoComplete="off" spellCheck={false} required
+            error={formState.errors.recoveryCode?.message} {...register('recoveryCode')} />
+        ) : (
+          <TextField key="code" label={t('auth.twoStep.codeLabel')} hint={t('auth.twoStep.codeHint')} required
+            {...CODE_INPUT} error={formState.errors.code?.message} {...register('code')} />
+        )}
+        <Button type="submit" size="lg" fullWidth loading={verify.isPending}>{t('auth.twoStep.submit')}</Button>
+      </form>
+      <p className="mt-5">
+        <button type="button" className="text-sm font-semibold underline underline-offset-4"
+          onClick={() => {
+            setUseRecovery((v) => !v);
+            setFormError(null);
+            clearErrors();
+          }}>
+          {useRecovery ? t('auth.twoStep.useApp') : t('auth.twoStep.useRecovery')}
+        </button>
+      </p>
+    </>
   );
 }
 
@@ -319,6 +442,52 @@ export function ResetPasswordPage() {
           <Button type="submit" size="lg" fullWidth loading={reset.isPending}>{t('auth.reset.submit')}</Button>
         </form>
       )}
+    </AuthShell>
+  );
+}
+
+// ------------------------------------------------------------------ confirm a new email address
+
+export function ConfirmEmailPage() {
+  const { t } = useTranslation();
+  const token = useFragmentToken();
+  const confirm = useConfirmEmailChange(token);
+
+  useEffect(() => {
+    if (confirm.isSuccess) toast.success(t('auth.confirmEmail.successTitle'));
+  }, [confirm.isSuccess, t]);
+
+  if (!token) {
+    return (
+      <AuthShell title={t('auth.reset.missingTitle')} intro={t('auth.reset.missingBody')}>
+        <Link to="/account" className={buttonClasses('primary')}>{t('auth.verify.goToAccount')}</Link>
+      </AuthShell>
+    );
+  }
+  if (confirm.isPending) {
+    return (
+      <AuthShell title={t('auth.confirmEmail.title')}>
+        <div aria-busy="true">
+          <p className="text-steel">{t('auth.confirmEmail.checking')}</p>
+          <Skeleton className="mt-6 h-11 w-48" />
+        </div>
+      </AuthShell>
+    );
+  }
+  if (confirm.isError) {
+    return (
+      <AuthShell title={t('auth.confirmEmail.failedTitle')}>
+        <FormAlert message={errorMessage(t, confirm.error)} />
+        <Link to="/account" className={buttonClasses('primary')}>{t('auth.verify.goToAccount')}</Link>
+      </AuthShell>
+    );
+  }
+  const signedIn = confirm.data.authenticated;
+  return (
+    <AuthShell title={t('auth.confirmEmail.successTitle')} intro={t('auth.confirmEmail.successBody')}>
+      <Link to={signedIn ? '/account' : '/sign-in?next=%2Faccount'} className={buttonClasses('primary')}>
+        {signedIn ? t('auth.verify.goToAccount') : t('auth.signInLink')}
+      </Link>
     </AuthShell>
   );
 }

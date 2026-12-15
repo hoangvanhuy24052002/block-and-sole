@@ -1,5 +1,6 @@
 package com.blockandsole.customer;
 
+import com.blockandsole.auth.AuthApi.ChangeEmailRequest;
 import com.blockandsole.auth.AuthApi.ChangePasswordRequest;
 import com.blockandsole.auth.AuthService;
 import com.blockandsole.auth.CurrentUser;
@@ -54,6 +55,12 @@ class AccountController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void changePassword(@Valid @RequestBody ChangePasswordRequest body, HttpServletRequest request) {
         auth.changePassword(CurrentUser.id(), body, request);
+    }
+
+    @PostMapping("/email")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void changeEmail(@Valid @RequestBody ChangeEmailRequest body) {
+        auth.requestEmailChange(CurrentUser.id(), body);
     }
 
     @GetMapping("/addresses")

@@ -47,6 +47,9 @@ export function AccountMenu() {
       items={[
         { id: 'profile', label: t('account.nav.profile'), onSelect: () => void navigate('/account') },
         { id: 'addresses', label: t('account.nav.addresses'), onSelect: () => void navigate('/account/addresses') },
+        ...(data.user.permissions.includes('wishlist.manage')
+          ? [{ id: 'wishlist', label: t('account.nav.wishlist'), onSelect: () => void navigate('/account/wishlist') }]
+          : []),
         { id: 'security', label: t('account.nav.security'), onSelect: () => void navigate('/account/security') },
         {
           id: 'sign-out',

@@ -118,6 +118,44 @@ Also `outbox_message`: email queued in the same transaction as the change that c
 
 Permissions per role are seeded in V4 (spec section 5). ADMIN has every staff permission plus `account.manage`; customer-only permissions (wishlist, reviews, rewards, returns, support tickets) stay with CUSTOMER.
 
+## Two-step sign-in, email change, wishlist (Phase 3b)
+
+```mermaid
+erDiagram
+    APP_USER ||--o| USER_MFA : "staff only"
+    APP_USER ||--o{ USER_RECOVERY_CODE : has
+    APP_USER ||--o| WISHLIST : keeps
+    WISHLIST ||--o{ WISHLIST_ITEM : holds
+    COLOURWAY ||--o{ WISHLIST_ITEM : "saved as"
+    PRODUCT_VARIANT ||--o{ WISHLIST_ITEM : "size, optional"
+    USER_MFA {
+        bigint user_id PK, FK
+        varchar secret_ciphertext "AES-GCM; key from MFA_ENCRYPTION_KEY"
+        timestamptz confirmed_at
+        varchar pending_secret_ciphertext "new app until confirmed"
+        bigint last_used_step "no code used twice"
+    }
+    USER_RECOVERY_CODE {
+        bigint id PK
+        bigint user_id FK
+        char code_hash "SHA-256"
+        timestamptz used_at "single use"
+    }
+    WISHLIST {
+        bigint id PK
+        bigint user_id UK, FK
+    }
+    WISHLIST_ITEM {
+        bigint id PK
+        bigint wishlist_id FK
+        bigint colourway_id FK
+        bigint variant_id FK "NULL = any size"
+        timestamptz created_at
+    }
+```
+
+`wishlist_item` is unique on (wishlist, colourway, variant) with `NULLS NOT DISTINCT`, so a colour without a size is saved once too. `user_token` gained purpose `CHANGE_EMAIL` and a `new_email` column (set for that purpose only).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -141,3 +179,4 @@ erDiagram
 | V2 `catalogue` | Brands, categories, products, colourways, variants, images, locations, inventory, search stats, media assets, homepage sections; availability and listing views; `store.delivery-note` setting |
 | V3 `size_chart` | Size conversions for men, women, big kids and little kids |
 | V4 `accounts` | Users, roles, permissions (seeded per spec section 5), customer profiles, addresses, email tokens, email outbox |
+| V5 `mfa_email_change_wishlist` | Staff authenticator secrets and recovery codes, email change tokens, wishlists; `account.manage` for every staff role |

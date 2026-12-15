@@ -21,9 +21,10 @@ import org.springframework.stereotype.Component;
 @Component
 class TokenService {
 
-    enum Purpose { VERIFY_EMAIL, RESET_PASSWORD }
+    enum Purpose { VERIFY_EMAIL, RESET_PASSWORD, CHANGE_EMAIL }
 
-    record ValidToken(long id, long userId) {
+    /** {@code newEmail} is set for CHANGE_EMAIL only. */
+    record ValidToken(long id, long userId, String newEmail) {
     }
 
     private final JdbcClient jdbc;
@@ -37,18 +38,24 @@ class TokenService {
 
     /** Must run inside a transaction. Returns the raw token for the email link. */
     String issue(long userId, Purpose purpose, Duration ttl) {
+        return issue(userId, purpose, ttl, null);
+    }
+
+    /** As {@link #issue(long, Purpose, Duration)}, remembering the new address of an email change. */
+    String issue(long userId, Purpose purpose, Duration ttl, String newEmail) {
         Instant now = clock.instant();
         retireAll(userId, purpose);
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         jdbc.sql("""
-                        INSERT INTO user_token (user_id, purpose, token_hash, expires_at, created_at)
-                        VALUES (:userId, :purpose, :hash, :expires, :now)
+                        INSERT INTO user_token (user_id, purpose, token_hash, new_email, expires_at, created_at)
+                        VALUES (:userId, :purpose, :hash, :newEmail, :expires, :now)
                         """)
                 .param("userId", userId)
                 .param("purpose", purpose.name())
                 .param("hash", hash(raw))
+                .param("newEmail", newEmail)
                 .param("expires", Timestamp.from(now.plus(ttl)))
                 .param("now", Timestamp.from(now))
                 .update();
@@ -61,7 +68,7 @@ class TokenService {
             return Optional.empty();
         }
         return jdbc.sql("""
-                        SELECT id, user_id FROM user_token
+                        SELECT id, user_id, new_email FROM user_token
                         WHERE token_hash = :hash AND purpose = :purpose AND used_at IS NULL AND expires_at > :now
                         FOR UPDATE
                         """)

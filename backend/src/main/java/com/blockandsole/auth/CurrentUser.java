@@ -19,4 +19,10 @@ public final class CurrentUser {
         }
         throw new ApiException(ErrorCode.UNAUTHENTICATED, "Sign in to continue.");
     }
+
+    /** True when this session passed two-step sign-in. */
+    public static boolean mfaVerified() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getPrincipal() instanceof AccountPrincipal principal && principal.mfaVerified();
+    }
 }

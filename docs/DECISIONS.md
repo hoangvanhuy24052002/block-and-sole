@@ -90,11 +90,30 @@ Links look like `/reset-password#token=...`. Browsers never send the fragment to
 Roles marked `is_staff` give their permissions only to a session that passed multi-factor sign-in. That arrives in Phase 3b, so for now a staff account signs in with its customer permissions only (an ADMIN-only account gets none). The rules "nobody grants a permission they lack" and "the last active ADMIN stays" are in `RoleAssignmentService` with tests; the staff screens that call it come in Phase 9.
 
 ## D30. Not in Phase 3a
-- Changing the email address (needs confirmation of the new address): the profile says to contact support for now. Planned with Phase 3b.
-- Wishlist and staff MFA: Phase 3b.
+- Changing the email address, wishlist and staff MFA: done in Phase 3b (D31 to D33).
 - Notification preferences, download my data, delete account (spec section 8): listed for Phase 16, with the privacy review.
 - Language choice: French arrives in Phase 16, so no language picker yet (`customer_profile.preferred_language` exists).
 - Server error messages are English; the storefront shows its own translated text for every known error code.
+
+## D31. Staff two-step sign-in: authenticator app (owner's choice)
+Every account with a staff role (`role.is_staff`) enters a 6-digit code from an authenticator app (TOTP, RFC 6238: SHA-1, 30 seconds, 6 digits) after the password. Until then the session has only its customer permissions, and the account pages send the person to the code step.
+- Written on the JDK's own crypto: no new backend library. The QR code is drawn in the browser by `uqr` 0.1.3 (MIT, about 79 KB, approved by the owner), so the secret never goes to a third party.
+- The secret is stored encrypted with AES-256-GCM. The key comes from `MFA_ENCRYPTION_KEY` (32 random bytes, base64), not the database. Production has no default and refuses to start without it; the dev profile has a public development key.
+- Codes from one step before or after are accepted (phone clocks drift). The last accepted step is stored, so a code cannot be used twice. 10 tries per 15 minutes per account.
+- Ten single-use recovery codes (`xxxxx-xxxxx`, 50 bits), shown once and stored as SHA-256. Using one emails the owner.
+- A first set-up is only allowed within 10 minutes of entering the password, so a stolen session cookie cannot attach someone else's app. Replacing the app needs a session that already passed the step; the old app keeps working until a code from the new one is accepted.
+- Every staff role now has `account.manage` (own name, password, authenticator). Like all staff-role permissions it arrives only after the code step.
+- Customers cannot turn it on yet. Admins resetting another person's authenticator comes with the staff screens (Phase 9).
+- Sign-in now sends the new CSRF token cookie in its own response: the code step posts straight after sign-in, with no page load in between.
+
+## D32. Changing the email address
+Needs the current password. A single-use link (24 hours) goes to the new address, and the old address is told a change was requested. Nothing changes until the link is opened, on any device. If the new address already has an account, the answer is the same and that address gets a notice instead, so the form cannot be used to find accounts. After the change the old address gets a final notice. 3 requests per hour.
+
+## D33. Wishlist (owner's choices)
+- Signed-in customers only (`wishlist.manage`). A visitor who taps "Save to wishlist" signs in and comes back to the product, and the item is saved then (`?wish=1` in the return address).
+- An item is a colour, or a colour in one size. Saving the same thing twice keeps one row. Limit 100 items.
+- Each item shows its state now: in stock, size sold out, sold out, coming soon, or no longer available. A product taken off sale stays in the list with its name, without link or price.
+- Price-drop and back-in-stock email opt-ins are hidden until the phases that send them (prices and stock change in the admin, Phases 7 and 8). "Move to bag" arrives with the cart in Phase 4.
 
 ## Later options (not in the first version, per spec section 1)
 - Student discount

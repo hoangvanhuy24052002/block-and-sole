@@ -1,10 +1,12 @@
 package com.blockandsole.auth;
 
+import com.blockandsole.auth.AuthApi.ChangeEmailRequest;
 import com.blockandsole.auth.AuthApi.ChangePasswordRequest;
 import com.blockandsole.auth.AuthApi.LoginRequest;
 import com.blockandsole.auth.AuthApi.RegisterRequest;
 import com.blockandsole.auth.AuthApi.SessionView;
 import com.blockandsole.auth.AuthApi.UserView;
+import com.blockandsole.auth.MfaService.MfaState;
 import com.blockandsole.auth.TokenService.Purpose;
 import com.blockandsole.auth.TokenService.ValidToken;
 import com.blockandsole.shared.error.ApiException;
@@ -22,6 +24,7 @@ import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -49,6 +52,7 @@ public class AuthService {
     static final Limit FORGOT_PER_EMAIL = new Limit("forgot-email", 3, Duration.ofHours(1));
     static final Limit RESEND_PER_USER = new Limit("verify-resend", 3, Duration.ofHours(1));
     static final Limit CHANGE_PASSWORD_PER_USER = new Limit("password-change", 5, Duration.ofMinutes(15));
+    static final Limit CHANGE_EMAIL_PER_USER = new Limit("email-change", 3, Duration.ofHours(1));
 
     private static final String TOO_MANY_SIGN_INS =
             "Too many sign-in attempts. Wait 15 minutes and try again, or reset your password.";
@@ -64,13 +68,14 @@ public class AuthService {
     private final RateLimiter limiter;
     private final AuthProperties properties;
     private final JdbcClient jdbc;
+    private final MfaService mfa;
     private final Clock clock;
     /** Compared against when the email is unknown, so both cases take the same time. */
     private final String dummyHash;
 
     AuthService(UserRepository users, PasswordEncoder encoder, PasswordPolicy policy, TokenService tokens,
                 AuthorityService authorities, SessionManager sessions, AccountMailer mailer, RateLimiter limiter,
-                AuthProperties properties, JdbcClient jdbc, Clock clock) {
+                AuthProperties properties, JdbcClient jdbc, MfaService mfa, Clock clock) {
         this.users = users;
         this.encoder = encoder;
         this.policy = policy;
@@ -81,6 +86,7 @@ public class AuthService {
         this.limiter = limiter;
         this.properties = properties;
         this.jdbc = jdbc;
+        this.mfa = mfa;
         this.clock = clock;
         this.dummyHash = encoder.encode("timing-equaliser-not-a-real-password");
     }
@@ -156,7 +162,7 @@ public class AuthService {
         List<GrantedAuthority> granted = authorities.authoritiesFor(user.id(), user.emailVerified(), false);
         sessions.signIn(httpRequest, httpResponse, principal(user), granted, request.rememberMe());
         log.info("Account {} signed in", user.id());
-        return view(user, granted);
+        return view(user, granted, mfa.state(user.id(), false));
     }
 
     public void logout(HttpServletRequest request, HttpServletResponse response) {
@@ -175,7 +181,8 @@ public class AuthService {
             sessions.signOut(request, response);
             return SessionView.anonymous();
         }
-        return view(user.get(), List.copyOf(authentication.getAuthorities()));
+        return view(user.get(), List.copyOf(authentication.getAuthorities()),
+                mfa.state(principal.id(), principal.mfaVerified()));
     }
 
     // ---------------------------------------------------------------- email verification
@@ -192,9 +199,9 @@ public class AuthService {
         Authentication current = SecurityContextHolder.getContext().getAuthentication();
         if (current != null && current.getPrincipal() instanceof AccountPrincipal principal
                 && principal.id() == user.id()) {
-            List<GrantedAuthority> granted = authorities.authoritiesFor(user.id(), true, false);
+            List<GrantedAuthority> granted = authorities.authoritiesFor(user.id(), true, principal.mfaVerified());
             sessions.refresh(request, response, principal, granted);
-            return view(user, granted);
+            return view(user, granted, mfa.state(user.id(), principal.mfaVerified()));
         }
         return currentSession(request, response);
     }
@@ -266,6 +273,57 @@ public class AuthService {
         log.info("Account {} changed its password", user.id());
     }
 
+    // ---------------------------------------------------------------- email address change
+
+    /**
+     * Sends a confirmation link to the new address; nothing changes until it is opened (D32). The answer
+     * is the same whether or not the new address already has an account: that address gets a notice instead.
+     */
+    @Transactional
+    public void requestEmailChange(long userId, ChangeEmailRequest request) {
+        limiter.acquire(CHANGE_EMAIL_PER_USER, Long.toString(userId),
+                "Too many email change requests. Try again in an hour.");
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account"));
+        if (!encoder.matches(request.currentPassword(), user.passwordHash())) {
+            rejectField(new FieldErrorDto("currentPassword", "Incorrect", "Your current password is incorrect."));
+        }
+        String newEmail = normalise(request.newEmail());
+        if (newEmail.equals(user.email())) {
+            rejectField(new FieldErrorDto("newEmail", "Unchanged", "This is already your email address."));
+        }
+        if (users.findByEmail(newEmail).isPresent()) {
+            mailer.emailInUse(newEmail);
+            log.info("Account {} asked to move to an address that has an account", userId);
+            return;
+        }
+        String token = tokens.issue(user.id(), Purpose.CHANGE_EMAIL, properties.emailChangeTtl(), newEmail);
+        mailer.confirmNewEmail(user, newEmail, token);
+        mailer.emailChangeRequested(user);
+        log.info("Account {} asked to change its email", userId);
+    }
+
+    /** Applies the change from the link sent to the new address. Works on any device. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public SessionView confirmEmailChange(String rawToken, HttpServletRequest request, HttpServletResponse response) {
+        ValidToken token = tokens.findValid(rawToken, Purpose.CHANGE_EMAIL).orElseThrow(AuthService::linkInvalid);
+        User user = users.findById(token.userId()).orElseThrow(AuthService::linkInvalid);
+        String newEmail = token.newEmail();
+        tokens.retireAll(user.id(), Purpose.CHANGE_EMAIL);
+        if (users.findByEmail(newEmail).isPresent()) {
+            throw new ApiException(ErrorCode.CONFLICT, "Another account now uses this email address.");
+        }
+        String oldEmail = user.email();
+        try {
+            user.changeEmail(newEmail, clock.instant());
+            users.saveAndFlush(user);
+        } catch (DataIntegrityViolationException e) {
+            throw new ApiException(ErrorCode.CONFLICT, "Another account now uses this email address.");
+        }
+        mailer.emailChanged(user, oldEmail);
+        log.info("Account {} changed its email", user.id());
+        return currentSession(request, response);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     static String normalise(String email) {
@@ -273,12 +331,13 @@ public class AuthService {
     }
 
     private static AccountPrincipal principal(User user) {
-        return new AccountPrincipal(user.id(), user.firstName());
+        return new AccountPrincipal(user.id(), user.firstName(), false);
     }
 
-    private static SessionView view(User user, List<? extends GrantedAuthority> granted) {
+    static SessionView view(User user, List<? extends GrantedAuthority> granted, MfaState mfaState) {
         return new SessionView(true, new UserView(user.id(), user.email(), user.firstName(), user.lastName(),
-                user.emailVerified(), granted.stream().map(GrantedAuthority::getAuthority).sorted().toList()));
+                user.emailVerified(), granted.stream().map(GrantedAuthority::getAuthority).sorted().toList(),
+                mfaState.name()));
     }
 
     private static ApiException linkInvalid() {

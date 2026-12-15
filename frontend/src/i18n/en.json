@@ -226,7 +226,7 @@
     "required": "This field is required.",
     "backToSignIn": "Back to sign in",
     "panelTitle": "Step in.",
-    "panelBody": "One account for your profile and saved addresses.",
+    "panelBody": "One account for your profile, saved addresses and wishlist.",
     "signIn": {
       "title": "Sign in",
       "intro": "Welcome back.",
@@ -298,6 +298,45 @@
       "tokenInvalid": "This link has expired or was already used. Request a new one.",
       "accountDisabled": "This account can’t be used right now. Contact customer support for help.",
       "sessionExpired": "Your session expired. Reload the page and try again."
+    },
+    "twoStep": {
+      "title": "Enter your code",
+      "intro": "Your staff account uses two-step sign-in. Enter the 6-digit code from your authenticator app.",
+      "codeLabel": "6-digit code",
+      "codeHint": "From your authenticator app. A new code appears every 30 seconds.",
+      "codeFormat": "Enter the 6 digits from your authenticator app.",
+      "codeIncorrect": "That code didn’t work. Enter the newest code from your app.",
+      "submit": "Continue",
+      "useRecovery": "Use a recovery code instead",
+      "useApp": "Use a code from my app",
+      "recoveryLabel": "Recovery code",
+      "recoveryHint": "One of the 10 codes you saved when you set up two-step sign-in. Each works once.",
+      "recoveryIncorrect": "That recovery code didn’t work or was already used.",
+      "signOutInstead": "Sign out",
+      "setupTitle": "Set up two-step sign-in",
+      "setupIntro": "Staff accounts need a code from an authenticator app at sign-in. This keeps store and customer data safe even if a password leaks.",
+      "setupStep1": "Install an authenticator app on your phone, such as Google Authenticator, Microsoft Authenticator or 1Password.",
+      "setupStep2": "Scan the QR code we show you, or type in the key.",
+      "setupStep3": "Enter the code the app shows, then save your recovery codes.",
+      "setupStart": "Show QR code",
+      "qrLabel": "QR code for your authenticator app",
+      "scan": "Scan this QR code with your authenticator app. If you can’t scan it, add an account by hand and type in this key:",
+      "keyLabel": "Key",
+      "confirm": "Turn on two-step sign-in",
+      "codesTitle": "Save your recovery codes",
+      "codesBody": "If you lose your phone, each of these codes lets you sign in once. Keep them somewhere safe, like a password manager. You won’t see them again.",
+      "copy": "Copy codes",
+      "copied": "Recovery codes copied.",
+      "copyFailed": "Couldn’t copy. Select the codes and copy them yourself.",
+      "savedCheck": "I saved my recovery codes",
+      "continue": "Continue"
+    },
+    "confirmEmail": {
+      "title": "Confirm your new email",
+      "checking": "Confirming your new email…",
+      "successTitle": "Email changed",
+      "successBody": "Your account now uses this email address. Use it to sign in from now on.",
+      "failedTitle": "We couldn’t change your email"
     }
   },
   "account": {
@@ -306,14 +345,14 @@
     "nav": {
       "profile": "Profile",
       "addresses": "Addresses",
-      "security": "Password"
+      "security": "Security",
+      "wishlist": "Wishlist"
     },
     "profile": {
       "title": "Profile",
       "firstName": "First name",
       "lastName": "Last name",
       "email": "Email",
-      "emailHint": "To change your email address, contact customer support.",
       "verified": "Confirmed",
       "unverified": "Not confirmed",
       "phone": "Phone (optional)",
@@ -383,6 +422,49 @@
       "saved": "Password changed.",
       "currentIncorrect": "Your current password is incorrect.",
       "unchanged": "Choose a password you haven’t used here."
+    },
+    "email": {
+      "change": "Change email",
+      "title": "Change your email",
+      "intro": "We’ll send a link to the new address. Your email changes when you open it.",
+      "newEmail": "New email address",
+      "submit": "Send confirmation link",
+      "sent": "If {{email}} can be used, we sent a confirmation link to it. It works for 24 hours. Until then, keep signing in with your current email.",
+      "done": "Done",
+      "unchanged": "This is already your email address."
+    },
+    "twoStep": {
+      "title": "Two-step sign-in",
+      "intro": "Staff accounts enter a code from an authenticator app after the password.",
+      "on": "Two-step sign-in is on",
+      "codesLeft_one": "{{count}} recovery code left.",
+      "codesLeft_other": "{{count}} recovery codes left.",
+      "newCodes": "Get new recovery codes",
+      "replace": "Connect a new authenticator",
+      "done": "Done"
+    }
+  },
+  "wishlist": {
+    "title": "Wishlist",
+    "intro": "Styles and sizes you saved for later.",
+    "save": "Save to wishlist",
+    "saveSize": "Save this size to wishlist",
+    "savedButton": "Saved to wishlist",
+    "saved": "Saved to your wishlist.",
+    "removed": "Removed from your wishlist.",
+    "removeLabel": "Remove {{name}} from wishlist",
+    "emptyTitle": "Nothing saved yet",
+    "emptyBody": "Tap “Save to wishlist” on any product to keep it here.",
+    "browse": "Browse new arrivals",
+    "count_one": "{{count}} of {{limit}} items",
+    "count_other": "{{count}} of {{limit}} items",
+    "size": "Size {{size}}",
+    "state": {
+      "available": "In stock",
+      "sizeSoldOut": "Size sold out",
+      "soldOut": "Sold out",
+      "comingSoon": "Coming soon",
+      "unavailable": "No longer available"
     }
   }
 }

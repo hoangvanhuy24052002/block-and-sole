@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Import;
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(properties = {"app.cookies.secure=false", "logging.structured.format.console=",
         "app.storage.local.root=target/test-media", "app.mail.poller-enabled=false",
-        "app.mail.public-url=http://localhost:5173"})
+        "app.mail.public-url=http://localhost:5173", "app.auth.mfa-encryption-key=ZGV2LW9ubHktbWZhLWtleS1ub3QtZm9yLXByb2R1Y3Q="})
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {

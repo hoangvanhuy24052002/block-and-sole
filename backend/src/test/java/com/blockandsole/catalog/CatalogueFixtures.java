@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /** Builds catalogue rows for tests. Every call uses fresh slugs so tests never collide. */
 @Component
-class CatalogueFixtures {
+public class CatalogueFixtures {
 
     private final JdbcClient jdbc;
     private final ProductImageService images;
@@ -27,16 +27,16 @@ class CatalogueFixtures {
         this.cache = cache;
     }
 
-    static String unique(String base) {
+    public static String unique(String base) {
         return base + "-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
-    long brand(String slug, String name) {
+    public long brand(String slug, String name) {
         return jdbc.sql("INSERT INTO brand (slug, name) VALUES (:s, :n) RETURNING id")
                 .param("s", slug).param("n", name).query(Long.class).single();
     }
 
-    long category(String path, String name) {
+    public long category(String path, String name) {
         String parent = path.contains("/") ? path.substring(0, path.lastIndexOf('/')) : null;
         String slug = path.substring(path.lastIndexOf('/') + 1);
         return jdbc.sql("""
@@ -48,7 +48,7 @@ class CatalogueFixtures {
                 .query(Long.class).single();
     }
 
-    long product(String slug, String name, long brandId, String gender, long categoryId, String description) {
+    public long product(String slug, String name, long brandId, String gender, long categoryId, String description) {
         long id = jdbc.sql("""
                         INSERT INTO product (slug, name, brand_id, gender, description, tax_category, release_at, material)
                         VALUES (:slug, :name, :brand, :gender, :description, 'FOOTWEAR_ADULT', now() - INTERVAL '5 days', 'Leather')
@@ -61,7 +61,7 @@ class CatalogueFixtures {
         return id;
     }
 
-    long colourway(long productId, String name, String filterColour, String price, String salePrice, int position) {
+    public long colourway(long productId, String name, String filterColour, String price, String salePrice, int position) {
         return jdbc.sql("""
                         INSERT INTO colourway (product_id, style_code, name, filter_colour, regular_price, sale_price, position)
                         VALUES (:p, :code, :name, :colour, :price, :sale, :position) RETURNING id
@@ -73,7 +73,7 @@ class CatalogueFixtures {
     }
 
     /** Adds US men's sizes 9, 10 and 11 with the given stock at a shipping warehouse. */
-    void sizes(long colourwayId, int stock9, int stock10, int stock11) {
+    public void sizes(long colourwayId, int stock9, int stock10, int stock11) {
         long location = jdbc.sql("""
                         INSERT INTO location (code, name, type, ships_online) VALUES ('WH-TEST', 'Test warehouse', 'WAREHOUSE', TRUE)
                         ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name RETURNING id
@@ -92,13 +92,13 @@ class CatalogueFixtures {
         }
     }
 
-    long primaryImage(long colourwayId, Color colour) {
+    public long primaryImage(long colourwayId, Color colour) {
         return images.add(colourwayId, TestImages.png(1200, 1200, colour),
                 new NewImage("MAIN", "Test shoe, side view", true, 0, "test", "test", null, true, "test"));
     }
 
     /** Same rule as the admin publish action: refuses unless {@link PublishRule} passes. */
-    void publish(long productId) {
+    public void publish(long productId) {
         var missing = publishRule.missing(productId);
         if (!missing.isEmpty()) {
             throw new IllegalStateException("Cannot publish: " + missing);

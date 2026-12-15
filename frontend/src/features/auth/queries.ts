@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { SessionView } from './types';
+import type { MfaSetup, MfaStatus, RecoveryCodesResult, SessionView } from './types';
 
 export const sessionQuery = {
   queryKey: ['session'] as const,
@@ -90,5 +90,73 @@ export function useResetPassword() {
   return useMutation({
     mutationFn: (input: { token: string; password: string }) =>
       api<undefined>('/auth/password/reset', { method: 'POST', body: input }),
+  });
+}
+
+export function useConfirmEmailChange(token: string | null) {
+  const update = useSessionUpdate();
+  return useQuery({
+    // Like useVerifyEmail: one request per token, even if the page mounts twice.
+    queryKey: ['confirm-email', token] as const,
+    queryFn: async () => {
+      const session = await api<SessionView>('/auth/email/confirm', { method: 'POST', body: { token } });
+      update(session);
+      return session;
+    },
+    enabled: Boolean(token),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+}
+
+// ------------------------------------------------------------------ staff two-step sign-in
+
+const mfaKey = ['account', 'mfa'] as const;
+
+export function useMfaStatus(enabled = true) {
+  return useQuery({
+    queryKey: mfaKey,
+    queryFn: ({ signal }) => api<MfaStatus>('/auth/mfa', { signal }),
+    enabled,
+  });
+}
+
+export function useStartMfaSetup() {
+  return useMutation({
+    mutationFn: () => api<MfaSetup>('/auth/mfa/setup', { method: 'POST' }),
+  });
+}
+
+export function useConfirmMfaSetup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (code: string) =>
+      api<RecoveryCodesResult>('/auth/mfa/setup/confirm', { method: 'POST', body: { code } }),
+    onSuccess: (result) => {
+      // Keep account queries: the person stays the same, only the permissions grow.
+      client.setQueryData(sessionQuery.queryKey, result.session);
+      void client.invalidateQueries({ queryKey: mfaKey });
+    },
+  });
+}
+
+export function useVerifyMfa() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { code: string } | { recoveryCode: string }) =>
+      api<SessionView>('/auth/mfa/verify', { method: 'POST', body: input }),
+    onSuccess: (session) => {
+      client.setQueryData(sessionQuery.queryKey, session);
+      void client.invalidateQueries({ queryKey: ['account'] });
+    },
+  });
+}
+
+export function useNewRecoveryCodes() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<string[]>('/auth/mfa/recovery-codes', { method: 'POST' }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: mfaKey }),
   });
 }

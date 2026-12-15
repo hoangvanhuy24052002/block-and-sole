@@ -80,6 +80,78 @@ class AccountMailer {
                 "If it wasn't you, resetting your password keeps your account safe."));
     }
 
+    // ---------------------------------------------------------------- email address change
+
+    void confirmNewEmail(User user, String newEmail, String token) {
+        outbox.enqueueEmail(newEmail, new EmailContent(
+                "Confirm your new email for Block & Sole",
+                "Hi " + user.firstName() + ",",
+                List.of("You asked to use this address for your Block & Sole account. Confirm it to make the change."),
+                "Confirm new email",
+                settings.link("/confirm-email#token=" + token),
+                "This link works once and expires in " + hours(properties.emailChangeTtl().toHours())
+                        + ". Until then you keep signing in with your current address."));
+    }
+
+    void emailChangeRequested(User user) {
+        outbox.enqueueEmail(user.email(), new EmailContent(
+                "A change of email was requested",
+                "Hi " + user.firstName() + ",",
+                List.of("Someone signed in to your Block & Sole account asked to move it to a new email address. "
+                        + "We sent a confirmation link to that address. Nothing changes unless it is opened."),
+                "Reset password",
+                settings.link("/forgot-password"),
+                "If this wasn't you, reset your password now: that also cancels the change."));
+    }
+
+    void emailInUse(String newEmail) {
+        outbox.enqueueEmail(newEmail, new EmailContent(
+                "This email already has a Block & Sole account",
+                "Hello,",
+                List.of("Someone asked to move another Block & Sole account to this email address. "
+                        + "It already belongs to an account, so nothing was changed."),
+                "Sign in",
+                settings.link("/sign-in"),
+                "If it wasn't you, you can ignore this email."));
+    }
+
+    void emailChanged(User user, String oldEmail) {
+        outbox.enqueueEmail(oldEmail, new EmailContent(
+                "Your Block & Sole email was changed",
+                "Hi " + user.firstName() + ",",
+                List.of("Your Block & Sole account now uses a new email address. Sign in with the new address from now on."),
+                "Reset password",
+                settings.link("/forgot-password"),
+                "If you didn't make this change, reset your password with this address and contact customer support."));
+    }
+
+    // ---------------------------------------------------------------- staff two-step sign-in
+
+    void mfaEnabled(User user, boolean replaced) {
+        outbox.enqueueEmail(user.email(), new EmailContent(
+                replaced ? "Your authenticator app was replaced" : "Two-step sign-in is on",
+                "Hi " + user.firstName() + ",",
+                List.of(replaced
+                        ? "A new authenticator app was connected to your Block & Sole staff account, and your old "
+                                + "recovery codes stopped working."
+                        : "Your Block & Sole staff account now asks for a code from your authenticator app at sign-in."),
+                "Review security",
+                settings.link("/account/security"),
+                "If you didn't do this, reset your password and tell an administrator right away."));
+    }
+
+    void recoveryCodeUsed(User user, int left) {
+        outbox.enqueueEmail(user.email(), new EmailContent(
+                "A recovery code was used",
+                "Hi " + user.firstName() + ",",
+                List.of("Someone signed in to your Block & Sole staff account with a recovery code. "
+                        + (left == 1 ? "1 code is" : left + " codes are") + " left.",
+                        "If you lost your phone, connect a new authenticator app from the security page."),
+                "Review security",
+                settings.link("/account/security"),
+                "If this wasn't you, reset your password and tell an administrator right away."));
+    }
+
     private static String hours(long hours) {
         return hours == 1 ? "1 hour" : hours + " hours";
     }
