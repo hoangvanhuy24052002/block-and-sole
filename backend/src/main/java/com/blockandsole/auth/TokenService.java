@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
 @Component
 class TokenService {
 
-    enum Purpose { VERIFY_EMAIL, RESET_PASSWORD, CHANGE_EMAIL }
+    enum Purpose { VERIFY_EMAIL, RESET_PASSWORD, CHANGE_EMAIL, INVITE }
 
     /** {@code newEmail} is set for CHANGE_EMAIL only. */
     record ValidToken(long id, long userId, String newEmail) {

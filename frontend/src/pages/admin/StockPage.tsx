@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Boxes, Download, History, ImageOff, PackageX, Search, SlidersHorizontal, Truck, Warehouse } from 'lucide-react';
@@ -8,14 +8,14 @@ import { Dialog } from '@/components/ui/Dialog';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { EmptyState, Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
-import { useSession } from '@/features/auth/queries';
-import { AdminPageHeader, FormAlert, LoadError, Pagination, Panel } from '@/features/admin/components';
+import { AdminPageHeader, FormAlert, LoadError, Pagination, Panel, StatCard } from '@/features/admin/components';
 import { formatDateTime, saveErrorMessage } from '@/features/admin/format';
-import { hasPermission } from '@/features/admin/nav';
 import { ADJUST_MODES, ADJUST_REASONS, actionErrorMessage, adjustedOnHand, signed } from '@/features/admin/inventory/options';
 import { useAdjustStock, useMovements, useStock, useStockReport, type StockFilters } from '@/features/admin/inventory/queries';
 import type { AdjustMode, AdjustReason, LocationTotals, StockRow } from '@/features/admin/inventory/types';
+import { hasPermission } from '@/features/admin/nav';
 import { formatMoney } from '@/features/admin/products/options';
+import { useSession } from '@/features/auth/queries';
 import { apiDownload } from '@/lib/api';
 
 export function StockPage() {
@@ -61,13 +61,13 @@ export function StockPage() {
     <div className="grid gap-6 [&>*]:min-w-0">
       <AdminPageHeader
         title={t('admin.stock.title')}
-        description={t('admin.stock.pageIntro')}
-        actions={
+        description={canAdjust ? t('admin.stock.pageIntro') : t('admin.stock.storeIntro')}
+        actions={canAdjust && (
           <Button variant="secondary" loading={exporting} icon={<Download className="size-4" aria-hidden="true" />}
             onClick={() => void exportCsv()}>
             {t('admin.csv.export')}
           </Button>
-        }
+        )}
       />
 
       <section aria-labelledby="stock-summary" className="grid gap-4">
@@ -226,34 +226,6 @@ export function StockPage() {
         {history && <MovementList variantId={history.variantId} />}
       </Dialog>
     </div>
-  );
-}
-
-const CARD_TONES = {
-  brick: ['bg-brick-soft', 'text-brick'],
-  amber: ['bg-curb-soft', 'text-ink'],
-  sky: ['bg-offwhite', 'text-charcoal'],
-  mint: ['bg-moss-soft', 'text-moss'],
-  violet: ['bg-paper', 'text-ink'],
-} as const;
-
-/** A summary tile, as in the admin reference: tinted panel, icon, big number, label. */
-function StatCard({ tone, icon, value, label, action }: {
-  tone: keyof typeof CARD_TONES; icon: ReactNode; value: ReactNode; label: string;
-  action?: { label: string; onClick: () => void };
-}) {
-  return (
-    <li className={`grid content-start gap-2 rounded-card border border-line p-4 ${CARD_TONES[tone][0]}`}>
-      <span className={`grid size-9 place-items-center rounded-full bg-paper ${CARD_TONES[tone][1]}`}>{icon}</span>
-      <p className="font-display text-2xl font-extrabold tabular-nums">{value}</p>
-      <p className="text-sm font-medium text-ink">{label}</p>
-      {action && (
-        <button type="button" onClick={action.onClick}
-          className="justify-self-start text-sm font-semibold underline underline-offset-2 hover:no-underline">
-          {action.label}
-        </button>
-      )}
-    </li>
   );
 }
 

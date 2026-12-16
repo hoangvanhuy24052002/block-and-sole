@@ -14,6 +14,7 @@ import { applyServerErrors, errorMessage } from '@/features/auth/formErrors';
 import { MfaSetupFlow } from '@/features/auth/MfaSetup';
 import { CODE_INPUT, useCodeSchema } from '@/features/auth/mfaCode';
 import {
+  useAcceptInvitation,
   useConfirmEmailChange,
   useForgotPassword,
   useLogin,
@@ -440,6 +441,62 @@ export function ResetPasswordPage() {
             showLabel={t('auth.password.show')} hideLabel={t('auth.password.hide')}
             error={formState.errors.confirm?.message} {...register('confirm')} />
           <Button type="submit" size="lg" fullWidth loading={reset.isPending}>{t('auth.reset.submit')}</Button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+// ------------------------------------------------------------------ accept a staff invitation
+
+export function AcceptInvitationPage() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const token = useFragmentToken();
+  const accept = useAcceptInvitation();
+  const [formError, setFormError] = useState<string | null>(null);
+  const schema = z
+    .object({ password: usePasswordSchema(), confirm: z.string() })
+    .refine((v) => v.password === v.confirm, { path: ['confirm'], message: t('auth.reset.mismatch') });
+  type Values = z.infer<typeof schema>;
+  const { register, handleSubmit, formState, setError } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { password: '', confirm: '' },
+  });
+
+  if (!token) {
+    return (
+      <AuthShell title={t('auth.invite.missingTitle')} intro={t('auth.invite.missingBody')}>
+        <Link to="/sign-in" className={buttonClasses('secondary')}>{t('auth.signInLink')}</Link>
+      </AuthShell>
+    );
+  }
+
+  const onSubmit = handleSubmit(async ({ password }) => {
+    setFormError(null);
+    try {
+      await accept.mutateAsync({ token, password });
+      toast.success(t('auth.invite.done'));
+      void navigate('/sign-in?next=%2Fadmin', { replace: true });
+    } catch (error) {
+      setFormError(applyServerErrors(t, error, setError, ['password']));
+    }
+  });
+
+  const expired = formError === t('auth.errors.tokenInvalid');
+  return (
+    <AuthShell title={t('auth.invite.title')} intro={t('auth.invite.intro')}>
+      <FormAlert message={expired ? t('auth.invite.expired') : formError} />
+      {!expired && (
+        <form noValidate onSubmit={onSubmit} className="flex flex-col gap-5">
+          <PasswordField label={t('auth.invite.password')} autoComplete="new-password" required
+            hint={t('auth.register.passwordHint')}
+            showLabel={t('auth.password.show')} hideLabel={t('auth.password.hide')}
+            error={formState.errors.password?.message} {...register('password')} />
+          <PasswordField label={t('auth.reset.confirm')} autoComplete="new-password" required
+            showLabel={t('auth.password.show')} hideLabel={t('auth.password.hide')}
+            error={formState.errors.confirm?.message} {...register('confirm')} />
+          <Button type="submit" size="lg" fullWidth loading={accept.isPending}>{t('auth.invite.submit')}</Button>
         </form>
       )}
     </AuthShell>

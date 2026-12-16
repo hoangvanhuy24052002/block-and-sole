@@ -110,6 +110,13 @@ class StripePaymentProvider implements PaymentProvider {
     }
 
     @Override
+    public void refund(String providerRef, BigDecimal amount, String idempotencyKey) {
+        call(() -> client.v1().refunds().create(RefundCreateParams.builder().setPaymentIntent(providerRef)
+                        .setAmount(cents(amount)).build(),
+                RequestOptions.builder().setIdempotencyKey(idempotencyKey).build()));
+    }
+
+    @Override
     public Event parseWebhook(String payload, String signatureHeader) {
         if (webhookSecret.isBlank() || signatureHeader == null) {
             throw new InvalidWebhookException("Webhook signature missing");

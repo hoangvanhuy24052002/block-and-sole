@@ -58,6 +58,20 @@ class User {
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt;
 
+    /** Why staff suspended (customer) or disabled (staff) the account. */
+    @Column(name = "status_reason", length = 300)
+    private String statusReason;
+
+    @Column(name = "status_changed_at")
+    private Instant statusChangedAt;
+
+    /** The store a staff member works at (role STAFF). */
+    @Column(name = "assigned_location_id")
+    private Long assignedLocationId;
+
+    @Column(name = "invited_by")
+    private Long invitedBy;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "role_code", length = 40)
@@ -139,6 +153,59 @@ class User {
         this.firstName = firstName;
         this.lastName = lastName;
         this.updatedAt = now;
+    }
+
+    /** A staff invitation: no usable password until the emailed link is opened. */
+    static User invited(String email, String unusableHash, String firstName, String lastName, long invitedBy, Instant now) {
+        User user = new User(email, unusableHash, firstName, lastName, now);
+        user.status = UserStatus.INVITED;
+        user.invitedBy = invitedBy;
+        user.statusChangedAt = now;
+        return user;
+    }
+
+    /** The invited person chose a password: the account becomes usable (two-step set-up follows at sign-in). */
+    void acceptInvitation(String newHash, Instant now) {
+        changePassword(newHash, now);
+        markEmailVerified(now);
+        status = UserStatus.ACTIVE;
+        statusChangedAt = now;
+    }
+
+    void changeStatus(UserStatus newStatus, String reason, Instant now) {
+        status = newStatus;
+        statusReason = newStatus == UserStatus.ACTIVE ? null : reason;
+        statusChangedAt = now;
+        updatedAt = now;
+    }
+
+    void assignStore(Long locationId, Instant now) {
+        assignedLocationId = locationId;
+        updatedAt = now;
+    }
+
+    String statusReason() {
+        return statusReason;
+    }
+
+    Instant statusChangedAt() {
+        return statusChangedAt;
+    }
+
+    Long assignedLocationId() {
+        return assignedLocationId;
+    }
+
+    Instant lastLoginAt() {
+        return lastLoginAt;
+    }
+
+    Instant createdAt() {
+        return createdAt;
+    }
+
+    long version() {
+        return version;
     }
 
     void grantRole(String role, Instant now) {

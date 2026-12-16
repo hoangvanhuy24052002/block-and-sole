@@ -159,6 +159,9 @@ function useEntityLabel() {
     transfer: t('admin.audit.entities.transfer'),
     supplier: t('admin.audit.entities.supplier'),
     'purchase-order': t('admin.audit.entities.purchase-order'),
+    order: t('admin.audit.entities.order'),
+    customer: t('admin.audit.entities.customer'),
+    staff: t('admin.audit.entities.staff'),
   };
   return (type: string) => names[type] ?? type;
 }

@@ -35,6 +35,16 @@ public final class CurrentUser {
         return auth != null && auth.getAuthorities().stream().anyMatch(a -> permission.equals(a.getAuthority()));
     }
 
+    /** Every permission of the signed-in user's session (for the "cannot grant what you do not have" rule). */
+    public static java.util.Set<String> permissions() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) {
+            return java.util.Set.of();
+        }
+        return auth.getAuthorities().stream().map(a -> a.getAuthority())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     /** True when this session passed two-step sign-in. */
     public static boolean mfaVerified() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

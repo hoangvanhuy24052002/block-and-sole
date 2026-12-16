@@ -19,6 +19,7 @@ const SignInPage = lazy(() => auth().then((m) => ({ default: m.SignInPage })));
 const RegisterPage = lazy(() => auth().then((m) => ({ default: m.RegisterPage })));
 const ForgotPasswordPage = lazy(() => auth().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => auth().then((m) => ({ default: m.ResetPasswordPage })));
+const AcceptInvitationPage = lazy(() => auth().then((m) => ({ default: m.AcceptInvitationPage })));
 const VerifyEmailPage = lazy(() => auth().then((m) => ({ default: m.VerifyEmailPage })));
 const TwoStepPage = lazy(() => auth().then((m) => ({ default: m.TwoStepPage })));
 const ConfirmEmailPage = lazy(() => auth().then((m) => ({ default: m.ConfirmEmailPage })));
@@ -51,6 +52,13 @@ const AdminSuppliersPage = lazy(() => import('@/pages/admin/SuppliersPage').then
 const AdminPurchaseOrdersPage = lazy(() => import('@/pages/admin/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage })));
 const AdminPurchaseOrderEditor = lazy(() => import('@/pages/admin/PurchaseOrderEditorPage').then((m) => ({ default: m.PurchaseOrderEditorPage })));
 const AdminLocationsPage = lazy(() => import('@/pages/admin/LocationsPage').then((m) => ({ default: m.LocationsPage })));
+const AdminOrdersPage = lazy(() => import('@/pages/admin/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+const AdminOrderDetail = lazy(() => import('@/pages/admin/OrderDetailPage').then((m) => ({ default: m.OrderDetailPage })));
+const AdminPickupsPage = lazy(() => import('@/pages/admin/PickupQueuePage').then((m) => ({ default: m.PickupQueuePage })));
+const AdminCustomersPage = lazy(() => import('@/pages/admin/CustomersPage').then((m) => ({ default: m.CustomersPage })));
+const AdminCustomerDetail = lazy(() => import('@/pages/admin/CustomersPage').then((m) => ({ default: m.CustomerDetailPage })));
+const AdminStaffPage = lazy(() => import('@/pages/admin/StaffPage').then((m) => ({ default: m.StaffPage })));
+const AdminStaffMember = lazy(() => import('@/pages/admin/StaffPage').then((m) => ({ default: m.StaffMemberPage })));
 const AdminAuditPage = lazy(() => import('@/pages/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 
@@ -63,6 +71,9 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
       },
     ]
   : [];
+
+/** Order managers open any order; store staff open their store's pickup orders (the server checks which). */
+const ORDER_PAGE = ['order.view', 'pickup.manage'] as const;
 
 export const routes: RouteObject[] = [
   {
@@ -83,6 +94,13 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <AdminHome /> },
+          { path: 'orders', element: <RequirePermission permission="order.view"><AdminOrdersPage /></RequirePermission> },
+          { path: 'orders/:number', element: <RequirePermission permission={ORDER_PAGE}><AdminOrderDetail /></RequirePermission> },
+          { path: 'pickups', element: <RequirePermission permission="pickup.manage"><AdminPickupsPage /></RequirePermission> },
+          { path: 'customers', element: <RequirePermission permission="customer.manage"><AdminCustomersPage /></RequirePermission> },
+          { path: 'customers/:id', element: <RequirePermission permission="customer.manage"><AdminCustomerDetail /></RequirePermission> },
+          { path: 'staff', element: <RequirePermission permission="staff.manage"><AdminStaffPage /></RequirePermission> },
+          { path: 'staff/:id', element: <RequirePermission permission="staff.manage"><AdminStaffMember /></RequirePermission> },
           { path: 'products', element: <RequirePermission permission="product.manage"><AdminProductsPage /></RequirePermission> },
           { path: 'products/new', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
           { path: 'products/:id', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
@@ -137,6 +155,7 @@ export const routes: RouteObject[] = [
           { path: 'register', element: <RegisterPage /> },
           { path: 'forgot-password', element: <ForgotPasswordPage /> },
           { path: 'reset-password', element: <ResetPasswordPage /> },
+          { path: 'accept-invitation', element: <AcceptInvitationPage /> },
           { path: 'verify-email', element: <VerifyEmailPage /> },
           { path: 'confirm-email', element: <ConfirmEmailPage /> },
           {

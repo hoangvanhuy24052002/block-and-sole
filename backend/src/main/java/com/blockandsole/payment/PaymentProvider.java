@@ -32,6 +32,12 @@ public interface PaymentProvider {
     /** Refunds a completed payment in full. Safe to repeat (keyed by the payment). */
     void refund(String providerRef);
 
+    /**
+     * Refunds part of a completed payment (staff refunds, Phase 9). {@code idempotencyKey} is unique per
+     * refund, so a retried outbox task never refunds twice.
+     */
+    void refund(String providerRef, BigDecimal amount, String idempotencyKey);
+
     /** Verifies a webhook's signature and reads it. Throws {@link InvalidWebhookException} when it is not genuine. */
     Event parseWebhook(String payload, String signatureHeader);
 

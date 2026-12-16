@@ -344,6 +344,16 @@ erDiagram
 - `supplier` (name unique ignoring case, contact, email, phone, address, lead time 0–365 days, notes, active, `version`).
 - `purchase_order` (number `PO-1001` up, supplier, delivery location, status DRAFT / SENT / PARTLY_RECEIVED / RECEIVED / CANCELLED with matching timestamps, expected date, note, `version`) and `purchase_order_line` (one row per size, ordered 1–99,999, received ≤ ordered, optional `unit_cost` NUMERIC(10,2)).
 
+## Orders and people admin (Phase 9)
+
+- `app_user`: status adds INVITED (staff invitation not yet accepted); `status_reason` (up to 300 characters, required when SUSPENDED) and `status_changed_at`; `assigned_location_id` (the store a staff member works at; pickup orders and stock lookup for that store); `invited_by`.
+- `user_token` purpose adds INVITE (staff invitation link, 7 days).
+- `order_note` and `customer_note`: staff-only notes (up to 1000 characters, author, time), append-only.
+- `customer_order.refunded_total` (0 to total; backfilled for orders already refunded in full) and index `customer_order_status_idx` (status, newest first) for the work queue.
+- `refund` (order, payment reference, amount > 0, reason PRICE_ADJUSTMENT / DAMAGED / LATE_DELIVERY / MISSING_ITEM / GOODWILL / OTHER, note, status PENDING → SUCCEEDED, who issued it, when completed) and `refund_item` (optional units per order item).
+- `outbox_message` kind adds REFUND (one task per refund; the idempotency key sent to Stripe is `bs-refund-{id}`).
+- `shipment.created_by`: the staff member who shipped the box.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -374,4 +384,5 @@ erDiagram
 | V10 `admin_audit` | Append-only audit log for admin changes |
 | V11 `product_admin` | Image deletion tracking for delayed file clean-up, brand logo columns with a required permission note, product list index |
 | V12 `inventory_admin` | Adjustment reason and note on stock movements, low-stock setting, transfers, suppliers, purchase orders |
+| V13 `orders_people_admin` | Invited, suspended and disabled accounts with reasons, staff store assignment, invitation tokens, order and customer notes, refunds and refunded totals, refund outbox tasks, who shipped each box |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

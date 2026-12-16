@@ -18,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
  * @param maxAddresses      saved addresses per customer
  * @param mfaEncryptionKey  base64 of 32 random bytes; encrypts authenticator secrets (environment only)
  * @param emailChangeTtl    lifetime of the link that confirms a new email address
+ * @param inviteTtl         lifetime of a staff invitation link (owner's choice: 7 days)
  */
 @Validated
 @ConfigurationProperties(prefix = "app.auth")
@@ -30,5 +31,6 @@ public record AuthProperties(
         @DefaultValue("30m") Duration resetTokenTtl,
         @Min(1) @DefaultValue("10") int maxAddresses,
         @jakarta.validation.constraints.NotBlank String mfaEncryptionKey,
-        @DefaultValue("24h") Duration emailChangeTtl) {
+        @DefaultValue("24h") Duration emailChangeTtl,
+        @DefaultValue("7d") Duration inviteTtl) {
 }

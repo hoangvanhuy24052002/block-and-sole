@@ -1,8 +1,10 @@
 package com.blockandsole.inventory;
 
 import com.blockandsole.auth.CurrentUser;
+import com.blockandsole.auth.StaffScope;
 import com.blockandsole.inventory.InventoryAdminApi.AdjustInput;
 import com.blockandsole.inventory.InventoryAdminApi.Alerts;
+import com.blockandsole.inventory.InventoryAdminApi.Level;
 import com.blockandsole.inventory.InventoryAdminApi.LocationInput;
 import com.blockandsole.inventory.InventoryAdminApi.LocationView;
 import com.blockandsole.inventory.InventoryAdminApi.MovementRow;
@@ -14,11 +16,14 @@ import com.blockandsole.inventory.InventoryAdminApi.TransferInput;
 import com.blockandsole.inventory.InventoryAdminApi.TransferRow;
 import com.blockandsole.inventory.InventoryAdminApi.TransferView;
 import com.blockandsole.inventory.InventoryAdminApi.Version;
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -48,11 +53,14 @@ class InventoryAdminController {
     private final InventoryAdminService stock;
     private final LocationAdminService locations;
     private final TransferService transfers;
+    private final StaffScope scope;
 
-    InventoryAdminController(InventoryAdminService stock, LocationAdminService locations, TransferService transfers) {
+    InventoryAdminController(InventoryAdminService stock, LocationAdminService locations, TransferService transfers,
+                             StaffScope scope) {
         this.stock = stock;
         this.locations = locations;
         this.transfers = transfers;
+        this.scope = scope;
     }
 
     // --- stock ----------------------------------------------------------------------------------
@@ -64,7 +72,20 @@ class InventoryAdminController {
                                         @RequestParam(required = false) Long brandId,
                                         @RequestParam(defaultValue = "1") int page,
                                         @RequestParam(defaultValue = "25") int pageSize) {
-        return noStore(stock.list(q, status, brandId, null, page, pageSize));
+        Page<StockRow> result = stock.list(q, status, brandId, null, page, pageSize);
+        Optional<Long> only = scope.stockLimit();
+        if (only.isEmpty()) {
+            return noStore(result);
+        }
+        // Store staff (stock.view without stock.manage) see their own store's numbers only (spec section 5).
+        long store = only.get();
+        return noStore(new Page<>(result.items().stream().map(r -> {
+            List<Level> mine = r.levels().stream().filter(l -> l.locationId() == store).toList();
+            Level own = mine.isEmpty() ? new Level(store, 0, 0, 0) : mine.get(0);
+            return new StockRow(r.variantId(), r.sku(), r.productId(), r.productName(), r.productStatus(), r.brandName(),
+                    r.colourName(), r.styleCode(), r.sizeLabel(), r.active(), r.thumbnailUrl(), mine, own.onHand(),
+                    own.reserved(), own.available(), r.status());
+        }).toList(), result.page(), result.pageSize(), result.total()));
     }
 
     @GetMapping("/inventory/alerts")
@@ -76,7 +97,13 @@ class InventoryAdminController {
     @GetMapping("/inventory/report")
     @PreAuthorize("hasAuthority('stock.view')")
     ResponseEntity<StockReport> report() {
-        return noStore(stock.report(CurrentUser.has("cost.view")));
+        StockReport report = stock.report(CurrentUser.has("cost.view"));
+        Optional<Long> only = scope.stockLimit();
+        if (only.isEmpty()) {
+            return noStore(report);
+        }
+        return noStore(new StockReport(report.locations().stream().filter(l -> l.locationId() == only.get()).toList(),
+                report.alerts(), report.inTransit(), report.onOrder(), report.stockValue(), report.costVisible()));
     }
 
     @PostMapping("/inventory/adjustments")
@@ -94,12 +121,19 @@ class InventoryAdminController {
                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                                 @RequestParam(defaultValue = "1") int page,
                                                 @RequestParam(defaultValue = "25") int pageSize) {
-        return noStore(stock.movements(variantId, locationId, reason, from, to, page, pageSize));
+        Optional<Long> only = scope.stockLimit();
+        if (only.isPresent() && locationId != null && !locationId.equals(only.get())) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "You can look up stock for your own store only.");
+        }
+        return noStore(stock.movements(variantId, only.orElse(locationId), reason, from, to, page, pageSize));
     }
 
     @GetMapping(path = "/inventory/export.csv", produces = "text/csv")
     @PreAuthorize("hasAuthority('stock.view')")
     ResponseEntity<byte[]> export() {
+        if (scope.stockLimit().isPresent()) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "The export covers every location. Ask an inventory manager.");
+        }
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
         headers.setContentDisposition(ContentDisposition.attachment().filename("stock-" + LocalDate.now() + ".csv").build());
@@ -112,7 +146,9 @@ class InventoryAdminController {
     @GetMapping("/inventory/locations")
     @PreAuthorize("hasAuthority('stock.view') or hasAuthority('warehouse.manage')")
     ResponseEntity<List<LocationView>> locations() {
-        return noStore(locations.list());
+        Optional<Long> only = CurrentUser.has("warehouse.manage") ? Optional.empty() : scope.stockLimit();
+        return noStore(only.map(id -> locations.list().stream().filter(l -> l.id() == id).toList())
+                .orElseGet(locations::list));
     }
 
     @PostMapping("/inventory/locations")

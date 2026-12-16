@@ -136,4 +136,11 @@ class AuthController {
     void resetPassword(@Valid @RequestBody ResetPasswordRequest body) {
         auth.resetPassword(body.token(), body.password());
     }
+
+    @Operation(summary = "Accept a staff invitation: choose a password with the token from the invitation email.")
+    @PostMapping("/invitations/accept")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void acceptInvitation(@Valid @RequestBody ResetPasswordRequest body) {
+        auth.acceptInvitation(body.token(), body.password());
+    }
 }

@@ -1,6 +1,9 @@
 package com.blockandsole.auth;
 
-/** SUSPENDED is set by staff with a reason (Phase 9); DISABLED is a closed account. */
+/**
+ * INVITED: a staff invitation not yet accepted (no usable password). SUSPENDED: a customer account staff
+ * paused with a reason. DISABLED: a staff account switched off, or a closed account.
+ */
 enum UserStatus {
-    ACTIVE, SUSPENDED, DISABLED
+    ACTIVE, INVITED, SUSPENDED, DISABLED
 }

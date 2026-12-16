@@ -66,6 +66,12 @@ class DemoAccountSeeder {
             create(DEMO_STAFF_EMAIL, "Demo", "Staff", "STAFF", now);
             log.info("Demo staff account created (development only, see docs/setup.md)");
         }
+        // Store staff work at one store (Phase 9): the demo one at Queen Street West, if it exists and has none yet.
+        jdbc.sql("""
+                        UPDATE app_user SET assigned_location_id = (SELECT id FROM location WHERE code = 'ST-TOR-01' AND active)
+                        WHERE email = :email AND assigned_location_id IS NULL
+                        """)
+                .param("email", DEMO_STAFF_EMAIL).update();
         if (users.findByEmail(DEMO_ADMIN_EMAIL).isEmpty()) {
             create(DEMO_ADMIN_EMAIL, "Demo", "Admin", "ADMIN", now);
             log.info("Demo admin account created (development only, see docs/setup.md)");

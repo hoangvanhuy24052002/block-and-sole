@@ -10,8 +10,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Shipments of an order, each with its own tracking (split shipments). Staff create them in Phase 9;
- * until then only dev seed data and tests do, through {@link #record}.
+ * Shipments of an order, each with its own tracking (split shipments). Staff record them from the order
+ * screen (Phase 9) through {@link #record}; dev seed data uses it too.
  */
 @Service
 public class ShipmentService {
@@ -77,6 +77,13 @@ public class ShipmentService {
                         """)
                 .param("s", id).param("i", itemId).param("q", qty).param("o", orderId).update());
         return id;
+    }
+
+    /** The carrier has the box out for delivery. Joins the caller's transaction. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void outForDelivery(long shipmentId) {
+        jdbc.sql("UPDATE shipment SET status = 'OUT_FOR_DELIVERY' WHERE id = :id AND status = 'SHIPPED'")
+                .param("id", shipmentId).update();
     }
 
     /** Marks a shipment delivered. Joins the caller's transaction. */

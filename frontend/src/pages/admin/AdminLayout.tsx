@@ -217,11 +217,12 @@ export function AdminHome() {
   return first ? <Navigate to={first.path} replace /> : null;
 }
 
-/** Wraps a page that needs one permission; staff without it see a clear message instead. */
-export function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+/** Wraps a page that needs a permission (or any one of several); staff without it see a clear message instead. */
+export function RequirePermission({ permission, children }: { permission: string | readonly string[]; children: ReactNode }) {
   const { t } = useTranslation();
   const { data } = useSession();
-  if (!hasPermission(data?.user, permission)) {
+  const needed = typeof permission === 'string' ? [permission] : permission;
+  if (!needed.some((p) => hasPermission(data?.user, p))) {
     return (
       <div className="rounded-card border border-line bg-paper p-8">
         <h1 className="font-display text-2xl font-extrabold">{t('admin.forbidden.title')}</h1>

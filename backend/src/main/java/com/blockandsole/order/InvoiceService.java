@@ -130,6 +130,11 @@ public class InvoiceService {
             }
             w.down(4);
             w.total("Total (" + o.currency() + ")", money(o.total()), true);
+            BigDecimal refunded = jdbc.sql("SELECT refunded_total FROM customer_order WHERE id = :id").param("id", orderId)
+                    .query(BigDecimal.class).single();
+            if (refunded.signum() > 0) {
+                w.total("Refunded", "-" + money(refunded), false);
+            }
             w.down(24);
             w.text(w.regular, 8, MARGIN, "All amounts in Canadian dollars. Thank you for shopping with " + store + ".");
             w.close();

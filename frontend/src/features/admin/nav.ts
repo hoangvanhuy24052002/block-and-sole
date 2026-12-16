@@ -1,5 +1,6 @@
 import {
-  Boxes, ClipboardList, Factory, FolderTree, ImageOff, MapPin, MessageSquareWarning, Package, ScrollText, Tags, Truck,
+  Boxes, ClipboardList, Factory, FolderTree, ImageOff, MapPin, MessageSquareWarning, Package, ScrollText, ShoppingBag, Store,
+  Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { SessionUser } from '@/features/auth/types';
@@ -7,8 +8,8 @@ import { hasPermission } from './access';
 
 export { canUseAdmin, hasPermission } from './access';
 
-export type AdminGroup = 'catalogue' | 'inventory' | 'system';
-export type AdminPage = 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
+export type AdminGroup = 'sales' | 'catalogue' | 'inventory' | 'people' | 'system';
+export type AdminPage = 'orders' | 'pickups' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
   | 'purchaseOrders' | 'suppliers' | 'locations' | 'audit';
 
 export interface AdminNavItem {
@@ -25,6 +26,8 @@ export interface AdminNavItem {
  * Reports) appear only once their first page is built (no dead links, D7).
  */
 export const ADMIN_NAV: readonly AdminNavItem[] = [
+  { id: 'orders', group: 'sales', path: '/admin/orders', icon: ShoppingBag, permission: 'order.view' },
+  { id: 'pickups', group: 'sales', path: '/admin/pickups', icon: Store, permission: 'pickup.manage' },
   { id: 'products', group: 'catalogue', path: '/admin/products', icon: Package, permission: 'product.manage' },
   { id: 'imageIssues', group: 'catalogue', path: '/admin/image-issues', icon: ImageOff, permission: 'product.manage' },
   { id: 'brands', group: 'catalogue', path: '/admin/brands', icon: Tags, permission: 'product.manage' },
@@ -35,10 +38,12 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'purchaseOrders', group: 'inventory', path: '/admin/purchase-orders', icon: ClipboardList, permission: 'supplier.manage' },
   { id: 'suppliers', group: 'inventory', path: '/admin/suppliers', icon: Factory, permission: 'supplier.manage' },
   { id: 'locations', group: 'inventory', path: '/admin/locations', icon: MapPin, permission: 'warehouse.manage' },
+  { id: 'customers', group: 'people', path: '/admin/customers', icon: Users, permission: 'customer.manage' },
+  { id: 'staff', group: 'people', path: '/admin/staff', icon: UserCog, permission: 'staff.manage' },
   { id: 'audit', group: 'system', path: '/admin/audit', icon: ScrollText, permission: 'audit.view' },
 ];
 
-export const ADMIN_GROUPS: readonly AdminGroup[] = ['catalogue', 'inventory', 'system'];
+export const ADMIN_GROUPS: readonly AdminGroup[] = ['sales', 'catalogue', 'inventory', 'people', 'system'];
 
 /** The admin pages this user may open. */
 export function allowedAdminNav(user: SessionUser | undefined): AdminNavItem[] {

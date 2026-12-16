@@ -5,7 +5,8 @@ import type { SessionUser } from '@/features/auth/types';
  * storefront's account menu can check it without pulling admin code into the storefront bundle.
  */
 export const ADMIN_PAGE_PERMISSIONS: readonly string[] = [
-  'product.manage', 'review.moderate', 'stock.view', 'transfer.manage', 'supplier.manage', 'warehouse.manage', 'audit.view',
+  'order.view', 'pickup.manage', 'product.manage', 'review.moderate', 'stock.view', 'transfer.manage', 'supplier.manage',
+  'warehouse.manage', 'customer.manage', 'staff.manage', 'audit.view',
 ];
 
 export function hasPermission(user: SessionUser | undefined, permission: string): boolean {

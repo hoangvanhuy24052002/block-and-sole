@@ -95,6 +95,14 @@ export function useResetPassword() {
   });
 }
 
+/** A staff member accepts an emailed invitation by choosing a password (Phase 9). */
+export function useAcceptInvitation() {
+  return useMutation({
+    mutationFn: (input: { token: string; password: string }) =>
+      api<undefined>('/auth/invitations/accept', { method: 'POST', body: input }),
+  });
+}
+
 export function useConfirmEmailChange(token: string | null) {
   const update = useSessionUpdate();
   return useQuery({

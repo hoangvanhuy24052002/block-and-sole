@@ -148,7 +148,20 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Every step audited (stock.adjust, location.*, transfer.*, supplier.*, purchase-order.*)
 - [x] Tests: backend 193 (11 new: adjustment movement, audit and reserved floor; low/out follow the setting and skip discontinued products; stock value and PO costs hidden without cost access, PDF without costs; transfer in transit then received short; cancelling in transit; all-or-nothing send; two simultaneous sends cannot oversell; PO partly then fully received; location rules; store staff read-only; CSV guard); frontend 95 unit (9 new); Playwright 32 (2 new: an admin counts stock, transfers it one short and receives a purchase order in two deliveries; an inventory manager sees stock work without costs or catalogue; axe clean, screenshots at 1440 and 360)
 
-- [ ] Phase 9: Orders, picking, packing, shipping, pickup queue, refunds, customers, staff
+### Phase 9: Orders, fulfilment, pickup queue, refunds, customers, staff ✅ (2026-12-16)
+- [x] Flyway V13: INVITED account status, status reason and date, assigned store and inviter on accounts; INVITE tokens; order and customer notes; refunds with optional lines; `refunded_total` on orders; REFUND outbox tasks; who created each shipment
+- [x] Orders page (Sales): work-queue cards (new, being picked, packed to ship, waiting for pickup, on the way), search by number, name or email, filters for status, payment, delivery and dates; oldest first for work statuses
+- [x] Order page: next step in words, then start picking → mark packed → ship in one or more boxes (carrier, tracking number, link required for other carriers, units per box) → out for delivery / delivered per box; pickups: ready for pickup → hand over after an identity check; packing slip PDF (no prices) and invoice PDF (shows refunds); staff notes; timeline (D60)
+- [x] Refunds: full or partial amount up to what is left, optional units that suggest an amount with their tax share, a reason and note; sent to Stripe through the outbox with one idempotency key per refund; payment becomes partly refunded or refunded; stock unchanged (returns are Phase 11) (D61)
+- [x] Staff cancel with a reason the customer sees; a paid order is refunded what is left
+- [x] Customer emails at each step: shipped (with tracking link), ready for pickup, delivered, refunded
+- [x] Pickup queue: store staff see only their store's pickup orders, by step (at the counter, to shelve, being picked, new), with search; store staff stock is limited to their store and has no CSV export (D63, closes D59)
+- [x] Customers (People): list with orders and spend, account page with recent orders, addresses and staff notes; suspend with a reason (signs them out) and reinstate (D64)
+- [x] Staff (People): list, invite by email (name, email, roles, store; link valid 7 days, sets the password, two-step set-up at first sign-in), resend, change roles (signs them out) and store, disable with a reason, enable, recent activity from the audit log; cannot change yourself or remove the last administrator (D62)
+- [x] `/accept-invitation` page; administrators now land on Orders (D65)
+- [x] Every staff action audited (order.*, customer.*, staff.*)
+- [x] Tests: backend 203 (10 new: two-box shipping to delivered, store pickup scope and identity check, store stock scope, staff cancel, partial and full refunds with outbox retry, two refunds at once cannot exceed the total, invite and accept, invitation rules, access change and disable, customer suspend and notes; one older two-step test made independent of the 30-second code window); frontend 102 unit (7 new); Playwright 33 (1 new: an admin ships an order in two boxes, refunds part of it, hands over a pickup, suspends and reinstates a customer, invites store staff who accept by email and land on the pickup queue, then disables them; axe clean, screenshots at 1440 and 360)
+
 - [ ] Phase 10: Promotions, gift cards, homepage content, settings, dashboard, analytics
 
 ## Priority 3: Advanced
@@ -165,15 +178,15 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 ## Carried forward (open items from earlier phases)
 - [ ] Admin overview dashboard (KPI cards, sales chart, top products, low stock, as in admin.png): Phase 10 with analytics (D46).
 - [ ] Low-stock threshold is changed in the database for now (`inventory.low-stock-threshold`); the Settings screen comes in Phase 10 (D54).
-- [ ] Store staff see stock at every location until staff are assigned to a store in Phase 9 (D59).
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
 - [ ] Old shop addresses after a brand or category slug change are not redirected: Phase 16 (D48).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
-- [ ] Main storefront bundle is ~524 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
+- [ ] Main storefront bundle is ~530 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
 - [ ] Direct signed uploads from the browser to Cloudinary (owner's choice in 7b: through the server for now; D51, D18).
 - [ ] Product images in the e2e journey are generated solid-colour PNGs; each run leaves one archived "E2E Shoe" product in the dev database (archived products are hidden from the shop and cannot be deleted once stocked).
-- [ ] Staff entering shipments and tracking numbers (Phase 9). (The review moderation screen was done in 7a.) Until then shipments come only from the dev seeder and tests.
-- [ ] Partial cancellation of single items: Phase 9/11 (D41).
+- [ ] Partial cancellation of single items: Phase 11 with returns (D41). Until then staff refund part of an order (D61).
+- [ ] Each Playwright fulfilment run leaves two test orders "BS-E…" (one delivered and partly refunded, one picked up), a customer "Riley Tester" and a disabled staff member "Sam Recruit" in the dev database; its refund tasks are marked failed so nothing reaches Stripe.
+- [ ] A box sent with "Other carrier" shows the carrier as "Carrier" in the admin and emails; a name field for other carriers could come with Phase 14.
 - [ ] Redis outage adds up to ~4 s per cached call (2 s get + 2 s put timeouts). Add a short-circuit for repeated cache failures before launch (Phase 16).
 - [ ] Account extras from spec section 8: notification preferences, download my data, delete account (Phase 16, D30).

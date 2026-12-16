@@ -273,3 +273,31 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 ## D59. Store staff stock lookup covers every location for now (Phase 8)
 - The spec limits store staff to their assigned store, but staff are assigned to stores only in Phase 9. Until then `stock.view` shows all locations, read-only. Phase 9 narrows it.
 - Size search for transfer and purchase-order lines uses the stock list, so it needs `stock.view` (every role that manages transfers or suppliers has it).
+
+## D60. Order fulfilment steps and emails (Phase 9)
+- Shipped orders: CONFIRMED → PROCESSING (picking) → PACKED → one or more boxes. Each box has a carrier, a tracking number (4–60 letters, digits or dashes) and the units in it; "Other carrier" needs an https tracking link, known carriers get theirs built. The order becomes SHIPPED when every unit is in a box, and DELIVERED when every box is delivered. A box can be marked out for delivery first.
+- Pickups: CONFIRMED → PROCESSING → PACKED → READY_FOR_PICKUP → COLLECTED. Handing over needs a tick that staff checked who is collecting (the API refuses without it).
+- The customer gets an email when a box ships (with its tracking link), when a pickup is ready, when the order is delivered and for each refund (owner's choice: email at each step). Account orders link to the order page, guest orders to Track order.
+- Every step locks the order, refuses a wrong state with 409 `ORDER_STATE` (the message says why), writes status history with the staff member and an audit entry (`order.*`). The packing slip has no prices; the invoice shows refunds.
+
+## D61. Staff refunds: full or partial amount (owner's choice, Phase 9)
+- Staff with `refund.issue` refund any amount up to what is left (total − refunded so far), with a reason (price adjustment, damaged, late delivery, missing item, goodwill, other; a note is needed for other). Choosing units is optional: it records which items and suggests an amount (what was paid per unit plus its tax share), which staff can change.
+- The refund is recorded at once (payment PARTIALLY_REFUNDED or REFUNDED, `refunded_total` updated, under a row lock so two refunds at once cannot exceed the total) and sent to Stripe by the outbox with the idempotency key `bs-refund-{id}`, retried on failure. It shows as "Sending" until Stripe accepts it.
+- Refunds never change stock: items coming back are returns (Phase 11). A staff cancel of a paid order refunds what is left, so a partly refunded order can still be cancelled.
+
+## D62. Staff invitations by email link (owner's choice, Phase 9)
+- An administrator enters name, email, roles and (for store staff) the store. The account starts INVITED with an unusable password; the email link (`/accept-invitation#token=…`) works for 7 days (`app.auth.invite-ttl`) and once. Accepting sets the password and confirms the email; the first sign-in then requires two-step set-up like any staff account.
+- A new invitation retires the old link. Disabling an invited account retires its link; enabling one that never accepted puts it back to INVITED.
+- Admins can give or take only roles whose permissions they hold. Store staff must have an active store. Nobody changes their own roles or disables themselves, and the last active administrator cannot be disabled or lose the role. Changing roles or disabling ends that person's sessions so it applies at once; a new store applies from their next request (the store is read on every request).
+
+## D63. Store staff work for their own store (Phase 9, closes D59)
+- Each staff account can be assigned one store. Store staff (`pickup.manage` without `order.view`) see and handle only pickup orders for that store; order managers see every order.
+- Stock for staff without `stock.manage` is limited to their store: list, report, locations and movement history. The CSV export needs `stock.manage`. A store staff account without a store sees nothing.
+
+## D64. Customer suspension and notes (Phase 9)
+- The Customers screen lists accounts with the customer role and no staff role. Suspending needs a reason (3–300 characters, staff only), signs the customer out everywhere and stops sign-in ("contact customer support"); reinstating makes the account active again. Orders are not changed.
+- Staff notes on customers and orders are visible only to staff and are append-only. Order links on a customer page need `order.view`.
+
+## D65. Admin menu: Sales and People (Phase 9)
+- New groups: Sales (Orders, Pickup queue) first, then Catalogue, Inventory, People (Customers, Staff), System. The admin opens the first page a person may use, so administrators and order managers land on Orders and store staff on the pickup queue.
+- The order page is open to `order.view` or `pickup.manage`; the server decides which orders each person may see.

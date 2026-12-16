@@ -152,6 +152,21 @@ class AccountMailer {
                 "If this wasn't you, reset your password and tell an administrator right away."));
     }
 
+    // ---------------------------------------------------------------- staff invitations
+
+    void staffInvitation(User user, String token, String invitedBy, String roleNames) {
+        outbox.enqueueEmail(user.email(), new EmailContent(
+                "You're invited to the Block & Sole staff area",
+                "Hi " + user.firstName() + ",",
+                List.of(invitedBy + " invited you to join Block & Sole as " + roleNames + ".",
+                        "Choose a password to finish setting up your account. The first time you sign in, you'll "
+                                + "connect an authenticator app for two-step sign-in."),
+                "Accept invitation",
+                settings.link("/accept-invitation#token=" + token),
+                "This link works once and expires in " + properties.inviteTtl().toDays()
+                        + " days. If you weren't expecting it, you can ignore this email."));
+    }
+
     private static String hours(long hours) {
         return hours == 1 ? "1 hour" : hours + " hours";
     }

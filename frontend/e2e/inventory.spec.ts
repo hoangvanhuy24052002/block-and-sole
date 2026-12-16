@@ -51,7 +51,7 @@ test('an administrator adjusts stock, transfers it, and receives a purchase orde
   });
   await createAdmin(page, email);
   await signInWithNewTwoStep(page, email);
-  await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
 
   // Stock: count 12 pairs into the warehouse.
   await nav(page, 'Stock');

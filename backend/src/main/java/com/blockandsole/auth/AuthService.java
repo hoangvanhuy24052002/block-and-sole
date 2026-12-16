@@ -249,6 +249,21 @@ public class AuthService {
         log.info("Account {} reset its password", user.id());
     }
 
+    /**
+     * A staff member accepts the emailed invitation by choosing a password. The account becomes active;
+     * two-step sign-in is set up at the first sign-in, as for every staff account.
+     */
+    @Transactional
+    public void acceptInvitation(String rawToken, String newPassword) {
+        ValidToken token = tokens.findValid(rawToken, Purpose.INVITE).orElseThrow(AuthService::linkInvalid);
+        User user = users.findById(token.userId()).filter(u -> u.status() == UserStatus.INVITED)
+                .orElseThrow(AuthService::linkInvalid);
+        policy.check("password", newPassword, user.email()).ifPresent(AuthService::rejectField);
+        user.acceptInvitation(encoder.encode(newPassword), clock.instant());
+        tokens.retireAll(user.id(), Purpose.INVITE);
+        log.info("Account {} accepted its staff invitation", user.id());
+    }
+
     /** Changes the password of the signed-in user; other sessions end, this one gets a new ID. */
     @Transactional
     public void changePassword(long userId, ChangePasswordRequest request, HttpServletRequest httpRequest) {

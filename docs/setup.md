@@ -80,8 +80,8 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:
 
 - Customer: `demo.customer@blockandsole.test`
-- Staff (role STAFF): `demo.staff@blockandsole.test`. The first sign-in asks you to connect an authenticator app (scan the QR code with your phone). To move to another phone later, use Security, then "Connect a new authenticator".
-- Admin (role ADMIN): `demo.admin@blockandsole.test`. Same two-step set-up on first sign-in; then open http://localhost:5173/admin (or "Admin" in the account menu) for brands, categories, review moderation and the audit log.
+- Staff (role STAFF, store Queen Street West, ST-TOR-01): `demo.staff@blockandsole.test`. The first sign-in asks you to connect an authenticator app (scan the QR code with your phone). To move to another phone later, use Security, then "Connect a new authenticator". In the admin they see the pickup queue and stock for their store.
+- Admin (role ADMIN): `demo.admin@blockandsole.test`. Same two-step set-up on first sign-in; then open http://localhost:5173/admin (or "Admin" in the account menu). Admins land on Orders and see every admin page.
 - Password: the value of `DEMO_PASSWORD` (default in `application-dev.yml`; set it empty to skip the account)
 - All three use the same password.
 
@@ -89,7 +89,9 @@ The demo customer also gets three demo orders, BS-DEMO0001 (confirmed, can be ca
 
 The seeder only runs with `SEED_ENABLED=true` in the dev profile, so the accounts never exists in production.
 
-Every email (confirm email, reset password, password changed, sign-in paused, email change, two-step sign-in notices) is queued in the `outbox_message` table and delivered within about 5 seconds. Locally it lands in Mailpit at http://localhost:8025. Links in emails use `APP_PUBLIC_URL` (http://localhost:5173 in dev, http://localhost:8088 in containers).
+To add more staff, use Admin → Staff → Invite staff: the person gets an email (in Mailpit locally) with a link that works for 7 days to choose a password. Order emails (shipped, ready for pickup, delivered, refunded) also land in Mailpit. Staff refunds go to Stripe test mode, so they complete only for orders paid with your test keys; without keys they stay "Sending" and are retried.
+
+Every email (confirm email, reset password, password changed, sign-in paused, email change, two-step sign-in notices, staff invitations, order updates) is queued in the `outbox_message` table and delivered within about 5 seconds. Locally it lands in Mailpit at http://localhost:8025. Links in emails use `APP_PUBLIC_URL` (http://localhost:5173 in dev, http://localhost:8088 in containers).
 
 ## Staff two-step sign-in key
 Authenticator secrets are encrypted with `MFA_ENCRYPTION_KEY` (32 random bytes, base64; `openssl rand -base64 32`). The dev profile has a built-in public key, so nothing is needed locally. Production must set its own in the secret store: without it the backend does not start. Changing the key makes every connected authenticator unusable, so staff would need to set theirs up again.

@@ -320,6 +320,8 @@ Brand logos (`product.manage`): `POST /api/v1/admin/brands/{id}/logo` (multipart
 
 ### Admin: inventory (Phase 8)
 
+From Phase 9, staff without `stock.manage` (store staff) see only their assigned store in the list, report, locations and movements.
+
 Saves send the `version` they loaded (409 `STALE_VERSION`); every change writes an audit entry. Absent values are left out of the JSON.
 
 | Endpoint | Permission | Notes |
@@ -329,7 +331,7 @@ Saves send the `version` they loaded (409 `STALE_VERSION`); every change writes 
 | `GET /api/v1/admin/inventory/report` | `stock.view` | Totals per active location, alerts, units in transit and on order; `stockValue` (per location and overall) only with `cost.view` |
 | `POST /api/v1/admin/inventory/adjustments` | `stock.manage` | `{variantId, locationId, mode: ADD\|REMOVE\|SET, quantity, reason: COUNT\|DAMAGED\|LOST\|FOUND\|OTHER, note?}` → the updated `StockRow`; below the held units → 400 on `quantity` |
 | `GET /api/v1/admin/inventory/movements?variantId&locationId&reason&from&to&page&pageSize` | `stock.view` | Newest first, with the staff member's name (never a customer's) and the reference |
-| `GET /api/v1/admin/inventory/export.csv` | `stock.view` | One row per size: on hand and held per location, available, status; UTF-8 BOM and formula guard |
+| `GET /api/v1/admin/inventory/export.csv` | `stock.view`; 403 for staff limited to one store (Phase 9) | One row per size: on hand and held per location, available, status; UTF-8 BOM and formula guard |
 | `GET /api/v1/admin/inventory/locations` | `stock.view` or `warehouse.manage` | All locations with units on hand and held |
 | `POST /api/v1/admin/inventory/locations`, `PUT …/{id}` | `warehouse.manage` | `{code, name, type: WAREHOUSE\|STORE, shipsOnline, city, province, active, version}`; the code cannot change; switching off a location with units or open transfers/orders → 409 `IN_USE` |
 | `GET /api/v1/admin/transfers?status&locationId&page`, `GET …/{id}` | `transfer.manage` | A draft's lines include `availableAtSource` |
@@ -351,6 +353,51 @@ Saves send the `version` they loaded (409 `STALE_VERSION`); every change writes 
 | `POST /api/v1/admin/purchase-orders/{id}/receive` | Also needs `stock.manage`. `{lines: [{lineId, quantity}], version}`; at most what is still due; status becomes PARTLY_RECEIVED or RECEIVED |
 | `POST /api/v1/admin/purchase-orders/{id}/cancel` | `{version}`; draft, sent or partly received |
 | `GET /api/v1/admin/purchase-orders/{id}/pdf` | `application/pdf` named after the PO number; costs only with `cost.view` |
+
+### Admin: orders (Phase 9): needs `order.view` or `pickup.manage`
+
+Store staff (`pickup.manage` without `order.view`) see and act on pickup orders of their assigned store only; other orders answer 404. Every step returns the updated order and writes status history and an audit entry; a step in the wrong state → 409 `ORDER_STATE` with the reason. `actions` in the order says which steps this person may take now.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/admin/orders?q&status&payment&delivery&storeId&from&to&page&pageSize` | either | `q` matches number, email or name; `delivery` is SHIP or PICKUP; dates are store-time days, inclusive; work statuses list oldest first. Rows: number, statuses, delivery, customer, item count, total, `refundedTotal`, pickup store |
+| `GET /api/v1/admin/orders/queue` | either | `{toPick, picking, toShip, readyForPickup, shipped}` |
+| `GET /api/v1/admin/orders/{number}` | either | Customer, address or pickup store, items with units `shipped`, totals and taxes, `refundedTotal`, `refundable`, shipments with their items, refunds, notes, history, `actions` |
+| `POST …/{number}/start`, `…/pack` | `order.manage`, or `pickup.manage` for own-store pickups | CONFIRMED → PROCESSING → PACKED |
+| `POST …/{number}/shipments` | `order.manage` | 201. `{carrier: CANADA_POST\|PUROLATOR\|UPS\|FEDEX\|DHL\|OTHER, trackingNumber, trackingUrl?, items: [{itemId, quantity}]}`; packed shipped orders only; at most the units not yet shipped; OTHER needs an https `trackingUrl`. SHIPPED once every unit is in a box. Emails the customer |
+| `POST …/{number}/shipments/{id}/status` | `order.manage` | `{status: OUT_FOR_DELIVERY\|DELIVERED}`; DELIVERED once every box is delivered (emails the customer) |
+| `POST …/{number}/ready` | as start | Packed pickup → READY_FOR_PICKUP; emails the customer |
+| `POST …/{number}/collect` | as start | `{identityChecked: true}` (false → 400) → COLLECTED |
+| `POST …/{number}/cancel` | `order.manage` | `{reason}` (5–300 characters, sent to the customer); a paid order is refunded what is left |
+| `POST …/{number}/refunds` | `refund.issue` | 201. `{amount, reason: PRICE_ADJUSTMENT\|DAMAGED\|LATE_DELIVERY\|MISSING_ITEM\|GOODWILL\|OTHER, note?, items?: [{itemId, quantity}]}`; more than `refundable` → 400 on `amount`; sent to Stripe by the outbox; stock unchanged |
+| `POST …/{number}/notes` | as start | 201. `{body}` (up to 1000 characters), staff only |
+| `GET …/{number}/packing-slip` | either | PDF without prices |
+| `GET …/{number}/invoice` | `order.view` | PDF, with refunds |
+
+### Admin: customers (Phase 9): needs `customer.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/customers?q&status&page&pageSize` | Accounts with the customer role and no staff role; `q` matches name or email; rows with order count, spend, last order |
+| `GET /api/v1/admin/customers/{id}` | Profile, status with reason, totals, addresses, 20 recent orders, notes; `canSeeOrders` (holds `order.view`) |
+| `POST …/{id}/suspend` | `{reason}` (3–300 characters); ends their sessions; sign-in → 403 `ACCOUNT_DISABLED` |
+| `POST …/{id}/reinstate` | back to ACTIVE |
+| `POST …/{id}/notes` | 201. `{body}` |
+
+### Admin: staff (Phase 9): needs `staff.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/staff?q&status&page&pageSize` | Rows: name, email, status (INVITED, ACTIVE, DISABLED) and reason, roles, store, two-step on, last sign-in, invitation expiry, `self`, `version`; disabled last |
+| `GET /api/v1/admin/staff/roles` | Staff roles with permissions; `grantable` when the signed-in admin holds all of them |
+| `GET /api/v1/admin/staff/{id}`, `GET …/{id}/activity?page` | One person; their audit entries, newest first |
+| `POST /api/v1/admin/staff/invitations` | 201. `{email, firstName, lastName, roles, storeId?}`; email in use → 409 on `email`; STAFF needs an active store (400 on `storeId`) |
+| `POST …/{id}/invitation` | A new link for an INVITED account (the old one stops working) |
+| `PUT …/{id}` | `{roles, storeId?, version}`; not yourself; the last active administrator keeps the role (409); role changes end their sessions |
+| `POST …/{id}/disable` | `{reason}` (3–300); not yourself or the last active administrator; ends sessions and any open invitation |
+| `POST …/{id}/enable` | ACTIVE, or INVITED if the invitation was never accepted |
+
+`POST /api/v1/auth/invitations/accept` (public): `{token, password}` sets the password and confirms the email; a used or expired link → 400 `TOKEN_INVALID`. Sign-in follows, with two-step set-up.
 
 ### Admin: audit log (Phase 7a): needs `audit.view`
 

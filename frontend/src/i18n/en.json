@@ -341,6 +341,16 @@
       "successTitle": "Email changed",
       "successBody": "Your account now uses this email address. Use it to sign in from now on.",
       "failedTitle": "We couldn’t change your email"
+    },
+    "invite": {
+      "title": "Join the Block & Sole team",
+      "intro": "Choose a password for your staff account. Next, you’ll sign in and connect an authenticator app for two-step sign-in.",
+      "password": "Password",
+      "submit": "Create my password",
+      "done": "Your account is ready. Sign in to set up two-step sign-in.",
+      "expired": "This invitation link has expired or was already used. Ask the administrator who invited you to send a new one.",
+      "missingTitle": "This link is incomplete",
+      "missingBody": "Open the link from your invitation email again. If it still doesn’t work, ask for a new invitation."
     }
   },
   "account": {

@@ -29,6 +29,8 @@ public enum ErrorCode {
     PAYMENTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     CHECKOUT_CHANGED(HttpStatus.CONFLICT),
     ORDER_NOT_CANCELLABLE(HttpStatus.CONFLICT),
+    /** The order is not at the step this action needs (already packed, not paid, ...). */
+    ORDER_STATE(HttpStatus.CONFLICT),
     /** Someone else saved the record since it was loaded (optimistic locking): reload and try again. */
     STALE_VERSION(HttpStatus.CONFLICT),
     /** The record is still used elsewhere (products, sub-categories...), so it cannot be deleted. */

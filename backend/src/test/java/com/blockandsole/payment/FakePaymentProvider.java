@@ -27,6 +27,10 @@ public class FakePaymentProvider implements PaymentProvider {
     public final Map<String, Status> states = new ConcurrentHashMap<>();
     public final List<String> cancelled = new CopyOnWriteArrayList<>();
     public final List<String> refunded = new CopyOnWriteArrayList<>();
+    /** Partial refunds: "providerRef amount key". */
+    public final List<String> partialRefunds = new CopyOnWriteArrayList<>();
+    /** When true, partial refunds fail (the outbox retries). */
+    public volatile boolean failRefunds;
 
     FakePaymentProvider(ObjectMapper json) {
         this.json = json;
@@ -76,6 +80,14 @@ public class FakePaymentProvider implements PaymentProvider {
     }
 
     @Override
+    public void refund(String providerRef, BigDecimal amount, String idempotencyKey) {
+        if (failRefunds) {
+            throw new PaymentProviderException("Fake refund failure", null);
+        }
+        partialRefunds.add(providerRef + " " + amount.toPlainString() + " " + idempotencyKey);
+    }
+
+    @Override
     public Event parseWebhook(String payload, String signatureHeader) {
         if (!SIGNATURE.equals(signatureHeader)) {
             throw new InvalidWebhookException("bad signature");
@@ -99,6 +111,8 @@ public class FakePaymentProvider implements PaymentProvider {
         states.clear();
         cancelled.clear();
         refunded.clear();
+        partialRefunds.clear();
+        failRefunds = false;
     }
 
     public static String event(String id, String type, String ref) {

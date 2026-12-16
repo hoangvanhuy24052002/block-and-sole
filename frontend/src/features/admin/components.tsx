@@ -71,3 +71,31 @@ export function Pagination({ page, pageSize, total, onPage }: {
     </nav>
   );
 }
+
+const CARD_TONES = {
+  brick: ['bg-brick-soft', 'text-brick'],
+  amber: ['bg-curb-soft', 'text-ink'],
+  sky: ['bg-offwhite', 'text-charcoal'],
+  mint: ['bg-moss-soft', 'text-moss'],
+  violet: ['bg-paper', 'text-ink'],
+} as const;
+
+/** A summary tile, as in the admin reference: tinted panel, icon, big number, label. */
+export function StatCard({ tone, icon, value, label, action }: {
+  tone: keyof typeof CARD_TONES; icon: ReactNode; value: ReactNode; label: string;
+  action?: { label: string; onClick: () => void };
+}) {
+  return (
+    <li className={`grid content-start gap-2 rounded-card border border-line p-4 ${CARD_TONES[tone][0]}`}>
+      <span className={`grid size-9 place-items-center rounded-full bg-paper ${CARD_TONES[tone][1]}`}>{icon}</span>
+      <p className="font-display text-2xl font-extrabold tabular-nums">{value}</p>
+      <p className="text-sm font-medium text-ink">{label}</p>
+      {action && (
+        <button type="button" onClick={action.onClick}
+          className="justify-self-start text-sm font-semibold underline underline-offset-2 hover:no-underline">
+          {action.label}
+        </button>
+      )}
+    </li>
+  );
+}

@@ -282,6 +282,7 @@ public class OrderService {
                         .param("ref", ref).update();
                 outbox.enqueueTask("PAYMENT_REFUND", ref, order.number());
                 moveOrder(order, "CANCELLED", "Late payment: items no longer available");
+                jdbc.sql("UPDATE customer_order SET refunded_total = total WHERE id = :id").param("id", orderId).update();
                 movePayment(order, "REFUNDED", "Refunded in full automatically");
                 outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
                         "Hi " + order.firstName() + ",",
@@ -339,12 +340,22 @@ public class OrderService {
      */
     @Transactional
     public void cancel(long orderId, Long userId) {
+        cancel(orderId, userId, null);
+    }
+
+    /**
+     * As {@link #cancel(long, Long)}; {@code staffReason} set means staff cancelled it (Phase 9): the
+     * history and the customer's email give the reason instead of "as you asked".
+     */
+    @Transactional
+    public void cancel(long orderId, Long userId, String staffReason) {
         OrderRow order = lock(orderId);
         if (!CANCELLABLE.contains(order.status())) {
             throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE, "CANCELLED".equals(order.status())
                     ? "This order is already cancelled." : "This order can no longer be cancelled: it has been packed.");
         }
-        boolean paid = "PAID".equals(order.paymentStatus());
+        boolean paid = "PAID".equals(order.paymentStatus()) || "PARTIALLY_REFUNDED".equals(order.paymentStatus());
+        BigDecimal back = remaining(order.id());
         if ("AWAITING_PAYMENT".equals(order.status())) {
             stock.release(order.number());
             coupons.release(order.number());
@@ -359,22 +370,24 @@ public class OrderService {
                 refundInFull(order, "Refunded in full: order cancelled");
             }
         }
-        moveOrder(order, "CANCELLED", "Cancelled by the customer", userId);
+        moveOrder(order, "CANCELLED", staffReason == null ? "Cancelled by the customer" : "Cancelled by staff: " + staffReason, userId);
         jdbc.sql("UPDATE customer_order SET cancelled_at = :now WHERE id = :id")
                 .param("now", Timestamp.from(clock.instant())).param("id", orderId).update();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add("Order " + order.number() + " is cancelled, as you asked.");
+        paragraphs.add(staffReason == null ? "Order " + order.number() + " is cancelled, as you asked."
+                : "We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason);
         paragraphs.add(paid
-                ? "We have refunded " + money(order.total()) + " in full to your payment method. It can take 5 to 10 business days to appear."
+                ? "We have refunded " + money(back) + " to your payment method. It can take 5 to 10 business days to appear."
                 : "Nothing was charged.");
         outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " cancelled",
                 "Hi " + order.firstName() + ",", paragraphs, "Keep shopping", mail.link("/"),
                 "Questions? Just reply to this email."));
-        log.info("Order {} cancelled by the customer", order.number());
+        log.info("Order {} cancelled by {}", order.number(), staffReason == null ? "the customer" : "staff");
     }
 
     /** Marks the succeeded payment for refund (sent to the provider by the outbox) and the order refunded. */
     private void refundInFull(OrderRow order, String note) {
+        jdbc.sql("UPDATE customer_order SET refunded_total = total WHERE id = :id").param("id", order.id()).update();
         jdbc.sql("""
                         UPDATE payment SET status = 'REFUND_PENDING', updated_at = now()
                         WHERE order_id = :id AND status = 'SUCCEEDED' RETURNING provider_ref
@@ -500,7 +513,7 @@ public class OrderService {
 
     // --- helpers -------------------------------------------------------------------------------
 
-    private record OrderRow(long id, String number, String status, String paymentStatus, Long cartId, String email,
+    record OrderRow(long id, String number, String status, String paymentStatus, Long cartId, String email,
                             String firstName, BigDecimal total, String deliveryMethod) {
     }
 
@@ -513,7 +526,8 @@ public class OrderService {
                 rs.getString("first_name"), rs.getBigDecimal("total"), rs.getString("delivery_method"));
     }
 
-    private OrderRow lock(long id) {
+    /** Locks the order row for a change. Package-private for the staff order service. */
+    OrderRow lock(long id) {
         return jdbc.sql("SELECT " + ORDER_COLUMNS + " FROM customer_order o WHERE o.id = :id FOR UPDATE")
                 .param("id", id).query((rs, n) -> orderRow(rs)).single();
     }
@@ -541,7 +555,7 @@ public class OrderService {
         moveOrder(order, to, note, null);
     }
 
-    private void moveOrder(OrderRow order, String to, String note, Long userId) {
+    void moveOrder(OrderRow order, String to, String note, Long userId) {
         if (!OrderStatuses.orderMayMove(order.status(), to)) {
             throw new IllegalStateException("Order " + order.number() + " cannot go from " + order.status() + " to " + to);
         }
@@ -551,6 +565,10 @@ public class OrderService {
     }
 
     private void movePayment(OrderRow order, String to, String note) {
+        movePayment(order, to, note, null);
+    }
+
+    void movePayment(OrderRow order, String to, String note, Long userId) {
         if (!OrderStatuses.paymentMayMove(order.paymentStatus(), to)) {
             throw new IllegalStateException("Payment of " + order.number() + " cannot go from " + order.paymentStatus() + " to " + to);
         }
@@ -559,14 +577,20 @@ public class OrderService {
                             version = version + 1, updated_at = now() WHERE id = :id
                         """)
                 .param("s", to).param("now", Timestamp.from(clock.instant())).param("id", order.id()).update();
-        history(order.id(), "PAYMENT", order.paymentStatus(), to, note);
+        history(order.id(), "PAYMENT", order.paymentStatus(), to, note, userId);
+    }
+
+    /** What is left to refund: total minus every refund so far. */
+    BigDecimal remaining(long orderId) {
+        return jdbc.sql("SELECT total - refunded_total FROM customer_order WHERE id = :id").param("id", orderId)
+                .query(BigDecimal.class).single();
     }
 
     private void history(long orderId, String field, String from, String to, String note) {
         history(orderId, field, from, to, note, null);
     }
 
-    private void history(long orderId, String field, String from, String to, String note, Long userId) {
+    void history(long orderId, String field, String from, String to, String note, Long userId) {
         jdbc.sql("""
                         INSERT INTO order_status_history (order_id, field, from_status, to_status, note, user_id, created_at)
                         VALUES (:id, :field, :from, :to, :note, :user, :now)
@@ -598,7 +622,7 @@ public class OrderService {
         log.info("Order {} confirmed", order.number());
     }
 
-    private static String money(BigDecimal amount) {
+    static String money(BigDecimal amount) {
         return "$" + amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
     }
 

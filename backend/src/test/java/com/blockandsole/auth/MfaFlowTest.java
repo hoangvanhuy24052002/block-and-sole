@@ -53,19 +53,20 @@ class MfaFlowTest {
         return Totp.code(Totp.fromBase32(key), Totp.step(Instant.now()) + stepOffset);
     }
 
-    /** Sets up the authenticator; returns the key and the recovery codes. */
+    /** Sets up the authenticator; returns the key, the recovery codes and the code used to confirm. */
     private Object[] enrol(Browser browser) throws Exception {
         String key = json.readTree(postJson(browser, "/api/v1/auth/mfa/setup", "{}")
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString()).get("key").asText();
+        String used = code(key, 0);
         JsonNode result = json.readTree(postJson(browser, "/api/v1/auth/mfa/setup/confirm",
-                "{\"code\":\"" + code(key, 0) + "\"}")
+                "{\"code\":\"" + used + "\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.session.user.mfa").value("VERIFIED"))
                 .andReturn().getResponse().getContentAsString());
         List<String> codes = new ArrayList<>();
         result.get("codes").forEach(c -> codes.add(c.asText()));
-        return new Object[] {key, codes};
+        return new Object[] {key, codes, used};
     }
 
     @Test
@@ -124,8 +125,8 @@ class MfaFlowTest {
         second.perform(get("/api/v1/auth/session"))
                 .andExpect(jsonPath("$.user.mfa").value("CODE_REQUIRED"))
                 .andExpect(jsonPath("$.user.permissions", not(hasItem("stock.view"))));
-        // The code used at set-up cannot be replayed.
-        postJson(second, "/api/v1/auth/mfa/verify", "{\"code\":\"" + code(key, 0) + "\"}")
+        // The code used at set-up cannot be replayed (the exact code: the clock may have moved to a new step).
+        postJson(second, "/api/v1/auth/mfa/verify", "{\"code\":\"" + enrolled[2] + "\"}")
                 .andExpect(status().isBadRequest());
         // An enrolled account cannot connect another authenticator without passing the step first.
         postJson(second, "/api/v1/auth/mfa/setup", "{}").andExpect(status().isForbidden());
