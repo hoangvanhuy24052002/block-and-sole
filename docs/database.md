@@ -304,6 +304,46 @@ erDiagram
 - `review_image`: stored file, size, format, position (at most 4, checked in the service).
 - `review_vote` (review, user) and `review_report` (reason, note, resolved_at; one per user per review).
 
+## Audit log (Phase 7a)
+
+```mermaid
+erDiagram
+    APP_USER ||--o{ AUDIT_LOG : "acted in"
+    AUDIT_LOG {
+        bigint id PK
+        timestamptz occurred_at
+        bigint actor_id FK
+        varchar actor_name
+        varchar action
+        varchar entity_type
+        varchar entity_id
+        varchar summary
+        jsonb before_data
+        jsonb after_data
+        varchar request_id
+    }
+```
+
+- `audit_log` is append-only: triggers refuse `UPDATE`, `DELETE` and `TRUNCATE`. Written in the same transaction as the change (`AuditService.record`, propagation MANDATORY).
+- `actor_name` is the name at the time, never the email. `actor_id` is `ON DELETE RESTRICT`: accounts with entries are anonymised, not deleted (Phase 16).
+- Indexes: time (newest first), (entity_type, entity_id), actor.
+- Brand and category admin edits use the existing `version` columns for optimistic locking.
+
+## Product admin (Phase 7b)
+
+- `product_image` gains `deleted_by` and `file_removed_at` (only after `deleted_at`). Deleting a photo sets `deleted_at`; `ImageCleanupJob` removes the file after the grace period (unless another live row uses the same key) and sets `file_removed_at`. Index `product_image_cleanup_idx` finds rows waiting for clean-up.
+- `brand` gains `logo_storage_provider`, `logo_storage_key`, `logo_width`, `logo_height`, `logo_format` and `logo_permission`. Check `brand_logo_complete`: either all are empty or all are set with a non-blank permission note. Old `logo_url` values without a stored file were cleared.
+- Index `product_updated_idx` (updated_at, newest first) for the admin product list.
+- Stock set in the editor writes `stock_movement` rows (`OPENING_BALANCE` for a new location row, `ADJUSTMENT` for changes) with reference `admin-product-editor` and the user id.
+
+## Inventory admin (Phase 8)
+
+- `stock_movement` gains `adjustment_reason` (COUNT, DAMAGED, LOST, FOUND, OTHER; only on ADJUSTMENT rows) and `note` (up to 300 characters); index `stock_movement_reason_idx`. Staff changes record `user_id`; transfer and purchase-order movements carry the TR- or PO- number as reference.
+- Setting `inventory.low-stock-threshold` (default 5, not public).
+- `stock_transfer` (number `TR-1001` up from `stock_transfer_number_seq`, from ≠ to, status DRAFT / IN_TRANSIT / RECEIVED / CANCELLED with checks that sent and received times match the status, who created, sent and received it, `version`) and `stock_transfer_line` (one row per size, quantity 1–99,999, `received_quantity` ≤ quantity; set when received).
+- `supplier` (name unique ignoring case, contact, email, phone, address, lead time 0–365 days, notes, active, `version`).
+- `purchase_order` (number `PO-1001` up, supplier, delivery location, status DRAFT / SENT / PARTLY_RECEIVED / RECEIVED / CANCELLED with matching timestamps, expected date, note, `version`) and `purchase_order_line` (one row per size, ordered 1–99,999, received ≤ ordered, optional `unit_cost` NUMERIC(10,2)).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -331,4 +371,7 @@ erDiagram
 | V6 `stock_cart` | Stock movements (append-only, opening entries for existing stock), reservations, bags and bag lines |
 | V7 `pricing_coupons` | Tax rates and exemptions with dates (BC PST children's footwear), delivery-price settings, coupons, coupon targets and uses, `cart.coupon_id` |
 | V9 `shipments_reviews` | Shipments and shipped items, order `cancelled_at` and email index, stock movement reason `CANCELLED`, product reviews, review images, votes and reports, permission `review.moderate` |
+| V10 `admin_audit` | Append-only audit log for admin changes |
+| V11 `product_admin` | Image deletion tracking for delayed file clean-up, brand logo columns with a required permission note, product list index |
+| V12 `inventory_admin` | Adjustment reason and note on stock movements, low-stock setting, transfers, suppliers, purchase orders |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

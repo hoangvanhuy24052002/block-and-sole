@@ -51,6 +51,8 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Stock changes only through `StockService` (conditional update plus a `stock_movement` row in one transaction). Never write `inventory` directly outside tests and seeds.
 - Staff permissions reach a session only after two-step sign-in (`MfaService`); `AccountPrincipal.mfaVerified` records it. Never grant a staff-role permission any other way.
 - Never log email addresses, passwords, tokens or addresses; log user ids.
+- Every admin write calls `AuditService.record(actorId, new Change(...))` inside its own transaction, with before/after snapshots of what was edited (no secrets, addresses or review text). `audit_log` is append-only.
+- Admin edits are version-checked: the request carries the `version` it loaded; a mismatch throws `STALE_VERSION`. Deleting something still in use throws `IN_USE`.
 
 **Frontend**
 - `src/app` (router, providers), `components/ui` (design system), `components/brand`, `features/<feature>` (API hooks + feature components), `pages`, `layouts`, `lib`, `i18n`, `styles`.
@@ -60,6 +62,9 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Every screen has loading, empty, error and success states. No control that does nothing: a feature's header icon or nav entry ships with the feature.
 - Forms: React Hook Form + Zod, then `applyServerErrors` to put API field errors on fields. Pages that need sign-in sit under `RequireAuth`.
 - Account e2e specs share `e2e/helpers.ts` (Mailpit links, axe, screenshots, TOTP codes, test-only SQL). Never import one spec from another. Specs that use the shared test product (`e2e-bag-runner`) live in `bag.spec.ts`; `orders.spec.ts` uses the seeded demo orders BS-DEMO000x.
+- Admin pages live in `pages/admin` and `features/admin`, lazy-loaded under `/admin` inside `AdminLayout`. Admin strings go in `src/i18n/admin.en.json` (loaded with the admin chunk), not `en.json`. A new page goes in `ADMIN_NAV` (`features/admin/nav.ts`) and its permission in `ADMIN_PAGE_PERMISSIONS` (`access.ts`). `e2e/admin.spec.ts` deletes what it creates (the add-a-shoe journey archives its product, since stocked products cannot be deleted).
+- Product changes go through `ProductAdminService`/`ColourwayAdminService`/`ProductImageAdminService`; call `ProductAdminSupport.guardLive` after any edit that could break the publish rules of a live product (`PublishRule.checklist`). Delete stored files only after commit (`deleteFilesAfterCommit`). CSV goes through `shared/csv/Csv` (formula guard on write).
+- Staff stock changes (adjustments, transfers, purchase-order receiving) go through `inventory/StockLedger.change`: it locks the row, refuses going below the held units and writes the movement. Lock several sizes in variant-id order. Check `cost.view` with `CurrentUser.has`; never send costs to staff without it. PDFs use `shared/pdf/PdfWriter`.
 - Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
 
 ## Key business rules (summary; the spec wins)

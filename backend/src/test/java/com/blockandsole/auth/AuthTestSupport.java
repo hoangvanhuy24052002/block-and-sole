@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 public final class AuthTestSupport {
 
     public static final String PASSWORD = "Quiet-river-stone-42";
+    private static final Pattern MFA_KEY = Pattern.compile("\"key\":\"([A-Z2-7]+)\"");
     private static final Pattern TOKEN = Pattern.compile("#token=([A-Za-z0-9_-]+)");
 
     private AuthTestSupport() {
@@ -50,6 +51,27 @@ public final class AuthTestSupport {
         String token = tokenFromLatestEmail(jdbc, email, "Confirm your email");
         browser.perform(post("/api/v1/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk());
+        return id;
+    }
+
+    /**
+     * A staff account with only {@code role}, signed in with its password and with two-step sign-in set up,
+     * so the session holds the role's staff permissions (D31). Returns the user id.
+     */
+    public static long signInStaff(Browser browser, JdbcClient jdbc, String email, String role) throws Exception {
+        register(browser, email);
+        long id = userId(jdbc, email);
+        jdbc.sql("DELETE FROM user_role WHERE user_id = :id").param("id", id).update();
+        jdbc.sql("INSERT INTO user_role (user_id, role_code) VALUES (:id, :role)").param("id", id).param("role", role).update();
+        jdbc.sql("UPDATE app_user SET email_verified_at = now() WHERE id = :id").param("id", id).update();
+        login(browser, email, PASSWORD, false);
+        String setup = browser.perform(post("/api/v1/auth/mfa/setup").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        Matcher key = MFA_KEY.matcher(setup);
+        assertThat(key.find()).as("set-up answer has a key").isTrue();
+        String code = Totp.code(Totp.fromBase32(key.group(1)), Totp.step(java.time.Instant.now()));
+        browser.perform(post("/api/v1/auth/mfa/setup/confirm").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + code + "\"}")).andExpect(status().isOk());
         return id;
     }
 

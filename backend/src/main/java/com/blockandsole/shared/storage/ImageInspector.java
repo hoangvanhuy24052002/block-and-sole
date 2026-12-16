@@ -40,6 +40,14 @@ public class ImageInspector {
     }
 
     public InspectedImage inspect(byte[] bytes) {
+        return inspect(bytes, limits.minShortSide());
+    }
+
+    /**
+     * Same rules with a different minimum short side, for images shown small such as brand logos.
+     * Every other rule (type from the bytes, size, full decode, metadata removal) is unchanged.
+     */
+    public InspectedImage inspect(byte[] bytes, int minShortSide) {
         if (bytes == null || bytes.length == 0) {
             throw new ImageRejectedException(Reason.EMPTY, "The file is empty.");
         }
@@ -60,10 +68,10 @@ public class ImageInspector {
         BufferedImage decoded = decode(bytes, format);
         int width = decoded.getWidth();
         int height = decoded.getHeight();
-        if (Math.min(width, height) < limits.minShortSide()) {
+        if (Math.min(width, height) < minShortSide) {
             throw new ImageRejectedException(Reason.TOO_SMALL,
                     "The image is " + width + " x " + height + " px. The short side must be at least "
-                            + limits.minShortSide() + " px.");
+                            + minShortSide + " px.");
         }
 
         byte[] clean;

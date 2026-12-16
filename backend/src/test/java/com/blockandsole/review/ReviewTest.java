@@ -18,7 +18,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.blockandsole.review.ReviewApi.HideInput;
 import com.blockandsole.shared.ratelimit.RateLimiter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
@@ -181,9 +180,11 @@ class ReviewTest {
                 .content("{\"reason\":\"x\"}")).andExpect(status().isForbidden());
 
         assertThat(reviews.queue("reported", 1, 50).items()).anyMatch(r -> r.id() == id && r.reports().size() == 1);
-        long moderator = AuthTestSupport.userId(jdbc, jdbc.sql("SELECT email FROM app_user ORDER BY id LIMIT 1")
-                .query(String.class).single());
-        reviews.hide(id, moderator, new HideInput("Contains an advertising link"));
+        Browser moderator = new Browser(mvc);
+        AuthTestSupport.signInStaff(moderator, jdbc, AuthTestSupport.newEmail(), "ADMIN");
+        moderator.perform(get("/api/v1/admin/reviews").param("filter", "reported")).andExpect(status().isOk());
+        moderator.perform(post("/api/v1/admin/reviews/" + id + "/hide").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Contains an advertising link\"}")).andExpect(status().isNoContent());
         new Browser(mvc).perform(get(reviews())).andExpect(jsonPath("$.total").value(0));
         author.perform(get("/api/v1/account/reviews"))
                 .andExpect(jsonPath("$[0].status").value("HIDDEN"))
@@ -191,8 +192,14 @@ class ReviewTest {
         assertThat(jdbc.sql("SELECT open_reports FROM product_review WHERE id = :id").param("id", id)
                 .query(Integer.class).single()).isZero();
 
-        reviews.restore(id, moderator);
+        moderator.perform(post("/api/v1/admin/reviews/" + id + "/restore")).andExpect(status().isNoContent());
         new Browser(mvc).perform(get(reviews())).andExpect(jsonPath("$.total").value(1));
+        // Each decision is in the audit log, without the review text or the author.
+        assertThat(jdbc.sql("SELECT action FROM audit_log WHERE entity_type = 'review' AND entity_id = :id ORDER BY id")
+                .param("id", String.valueOf(id)).query(String.class).list()).containsExactly("review.hide", "review.restore");
+        assertThat(jdbc.sql("SELECT after_data::text FROM audit_log WHERE action = 'review.hide' AND entity_id = :id")
+                .param("id", String.valueOf(id)).query(String.class).single())
+                .contains("Contains an advertising link").doesNotContain("author");
     }
 
     @Test

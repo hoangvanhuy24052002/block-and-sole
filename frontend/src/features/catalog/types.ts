@@ -40,6 +40,8 @@ export interface BrandEntry {
   description?: string;
   featured: boolean;
   productCount: number;
+  /** Shown only when the store has permission to use it. */
+  logoUrl?: string;
 }
 
 export interface Crumb {

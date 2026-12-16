@@ -40,6 +40,20 @@ public class ImageUrls {
                 rs.getString(prefix + "_alt"), rs.getBoolean(prefix + "_illustrative"), rs.getString(prefix + "_credit"));
     }
 
+    /** A small copy (about 320 px wide) for admin lists, or the original when it is not wider. */
+    public String thumbnail(String provider, String key, String savedUrl, Integer width) {
+        if (!storage.provider().name().equals(provider)) {
+            return savedUrl;
+        }
+        int small = widths.isEmpty() ? Integer.MAX_VALUE : widths.get(0);
+        return width != null && width > small ? storage.url(key, small) : storage.url(key);
+    }
+
+    /** The original's URL from the storage that holds it now, or the saved URL after a provider switch. */
+    public String original(String provider, String key, String savedUrl) {
+        return storage.provider().name().equals(provider) ? storage.url(key) : savedUrl;
+    }
+
     public ImageView view(long id, String type, String provider, String key, String savedUrl, int width, int height,
                           String alt, boolean illustrative, String credit) {
         boolean sameProvider = storage.provider().name().equals(provider);

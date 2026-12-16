@@ -29,6 +29,12 @@ public final class CurrentUser {
         return java.util.OptionalLong.empty();
     }
 
+    /** True when the signed-in user's session holds this permission (staff permissions need two-step sign-in). */
+    public static boolean has(String permission) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        return auth != null && auth.getAuthorities().stream().anyMatch(a -> permission.equals(a.getAuthority()));
+    }
+
     /** True when this session passed two-step sign-in. */
     public static boolean mfaVerified() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();

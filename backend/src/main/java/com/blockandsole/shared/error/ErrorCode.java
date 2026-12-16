@@ -29,6 +29,12 @@ public enum ErrorCode {
     PAYMENTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     CHECKOUT_CHANGED(HttpStatus.CONFLICT),
     ORDER_NOT_CANCELLABLE(HttpStatus.CONFLICT),
+    /** Someone else saved the record since it was loaded (optimistic locking): reload and try again. */
+    STALE_VERSION(HttpStatus.CONFLICT),
+    /** The record is still used elsewhere (products, sub-categories...), so it cannot be deleted. */
+    IN_USE(HttpStatus.CONFLICT),
+    /** The product does not meet the publish rules; {@code errors} lists what is missing (field = add-a-shoe step). */
+    PUBLISH_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

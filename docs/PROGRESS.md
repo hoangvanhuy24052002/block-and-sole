@@ -110,8 +110,44 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Tests: backend 161 (13 new: history and 404 for others, cancel paid and unpaid, packed refused, late payment after cancel refunded, guest tracking and rate limit, invoice text, reviews create/duplicate/verified/edit/votes/reports/moderation/photos); frontend 71 unit (7 new); Playwright 27 (3 new: orders and shipment, guest tracking, writing a review; axe clean, screenshots at 1440 and 360)
 
 ## Priority 2: Business management
-- [ ] Phase 7: Admin shell, products, categories, brands, add-a-shoe flow, image manager, CSV, audit log
-- [ ] Phase 8: Inventory, warehouses, transfers, suppliers, purchase orders
+### Phase 7a: Admin shell, audit log, brands, categories, review moderation ✅ (2026-12-15)
+- [x] Flyway V10: append-only `audit_log` (triggers refuse update, delete, truncate)
+- [x] `AuditService`: entries written in the change's own transaction, with who, what, when, request id and before/after snapshots (D47); read-only API with filters
+- [x] Admin shell at `/admin` (own layout and lazy chunks, admin strings loaded with it): charcoal sidebar grouped by area, slim top bar with "View store" and user menu, mobile menu drawer; only staff with two-step sign-in and an admin permission get in; per-page permission checks (D46)
+- [x] Brands: list with search and paging, add/edit with web address made from the name, featured and active flags, warning before taking live products out of the shop, delete only when unused (D48)
+- [x] Categories: two-level tree with folding departments, add department or sub-category, edit (slug changes move sub-category paths), move up/down buttons, delete only when empty (D45)
+- [x] Review moderation screen on the Phase 6 API: reported / hidden / all, hide with a reason, restore, dismiss reports; each decision audited; the queue's reports load in one query
+- [x] Audit log screen: filters by record type and dates, expandable before/after of the changed fields
+- [x] Optimistic locking on every brand and category edit (409 `STALE_VERSION`); 409 `IN_USE` for deleting used records; catalogue caches cleared after commit
+- [x] Dev-only `demo.admin@blockandsole.test` (role ADMIN); "Admin" link in the account menu for staff with admin pages
+- [x] Tests: backend 168 (7 new: admin access incl. half-finished sign-in, brand lifecycle with stale version and audit, deactivating a brand hides its products, category levels/paths/moves/deletes, audit append-only and transaction rule, audit filters and permission, moderation through the API with audit); frontend 81 unit (10 new); Playwright 29 (2 new: admin journey through two-step set-up, brands, categories, moderation and audit log; customer refused; axe clean, screenshots at 1440 and 360)
+
+### Phase 7b: Products, add-a-shoe, image manager, bulk prices, CSV, brand logos ✅ (2026-12-16)
+- [x] Flyway V11: who deleted an image and when its file was removed, brand logo columns (permission note required), product list index
+- [x] Products list: search (name, address, style code), status and brand filters, thumbnails, price range, stock, image-issue count; select products for a bulk price change
+- [x] Add-a-shoe in 7 steps (basics → details → colours and prices → images → sizes → stock → review and publish); every step saves to the server, so a draft is never lost; the review step lists what is missing with links to the step. Publishing is checked on the server (422 `PUBLISH_BLOCKED`), and a live product must keep meeting the rules (D49)
+- [x] Edit, duplicate (a draft without photos, barcodes or stock), publish, coming soon (needs a future release date), unpublish, discontinue, archive; delete only for drafts never published or stocked (D50)
+- [x] Size-run generator per colour (size system, from/to, width, weight) with SKUs made from the style code; barcode, active and delete per size
+- [x] Stock per size and location; every change is a stock movement (opening balance or adjustment) and is audited; needs `stock.manage`
+- [x] Image manager: drag-and-drop or file picker, preview, upload progress and retry, zoom, type, alt text, source/licence/credit, primary, reorder by dragging or arrow buttons, replace (keeps place, type, alt text and primary), delete with confirmation, copy or move to another colour. Uploads go through the server (D51); a deleted photo leaves the shop at once and its file is removed by a job a day later; the primary photo of a live colour cannot be deleted
+- [x] Missing-images list (colours without a ready primary photo with alt text, photos without alt text, failed uploads)
+- [x] Bulk price change (percent off, sale price, end sale, regular price, regular percent): preview first, all-or-nothing on the server, each colour audited (D52)
+- [x] CSV export (formula-injection guard) and import with preview and row/column errors; nothing saved while errors exist; in-house RFC 4180 reader and writer (D53)
+- [x] Brand logos with a required permission note, shown in the shop's brand directory
+- [x] Every change audited (product, colour, size, image, stock, price, import); audit screen names the new record types
+- [x] Tests: backend 182 (14 new: publish blocked until complete then in the shop on the next load, coming-soon and live rules, duplicate and delete, no upload without permission, renamed non-image refused, two simultaneous primary requests leave one primary, replace keeps place / reorder / move / delayed file clean-up, missing-images list, bulk price preview and all-or-nothing, CSV formula guard and import, brand logo permission; CSV reader and writer); frontend 86 unit (5 new); Playwright 30 (1 new: an admin adds a shoe with a photo, publishes it and it appears in the shop; the 7a journey now opens on Products; axe clean, screenshots at 1440 and 360)
+
+### Phase 8: Inventory, warehouses, transfers, suppliers, purchase orders ✅ (2026-12-16)
+- [x] Flyway V12: adjustment reason and note on stock movements, store-wide low-stock setting (default 5), transfers with lines, suppliers, purchase orders with lines; TR- and PO- number sequences
+- [x] Stock page: summary cards (out of stock, low, in transit, on order, stock value at cost for cost access only), totals per location, every size × location with held units, search and low/out filters, CSV export (formula guard)
+- [x] Adjustments: add, remove or set a counted total, with a reason (count, damaged, lost, found, other) and note; never below units held for checkouts; each one is a stock movement and an audit entry; history per size
+- [x] Locations: add and edit warehouses and stores (code fixed once created); switch off only when empty and unused by open transfers or purchase orders; one active location must ship online orders
+- [x] Transfers: draft → send (units leave the source and are in transit) → receive (what arrived goes to the destination; shortfalls stay on the line); cancelling in transit puts the units back; all-or-nothing send that cannot oversell (D56)
+- [x] Suppliers (delete only without purchase orders) and purchase orders: draft → mark sent (PDF to download; no email, D58) → partly received → received, or cancelled; receiving needs stock permission and writes RECEIVED movements; unit costs only for cost access (D57)
+- [x] Roles: inventory managers get Stock, Transfers, Purchase orders, Suppliers and Locations; store staff get Stock (read-only, all locations until store assignment in Phase 9, D59)
+- [x] Every step audited (stock.adjust, location.*, transfer.*, supplier.*, purchase-order.*)
+- [x] Tests: backend 193 (11 new: adjustment movement, audit and reserved floor; low/out follow the setting and skip discontinued products; stock value and PO costs hidden without cost access, PDF without costs; transfer in transit then received short; cancelling in transit; all-or-nothing send; two simultaneous sends cannot oversell; PO partly then fully received; location rules; store staff read-only; CSV guard); frontend 95 unit (9 new); Playwright 32 (2 new: an admin counts stock, transfers it one short and receives a purchase order in two deliveries; an inventory manager sees stock work without costs or catalogue; axe clean, screenshots at 1440 and 360)
+
 - [ ] Phase 9: Orders, picking, packing, shipping, pickup queue, refunds, customers, staff
 - [ ] Phase 10: Promotions, gift cards, homepage content, settings, dashboard, analytics
 
@@ -127,10 +163,17 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Phase 17: Production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist
 
 ## Carried forward (open items from earlier phases)
+- [ ] Admin overview dashboard (KPI cards, sales chart, top products, low stock, as in admin.png): Phase 10 with analytics (D46).
+- [ ] Low-stock threshold is changed in the database for now (`inventory.low-stock-threshold`); the Settings screen comes in Phase 10 (D54).
+- [ ] Store staff see stock at every location until staff are assigned to a store in Phase 9 (D59).
+- [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
+- [ ] Old shop addresses after a brand or category slug change are not redirected: Phase 16 (D48).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
-- [ ] Main storefront bundle is ~520 kB (Vite warns above 500 kB; it was 512 kB before Phase 6, which lazy-loads its new pages and the reviews section). Split further before launch (Phase 16).
-- [ ] Review moderation screen (Phase 7); staff entering shipments and tracking numbers (Phase 9). Until then shipments come only from the dev seeder and tests.
+- [ ] Main storefront bundle is ~524 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
+- [ ] Direct signed uploads from the browser to Cloudinary (owner's choice in 7b: through the server for now; D51, D18).
+- [ ] Product images in the e2e journey are generated solid-colour PNGs; each run leaves one archived "E2E Shoe" product in the dev database (archived products are hidden from the shop and cannot be deleted once stocked).
+- [ ] Staff entering shipments and tracking numbers (Phase 9). (The review moderation screen was done in 7a.) Until then shipments come only from the dev seeder and tests.
 - [ ] Partial cancellation of single items: Phase 9/11 (D41).
 - [ ] Redis outage adds up to ~4 s per cached call (2 s get + 2 s put timeouts). Add a short-circuit for repeated cache failures before launch (Phase 16).
 - [ ] Account extras from spec section 8: notification preferences, download my data, delete account (Phase 16, D30).

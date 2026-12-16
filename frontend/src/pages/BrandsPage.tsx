@@ -41,8 +41,14 @@ export function BrandsPage() {
                 <ul className="flex flex-col gap-1">
                   {list.map((b) => (
                     <li key={b.slug}>
-                      <Link to={`/brands/${b.slug}`} className="flex justify-between rounded-control py-1 hover:underline">
-                        <span>{b.name}</span>
+                      <Link to={`/brands/${b.slug}`} className="flex items-center justify-between gap-2 rounded-control py-1 hover:underline">
+                        <span className="flex items-center gap-2">
+                          {b.logoUrl && (
+                            // Decorative: the brand name follows as text.
+                            <img src={b.logoUrl} alt="" width={32} height={32} loading="lazy" className="size-8 object-contain" />
+                          )}
+                          {b.name}
+                        </span>
                         <span className="text-sm text-steel">{b.productCount}</span>
                       </Link>
                     </li>

@@ -103,9 +103,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
  * Downloads a file (such as an invoice PDF) with the same cookies, CSRF token and error handling as {@link api},
  * then hands it to the browser as a download.
  */
-export async function apiDownload(path: string, filename: string, options: Pick<RequestOptions, 'method' | 'body'> = {}) {
+export async function apiDownload(path: string, filename: string,
+  options: Pick<RequestOptions, 'method' | 'body'> & { accept?: string } = {}) {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/pdf, application/problem+json' };
+  const headers: Record<string, string> = { Accept: `${options.accept ?? 'application/pdf'}, application/problem+json` };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (UNSAFE_METHODS.has(method)) {
     const token = readCookie('XSRF-TOKEN');

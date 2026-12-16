@@ -43,6 +43,7 @@ Clients branch on `code`, never on `detail`. Codes (`ErrorCode.java`) are stable
 | `PAYLOAD_TOO_LARGE` | 413 | Upload over 10 MB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | |
 | `IMAGE_REJECTED` | 422 | Image refused; reason in `errors[]` (type, size, corrupt, too small, needs rotation) |
+| `PUBLISH_BLOCKED` | 422 | A product cannot go (or stay) live; each missing item in `errors[]` as `{field: editor step, code: rule, message}` (Phase 7b) |
 | `RATE_LIMITED` | 429 | Too many attempts (from Phase 3) |
 | `INTERNAL_ERROR` | 500 | Unexpected; quote `requestId` to support |
 | `STORAGE_UNAVAILABLE` | 503 | Image storage is down; retry later |
@@ -267,6 +268,98 @@ Another account's order number answers 404.
 `ReviewView`: `{id, rating, title, body, fit?, size?, author, verifiedPurchase, demo, helpfulCount, votedHelpful, mine, createdAt, edited, photos: [{id, url, srcSet, width, height}]}`. Writes 10 per hour, photos 20 per hour, reports 20 per hour per user.
 
 Catalogue `sort` also accepts `best-sellers` and `top-rated`.
+
+### Admin: brands and categories (Phase 7a): needs `product.manage` (staff permissions arrive only after two-step sign-in)
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/brands?q&page&pageSize` (max 100) | `{items: [AdminBrand], page, pageSize, total}`; `q` matches name or slug |
+| `GET /api/v1/admin/brands/{id}` | `AdminBrand` |
+| `POST /api/v1/admin/brands` | `{name ≤120, slug ≤80 (a-z, 0-9, single hyphens), description? ≤1000, featured, active}` → 201 |
+| `PUT /api/v1/admin/brands/{id}` | same body plus `version` (required); 409 `STALE_VERSION` if someone saved in between |
+| `DELETE /api/v1/admin/brands/{id}` | body `{version}`; 409 `IN_USE` while it has products or a coupon names it |
+| `GET /api/v1/admin/categories` | the whole tree as a flat list in menu order: each department, then its sub-categories |
+| `POST /api/v1/admin/categories`, `PUT /api/v1/admin/categories/{id}` | `{name, slug, parentId? (a department), description?, featured, active, version (PUT)}`; two levels only (field error on `parentId`) |
+| `POST /api/v1/admin/categories/{id}/move` | `{direction: UP\|DOWN}` swaps with the neighbouring sibling; returns the tree |
+| `DELETE /api/v1/admin/categories/{id}` | body `{version}`; 409 `IN_USE` with sub-categories, products or a coupon |
+
+`AdminBrand`: `{id, slug, name, description?, featured, active, productCount, liveProductCount, logo?: {url, width, height, permission}, version, updatedAt}`. `AdminCategory`: `{id, parentId?, slug, path, name, description?, position, featured, active, productCount, childCount, version, updatedAt}`. Slug or name taken: 400 with a field error on `slug` / `name`. Every change clears the catalogue caches after commit and writes an audit entry.
+
+### Admin: products (Phase 7b): needs `product.manage`
+
+Every change below answers with the whole `AdminProduct` and writes an audit entry; saves send the `version` they loaded (409 `STALE_VERSION`). Catalogue caches are cleared and search text rebuilt after commit.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/products?q&status&brandId&page&pageSize` (max 100) | `{items: [ProductRow], page, pageSize, total}`; `q` matches name, slug or style code |
+| `GET /api/v1/admin/products/{id}` | `AdminProduct` with colours, photos, sizes, stock per location, the publish `checklist` and `deletable` |
+| `POST /api/v1/admin/products` | `ProductInput` → 201, status `DRAFT`; empty `slug` is made from the name |
+| `PUT /api/v1/admin/products/{id}` | `ProductInput` with `version`; a live product that would break the rules → 422 `PUBLISH_BLOCKED` |
+| `POST /api/v1/admin/products/{id}/status` | `{status: DRAFT\|COMING_SOON\|ACTIVE\|DISCONTINUED\|ARCHIVED, version}`; going live runs the checklist (422 `PUBLISH_BLOCKED`) |
+| `POST /api/v1/admin/products/{id}/duplicate` | 201, a draft copy without photos, barcodes or stock |
+| `DELETE /api/v1/admin/products/{id}` | body `{version}`; only drafts never published or stocked, otherwise 409 `IN_USE` |
+| `POST /api/v1/admin/products/{id}/colourways` | `ColourwayInput` → 201 |
+| `PUT /api/v1/admin/colourways/{id}`, `DELETE …` (body `{version}`) | changing a saved price needs `pricing.manage` (403); `costPrice` is kept unless the caller has `cost.view`; delete → 409 `IN_USE` if a size has stock history or orders |
+| `POST /api/v1/admin/colourways/{id}/sizes` | `{sizeSystem, from, to, width, weightGrams?}` adds every missing size in the range with SKU `STYLE-SIZE[-N\|-W\|-XW]`; 409 if none is new |
+| `PUT /api/v1/admin/variants/{id}`, `DELETE …` | `{barcode? (8–14 digits, unique), weightGrams?, active, version}` / `{version}` |
+| `PUT /api/v1/admin/colourways/{id}/stock` | also needs `stock.manage`; `{locationId, quantities: [{variantId, onHand}]}`; below reserved → 400; writes stock movements |
+| `GET /api/v1/admin/size-systems`, `GET /api/v1/admin/locations` | lookups for the editor |
+| `POST /api/v1/admin/colourways/{id}/images` | multipart `file` (+ optional `imageType`) → 201; checked by `ImageInspector` (422 `IMAGE_REJECTED`); 12 per colour (409 `LIMIT_REACHED`); the first photo becomes primary |
+| `PUT /api/v1/admin/images/{id}` | `{imageType, altText?, source?, licence?, credit?, illustrative, version}` |
+| `POST /api/v1/admin/images/{id}/primary` | one primary per colour, safe under concurrent requests |
+| `PUT /api/v1/admin/colourways/{id}/images/order` | `{imageIds}`: every live photo of the colour, in the new order; a different set → 409 `STALE_VERSION` |
+| `POST /api/v1/admin/images/{id}/replace` | multipart `file`; keeps position, type, alt text and primary |
+| `DELETE /api/v1/admin/images/{id}` | body `{version}`; hidden at once, file removed by a job after 24 h; the primary of a live active colour → 409 |
+| `POST /api/v1/admin/images/{id}/transfer` | `{colourwayId, mode: COPY\|MOVE}` within the same product |
+| `GET /api/v1/admin/image-issues?page&pageSize` | colours with no ready primary photo with alt text, photos without alt text, failed uploads |
+| `POST /api/v1/admin/products/bulk-price` | also needs `pricing.manage`; `{productIds (≤100), mode, value?, saleStartsAt?, saleEndsAt?, apply}` → `{applied, changed, rows: [{…, before, after, error?}]}`; applying with any row error → 400, nothing saved |
+| `GET /api/v1/admin/products/export.csv` | `text/csv` attachment, one row per size, formula-guarded |
+| `POST /api/v1/admin/products/import?apply=false\|true` | multipart `file` (≤2 MB, ≤5,000 rows) → `{applied, rows, counts, errors: [{line, column?, message}], errorsTruncated}`; nothing is saved while errors exist |
+
+Brand logos (`product.manage`): `POST /api/v1/admin/brands/{id}/logo` (multipart `file` and `permission`, required, ≤300 characters; at least 200 px) and `DELETE /api/v1/admin/brands/{id}/logo`; both return `AdminBrand`. The public brand directory (`GET /api/v1/brands`) now includes `logoUrl` when a logo is set.
+
+### Admin: inventory (Phase 8)
+
+Saves send the `version` they loaded (409 `STALE_VERSION`); every change writes an audit entry. Absent values are left out of the JSON.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/admin/inventory?q&status&brandId&page&pageSize` | `stock.view` | `{items: [StockRow], …}`: each size with `levels` per active location (onHand, reserved, available), totals and `status` OUT / LOW / OK (sellable sizes only). `q` matches product name, style code or SKU; `status` is LOW or OUT |
+| `GET /api/v1/admin/inventory/alerts` | `stock.view` | `{threshold, low, out}` |
+| `GET /api/v1/admin/inventory/report` | `stock.view` | Totals per active location, alerts, units in transit and on order; `stockValue` (per location and overall) only with `cost.view` |
+| `POST /api/v1/admin/inventory/adjustments` | `stock.manage` | `{variantId, locationId, mode: ADD\|REMOVE\|SET, quantity, reason: COUNT\|DAMAGED\|LOST\|FOUND\|OTHER, note?}` → the updated `StockRow`; below the held units → 400 on `quantity` |
+| `GET /api/v1/admin/inventory/movements?variantId&locationId&reason&from&to&page&pageSize` | `stock.view` | Newest first, with the staff member's name (never a customer's) and the reference |
+| `GET /api/v1/admin/inventory/export.csv` | `stock.view` | One row per size: on hand and held per location, available, status; UTF-8 BOM and formula guard |
+| `GET /api/v1/admin/inventory/locations` | `stock.view` or `warehouse.manage` | All locations with units on hand and held |
+| `POST /api/v1/admin/inventory/locations`, `PUT …/{id}` | `warehouse.manage` | `{code, name, type: WAREHOUSE\|STORE, shipsOnline, city, province, active, version}`; the code cannot change; switching off a location with units or open transfers/orders → 409 `IN_USE` |
+| `GET /api/v1/admin/transfers?status&locationId&page`, `GET …/{id}` | `transfer.manage` | A draft's lines include `availableAtSource` |
+| `POST /api/v1/admin/transfers`, `PUT …/{id}` | `transfer.manage` | `{fromLocationId, toLocationId, note, lines: [{variantId, quantity}], version}`; drafts only (409 otherwise) |
+| `POST /api/v1/admin/transfers/{id}/send` | `transfer.manage` | `{version}`; not enough available on any line → 409 `OUT_OF_STOCK` with an error per line, nothing moves |
+| `POST /api/v1/admin/transfers/{id}/receive` | `transfer.manage` | `{lines: [{lineId, quantity}], version}` for every line, 0 to the quantity sent |
+| `POST /api/v1/admin/transfers/{id}/cancel` | `transfer.manage` | `{version}`; in transit, the units go back to the source |
+
+### Admin: suppliers and purchase orders (Phase 8): needs `supplier.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/suppliers` | All suppliers with open and total order counts |
+| `POST /api/v1/admin/suppliers`, `PUT …/{id}` | `{name, contactName, email, phone, address, leadTimeDays, notes, active, version}`; duplicate name (any case) → 400 on `name` |
+| `DELETE /api/v1/admin/suppliers/{id}` | body `{version}`; a supplier with orders → 409 `IN_USE` |
+| `GET /api/v1/admin/purchase-orders?status&supplierId&page`, `GET …/{id}` | `totalCost` and line `unitCost` only with `cost.view` (`costVisible` says which) |
+| `POST /api/v1/admin/purchase-orders`, `PUT …/{id}` | `{supplierId, locationId, expectedOn, note, lines: [{variantId, quantity, unitCost?}], version}`; drafts only; `unitCost` is ignored without `cost.view` and saved costs are kept |
+| `POST /api/v1/admin/purchase-orders/{id}/send` | `{version}`; records the sent date (no email) |
+| `POST /api/v1/admin/purchase-orders/{id}/receive` | Also needs `stock.manage`. `{lines: [{lineId, quantity}], version}`; at most what is still due; status becomes PARTLY_RECEIVED or RECEIVED |
+| `POST /api/v1/admin/purchase-orders/{id}/cancel` | `{version}`; draft, sent or partly received |
+| `GET /api/v1/admin/purchase-orders/{id}/pdf` | `application/pdf` named after the PO number; costs only with `cost.view` |
+
+### Admin: audit log (Phase 7a): needs `audit.view`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/audit?entityType&entityId&actorId&from&to&page&pageSize` (max 100) | newest first; `from`/`to` are dates (YYYY-MM-DD) in the store time zone, inclusive |
+| `GET /api/v1/admin/audit/entity-types` | types that have entries, for the filter |
+
+Entry: `{id, occurredAt, actorId, actorName, action (for example brand.update), entityType, entityId, summary, before?, after?}`. There is no endpoint that changes or deletes an entry. Review moderation (above) writes `review.hide`, `review.restore` and `review.dismiss-reports` entries.
 
 ### Payment webhook (Phase 5b)
 `POST /api/v1/payments/stripe/webhook`: raw Stripe event with `Stripe-Signature`. No session or CSRF token; the signature is checked instead (400 if wrong or older than 5 minutes). Handles `payment_intent.succeeded` and `payment_intent.payment_failed`; each event id once.

@@ -1,5 +1,7 @@
 package com.blockandsole.review;
 
+import com.blockandsole.admin.AuditService;
+import com.blockandsole.admin.AuditService.Change;
 import com.blockandsole.catalog.ImageUrls;
 import com.blockandsole.review.ReviewApi.FitSummary;
 import com.blockandsole.review.ReviewApi.HideInput;
@@ -67,15 +69,17 @@ public class ReviewService {
     private final ImageUrls images;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final AuditService audit;
 
     ReviewService(JdbcClient jdbc, ImageInspector inspector, StorageService storage, ImageUrls images,
-                  TransactionTemplate tx, Clock clock) {
+                  TransactionTemplate tx, Clock clock, AuditService audit) {
         this.jdbc = jdbc;
         this.inspector = inspector;
         this.storage = storage;
         this.images = images;
         this.tx = tx;
         this.clock = clock;
+        this.audit = audit;
     }
 
     /** Sort orders, written as {@code sort=helpful}. Fixed SQL, never built from input. */
@@ -353,8 +357,13 @@ public class ReviewService {
                 .query((rs, n) -> new ModerationView(rs.getLong("id"), rs.getString("product_name"), rs.getString("slug"),
                         rs.getInt("rating"), rs.getString("title"), rs.getString("body"), rs.getString("author_name"),
                         rs.getString("status"), rs.getString("hidden_reason"), rs.getInt("open_reports"),
-                        rs.getTimestamp("created_at").toInstant(), reports(rs.getLong("id"))))
+                        rs.getTimestamp("created_at").toInstant(), new ArrayList<>()))
                 .list();
+        // One query for the reports of the whole page (no query per review).
+        Map<Long, List<ReportView>> byReview = reports(items.stream().map(ModerationView::id).toList());
+        items = items.stream().map(v -> new ModerationView(v.id(), v.productName(), v.productSlug(), v.rating(), v.title(),
+                v.body(), v.author(), v.status(), v.hiddenReason(), v.openReports(), v.createdAt(),
+                byReview.getOrDefault(v.id(), List.of()))).toList();
         long total = jdbc.sql("SELECT count(*) FROM product_review r WHERE " + where).query(Long.class).single();
         return new ModerationPage(items, p, size, total);
     }
@@ -374,13 +383,16 @@ public class ReviewService {
     /** Keeps the review up and closes its reports. */
     @Transactional
     public void dismissReports(long reviewId, long moderatorId) {
-        lockReview(reviewId);
+        ModerationState before = lockReview(reviewId);
         resolveReports(reviewId);
+        audit.record(moderatorId, new Change("review.dismiss-reports", "review", reviewId,
+                "Dismissed " + before.openReports() + " report(s) on a review of " + before.productName(),
+                before.snapshot(), new ModerationSnapshot(before.status(), before.hiddenReason(), 0)));
         log.info("Moderator {} dismissed the reports on review {}", moderatorId, reviewId);
     }
 
     private void moderate(long reviewId, long moderatorId, String status, String reason) {
-        lockReview(reviewId);
+        ModerationState before = lockReview(reviewId);
         jdbc.sql("""
                         UPDATE product_review SET status = :s, hidden_reason = :reason, moderated_by = :m, moderated_at = :now
                         WHERE id = :id
@@ -388,6 +400,9 @@ public class ReviewService {
                 .param("s", status).param("reason", reason).param("m", moderatorId)
                 .param("now", Timestamp.from(clock.instant())).param("id", reviewId).update();
         resolveReports(reviewId);
+        audit.record(moderatorId, new Change("HIDDEN".equals(status) ? "review.hide" : "review.restore", "review",
+                reviewId, ("HIDDEN".equals(status) ? "Hid" : "Restored") + " a review of " + before.productName(),
+                before.snapshot(), new ModerationSnapshot(status, reason, 0)));
         log.info("Moderator {} set review {} to {}", moderatorId, reviewId, status);
     }
 
@@ -397,17 +412,43 @@ public class ReviewService {
         jdbc.sql("UPDATE product_review SET open_reports = 0 WHERE id = :id").param("id", reviewId).update();
     }
 
-    private void lockReview(long reviewId) {
-        jdbc.sql("SELECT id FROM product_review WHERE id = :id FOR UPDATE").param("id", reviewId).query(Long.class)
+    /** Locks the review and returns its moderation state, for the audit log. */
+    private ModerationState lockReview(long reviewId) {
+        return jdbc.sql("""
+                        SELECT r.status, r.hidden_reason, r.open_reports, p.name
+                        FROM product_review r JOIN product p ON p.id = r.product_id
+                        WHERE r.id = :id FOR UPDATE OF r
+                        """)
+                .param("id", reviewId)
+                .query((rs, n) -> new ModerationState(rs.getString(1), rs.getString(2), rs.getInt(3), rs.getString(4)))
                 .optional().orElseThrow(() -> ApiException.notFound("Review"));
     }
 
-    private List<ReportView> reports(long reviewId) {
-        return jdbc.sql("SELECT reason, note, created_at, resolved_at FROM review_report WHERE review_id = :id ORDER BY created_at DESC")
-                .param("id", reviewId)
-                .query((rs, n) -> new ReportView(rs.getString("reason"), rs.getString("note"),
-                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("resolved_at") != null))
+    private record ModerationState(String status, String hiddenReason, int openReports, String productName) {
+        ModerationSnapshot snapshot() {
+            return new ModerationSnapshot(status, hiddenReason, openReports);
+        }
+    }
+
+    /** What the audit log keeps of a moderation decision: never the review text or the author. */
+    record ModerationSnapshot(String status, String hiddenReason, int openReports) {
+    }
+
+    private Map<Long, List<ReportView>> reports(List<Long> reviewIds) {
+        Map<Long, List<ReportView>> out = new HashMap<>();
+        if (reviewIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                        SELECT review_id, reason, note, created_at, resolved_at FROM review_report
+                        WHERE review_id IN (:ids) ORDER BY created_at DESC
+                        """)
+                .param("ids", reviewIds)
+                .query((rs, n) -> out.computeIfAbsent(rs.getLong("review_id"), k -> new ArrayList<>())
+                        .add(new ReportView(rs.getString("reason"), rs.getString("note"),
+                                rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("resolved_at") != null)))
                 .list();
+        return out;
     }
 
     // --- helpers -------------------------------------------------------------------------------

@@ -17,8 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 /**
- * Development only: a verified demo customer for trying the account pages, and a demo staff member
- * (role STAFF) for trying two-step sign-in (docs/setup.md).
+ * Development only: a verified demo customer for trying the account pages, a demo staff member
+ * (role STAFF) for trying two-step sign-in, and a demo administrator (role ADMIN) for the admin area (docs/setup.md).
  * Runs only with {@code app.seed.enabled=true}, which production never sets, and only when a demo
  * password is configured. Never overwrites an existing account.
  */
@@ -28,6 +28,7 @@ class DemoAccountSeeder {
 
     static final String DEMO_EMAIL = "demo.customer@blockandsole.test";
     static final String DEMO_STAFF_EMAIL = "demo.staff@blockandsole.test";
+    static final String DEMO_ADMIN_EMAIL = "demo.admin@blockandsole.test";
     private static final Logger log = LoggerFactory.getLogger(DemoAccountSeeder.class);
 
     private final UserRepository users;
@@ -64,6 +65,10 @@ class DemoAccountSeeder {
         if (users.findByEmail(DEMO_STAFF_EMAIL).isEmpty()) {
             create(DEMO_STAFF_EMAIL, "Demo", "Staff", "STAFF", now);
             log.info("Demo staff account created (development only, see docs/setup.md)");
+        }
+        if (users.findByEmail(DEMO_ADMIN_EMAIL).isEmpty()) {
+            create(DEMO_ADMIN_EMAIL, "Demo", "Admin", "ADMIN", now);
+            log.info("Demo admin account created (development only, see docs/setup.md)");
         }
     }
 

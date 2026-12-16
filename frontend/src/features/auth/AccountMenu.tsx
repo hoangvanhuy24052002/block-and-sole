@@ -4,6 +4,7 @@ import { UserRound } from 'lucide-react';
 import { DropdownMenu } from '@/components/ui/DropdownMenu';
 import { toast } from '@/components/ui/toast-store';
 import { errorMessage } from './formErrors';
+import { canUseAdmin } from '@/features/admin/access';
 import { useLogout, useSession } from './queries';
 
 const HEADER_ICON =
@@ -51,6 +52,9 @@ export function AccountMenu() {
           ? [{ id: 'wishlist', label: t('account.nav.wishlist'), onSelect: () => void navigate('/account/wishlist') }]
           : []),
         { id: 'security', label: t('account.nav.security'), onSelect: () => void navigate('/account/security') },
+        ...(canUseAdmin(data.user)
+          ? [{ id: 'admin', label: t('account.nav.admin'), onSelect: () => void navigate('/admin') }]
+          : []),
         {
           id: 'sign-out',
           label: t('auth.signOut'),

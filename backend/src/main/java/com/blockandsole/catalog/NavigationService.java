@@ -28,9 +28,11 @@ public class NavigationService {
             """;
 
     private final JdbcClient jdbc;
+    private final ImageUrls imageUrls;
 
-    public NavigationService(JdbcClient jdbc) {
+    public NavigationService(JdbcClient jdbc, ImageUrls imageUrls) {
         this.jdbc = jdbc;
+        this.imageUrls = imageUrls;
     }
 
     @Cacheable(CacheNames.NAVIGATION)
@@ -73,14 +75,17 @@ public class NavigationService {
     @Transactional(readOnly = true)
     public BrandDirectory brands() {
         return new BrandDirectory(jdbc.sql("""
-                        SELECT b.slug, b.name, b.description, b.featured, count(p.id) AS n
+                        SELECT b.slug, b.name, b.description, b.featured, b.logo_storage_provider, b.logo_storage_key,
+                               b.logo_url, count(p.id) AS n
                         FROM brand b JOIN product p ON p.brand_id = b.id AND %s
                         WHERE b.active
                         GROUP BY b.id
                         ORDER BY lower(b.name)
                         """.formatted(LISTED))
                 .query((rs, n) -> new BrandEntry(rs.getString("slug"), rs.getString("name"), rs.getString("description"),
-                        rs.getBoolean("featured"), rs.getLong("n")))
+                        rs.getBoolean("featured"), rs.getLong("n"),
+                        rs.getString("logo_storage_key") == null ? null : imageUrls.original(
+                                rs.getString("logo_storage_provider"), rs.getString("logo_storage_key"), rs.getString("logo_url"))))
                 .list());
     }
 

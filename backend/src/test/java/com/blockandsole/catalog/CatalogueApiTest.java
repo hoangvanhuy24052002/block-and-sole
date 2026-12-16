@@ -60,7 +60,7 @@ class CatalogueApiTest {
         fx.sizes(colour, 5, 5, 5);
 
         assertThatThrownBy(() -> fx.publish(product))
-                .hasMessageContaining("Black: ready primary image with alt text");
+                .hasMessageContaining("Black: add a ready primary image with alt text");
     }
 
     @Test

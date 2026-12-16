@@ -30,7 +30,9 @@ public final class CatalogueViews {
     public record BrandDirectory(List<BrandEntry> brands) {
     }
 
-    public record BrandEntry(String slug, String name, String description, boolean featured, long productCount) {
+    /** {@code logoUrl} is set only for brands whose logo we have permission to show. */
+    public record BrandEntry(String slug, String name, String description, boolean featured, long productCount,
+                             String logoUrl) {
     }
 
     /** One page of a product list. {@code total} counts products, not colours. */

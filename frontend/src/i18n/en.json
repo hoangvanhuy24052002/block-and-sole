@@ -352,7 +352,8 @@
       "security": "Security",
       "wishlist": "Wishlist",
       "orders": "Orders",
-      "reviews": "Reviews"
+      "reviews": "Reviews",
+      "admin": "Admin"
     },
     "profile": {
       "title": "Profile",

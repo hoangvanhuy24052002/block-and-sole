@@ -37,4 +37,16 @@ public class SearchTextIndexer {
                 WHERE b.id = p.brand_id AND p.id = :id
                 """).param("id", productId).update();
     }
+
+    /** After a brand is renamed: every product of that brand. */
+    public void refreshBrand(long brandId) {
+        jdbc.sql("SELECT id FROM product WHERE brand_id = :id").param("id", brandId).query(Long.class).list()
+                .forEach(this::refresh);
+    }
+
+    /** After a category is renamed: every product filed in it. */
+    public void refreshCategory(long categoryId) {
+        jdbc.sql("SELECT product_id FROM product_category WHERE category_id = :id").param("id", categoryId)
+                .query(Long.class).list().forEach(this::refresh);
+    }
 }

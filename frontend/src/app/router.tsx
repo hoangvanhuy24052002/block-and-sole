@@ -32,6 +32,26 @@ const orders = () => import('@/pages/account/OrderPages');
 const OrdersPage = lazy(() => orders().then((m) => ({ default: m.OrdersPage })));
 const OrderPage = lazy(() => orders().then((m) => ({ default: m.OrderPage })));
 const MyReviewsPage = lazy(() => orders().then((m) => ({ default: m.MyReviewsPage })));
+// Admin (Phase 7): its own layout and chunks, never part of the storefront bundle.
+const admin = () => import('@/pages/admin/AdminLayout');
+const AdminLayout = lazy(() => admin().then((m) => ({ default: m.AdminLayout })));
+const AdminHome = lazy(() => admin().then((m) => ({ default: m.AdminHome })));
+const RequirePermission = lazy(() => admin().then((m) => ({ default: m.RequirePermission })));
+const AdminBrandsPage = lazy(() => import('@/pages/admin/BrandsPage').then((m) => ({ default: m.BrandsPage })));
+const AdminCategoriesPage = lazy(() => import('@/pages/admin/CategoriesPage').then((m) => ({ default: m.CategoriesPage })));
+const AdminReviewsPage = lazy(() =>
+  import('@/pages/admin/ReviewsModerationPage').then((m) => ({ default: m.ReviewsModerationPage })));
+const AdminProductsPage = lazy(() => import('@/pages/admin/ProductsPage').then((m) => ({ default: m.ProductsPage })));
+const AdminProductEditor = lazy(() => import('@/pages/admin/ProductEditorPage').then((m) => ({ default: m.ProductEditorPage })));
+const AdminImageIssuesPage = lazy(() => import('@/pages/admin/ImageIssuesPage').then((m) => ({ default: m.ImageIssuesPage })));
+const AdminStockPage = lazy(() => import('@/pages/admin/StockPage').then((m) => ({ default: m.StockPage })));
+const AdminTransfersPage = lazy(() => import('@/pages/admin/TransfersPage').then((m) => ({ default: m.TransfersPage })));
+const AdminTransferEditor = lazy(() => import('@/pages/admin/TransferEditorPage').then((m) => ({ default: m.TransferEditorPage })));
+const AdminSuppliersPage = lazy(() => import('@/pages/admin/SuppliersPage').then((m) => ({ default: m.SuppliersPage })));
+const AdminPurchaseOrdersPage = lazy(() => import('@/pages/admin/PurchaseOrdersPage').then((m) => ({ default: m.PurchaseOrdersPage })));
+const AdminPurchaseOrderEditor = lazy(() => import('@/pages/admin/PurchaseOrderEditorPage').then((m) => ({ default: m.PurchaseOrderEditorPage })));
+const AdminLocationsPage = lazy(() => import('@/pages/admin/LocationsPage').then((m) => ({ default: m.LocationsPage })));
+const AdminAuditPage = lazy(() => import('@/pages/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
@@ -45,6 +65,46 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
   : [];
 
 export const routes: RouteObject[] = [
+  {
+    path: '/admin',
+    errorElement: <RouteErrorPage />,
+    element: (
+      <Suspense fallback={null}>
+        <AdminLayout />
+      </Suspense>
+    ),
+    children: [
+      {
+        errorElement: <RouteErrorPage />,
+        element: (
+          <Suspense fallback={null}>
+            <OutletBoundary />
+          </Suspense>
+        ),
+        children: [
+          { index: true, element: <AdminHome /> },
+          { path: 'products', element: <RequirePermission permission="product.manage"><AdminProductsPage /></RequirePermission> },
+          { path: 'products/new', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
+          { path: 'products/:id', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
+          { path: 'image-issues', element: <RequirePermission permission="product.manage"><AdminImageIssuesPage /></RequirePermission> },
+          { path: 'brands', element: <RequirePermission permission="product.manage"><AdminBrandsPage /></RequirePermission> },
+          { path: 'categories', element: <RequirePermission permission="product.manage"><AdminCategoriesPage /></RequirePermission> },
+          { path: 'reviews', element: <RequirePermission permission="review.moderate"><AdminReviewsPage /></RequirePermission> },
+          { path: 'stock', element: <RequirePermission permission="stock.view"><AdminStockPage /></RequirePermission> },
+          { path: 'transfers', element: <RequirePermission permission="transfer.manage"><AdminTransfersPage /></RequirePermission> },
+          { path: 'transfers/new', element: <RequirePermission permission="transfer.manage"><AdminTransferEditor /></RequirePermission> },
+          { path: 'transfers/:id', element: <RequirePermission permission="transfer.manage"><AdminTransferEditor /></RequirePermission> },
+          { path: 'purchase-orders', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrdersPage /></RequirePermission> },
+          { path: 'purchase-orders/new', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrderEditor /></RequirePermission> },
+          { path: 'purchase-orders/:id', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrderEditor /></RequirePermission> },
+          { path: 'suppliers', element: <RequirePermission permission="supplier.manage"><AdminSuppliersPage /></RequirePermission> },
+          { path: 'locations', element: <RequirePermission permission="warehouse.manage"><AdminLocationsPage /></RequirePermission> },
+          { path: 'audit', element: <RequirePermission permission="audit.view"><AdminAuditPage /></RequirePermission> },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+    ],
+  },
   {
     path: '/',
     element: <StorefrontLayout />,

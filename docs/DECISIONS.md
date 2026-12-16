@@ -194,3 +194,82 @@ The storefront is a client-rendered SPA. Crawlers that do not run JavaScript see
 
 ## D44. Review photos (Phase 6)
 - Up to 4 per review, checked like product images (real JPEG/PNG/WebP, size limit, at least 1000 px on the short side, metadata such as GPS stripped) and stored through `StorageService`. Files are removed after the review or photo is deleted, outside the transaction.
+
+## D45. Categories have two levels (Phase 7a)
+Departments and their sub-categories. The storefront's navigation and addresses (`/women/running`) have two levels, so the admin refuses a third (field error on `parentId`) and a department with sub-categories cannot become a sub-category. A category's `path` is its parent's path plus its slug; changing a department's slug moves its sub-categories' paths in the same transaction. Order within a level is `position`, changed with "Move up/down" buttons (keyboard-friendly, no drag library); positions are rewritten 0..n-1 under a row lock on the siblings.
+
+## D46. The admin area (owner's choices, Phase 7a)
+- Phase 7 is split: 7a (admin shell, audit log, brands, categories, review moderation screen) and 7b (products, add-a-shoe, image manager, bulk price edit, CSV).
+- `/admin` is part of the same Vite app but has its own layout and lazy-loaded chunks, so none of it is in the storefront bundle ("its own bundle", spec section 14). Admin strings are in `i18n/admin.en.json` and are added when the admin layout loads; the storefront file keeps only the "Admin" menu link.
+- Entry needs a session with two-step sign-in done (D31) and at least one admin permission; each page also checks its own permission, and the API checks again on every request. Customers see "No access".
+- The sidebar lists only built pages, grouped as the spec says (Catalogue, System now; Sales, Inventory, Marketing, Customers and Reports appear with their first page). The top bar has "View store" and the user menu; search and alerts wait until they work (D7). The overview dashboard with KPI cards and the sales chart from `admin.png` is Phase 10, when its numbers exist; `/admin` opens the first permitted page until then.
+- A dev-only `demo.admin@blockandsole.test` (role ADMIN) was added; `demo.staff` stays STAFF.
+- No new libraries in Phase 7 (CSV and drag-and-drop are written in-house in 7b).
+
+## D47. Audit log (Phase 7a)
+- One `audit_log` row per admin change, written by `AuditService.record` inside the transaction that makes the change (propagation MANDATORY), so a rolled-back change leaves no entry and a committed one always has one. Database triggers refuse UPDATE, DELETE and TRUNCATE; the API is read-only.
+- Each entry keeps who (user id and the name at the time, never the email), what (action such as `brand.update`, record type and id, a one-line summary), when, the request id, and JSON snapshots before and after. The screen lists only fields that changed.
+- Snapshots hold what the admin edited, nothing more: moderation entries keep status, reason and report count, never the review text or its author. Never put secrets, passwords or customers' addresses in a snapshot.
+- Accounts with audit entries are not hard-deleted (`ON DELETE RESTRICT`); account deletion in Phase 16 will anonymise.
+
+## D48. Brands and categories in the admin (Phase 7a)
+- Managed with `product.manage` (no separate permission). Every save sends the `version` it loaded; a stale save gets 409 `STALE_VERSION` and the form says to reload, never overwrites.
+- A brand or category can be deleted only while nothing uses it (products, sub-categories, coupon targets); otherwise the answer is 409 `IN_USE` and the admin deactivates it instead. Deactivating a brand takes its products out of the shop (the form warns with the count of live products).
+- Changing a slug changes the shop address; old addresses are not redirected yet (redirects come with SEO work in Phase 16). Renaming re-indexes the search text of the affected products. Every change clears the catalogue caches after commit.
+- Brand logos are uploaded in 7b (same `ImageInspector`/`StorageService` rules, D51).
+
+## D49. Publishing rules and the add-a-shoe flow (Phase 7b)
+- Publishing (`ACTIVE` or `COMING_SOON`) needs: a name, an active brand, at least one active category, at least one active colour, and for every active colour a price, a ready primary photo with alt text and at least one active size. "Coming soon" also needs a release date in the future. The server refuses with 422 `PUBLISH_BLOCKED`, listing each problem with the editor step that fixes it; the review step shows the same list.
+- A live product must keep meeting the rules: an edit that would break them (removing the last category, deactivating the last colour, clearing alt text of a primary photo) is refused the same way. Unpublish first to make such changes.
+- Prices live on each colour, not on the product, so "price" from the spec's step 2 is entered in step 3 with the colour.
+- Each step saves to the server on "Save and continue"; there is no client-side draft. The first save creates the product as `DRAFT`, with a web address made from the name.
+- Permissions: products, colours, sizes and photos need `product.manage`. Setting a new colour's first price needs only that; changing a saved price needs `pricing.manage`; cost prices are shown and saved only with `cost.view`; stock needs `stock.manage`.
+
+## D50. Duplicate, archive and delete (Phase 7b)
+- Duplicate makes a draft "(copy)" with new style codes (`-C2`, `-C3` …) and SKUs; photos, barcodes and stock are not copied (they belong to the real product).
+- Only a draft that was never published and has no stock movements, reservations or order lines can be deleted (its files are removed after commit). Everything else is archived, which keeps orders, the stock ledger and the audit log whole.
+
+## D51. Photos go through the server (owner's choice, Phase 7b)
+- The browser sends each photo to the API, which checks the real bytes (`ImageInspector`: JPEG, PNG or WebP, at most 10 MB, at least 1000 px on the short side, metadata removed) and stores it through `StorageService`. A renamed non-image file is refused and nothing is stored.
+- Direct signed uploads to Cloudinary wait until the Cloudinary adapter has been checked against a real account (D18).
+- The browser checks type and size first only to save a wasted upload; the server decides. Uploads run one at a time so the first photo of a colour reliably becomes its primary photo.
+- Replace keeps the position, type, alt text and primary flag. Deleting hides a photo at once; `ImageCleanupJob` removes the file after `app.storage.deleted-image-grace` (default 24 h) unless another live row uses it. The primary photo of a live, active colour cannot be deleted; make another primary or replace it. Copy and move work only between colours of the same product. At most 12 photos per colour (`LIMIT_REACHED`).
+- Brand logos follow the same checks with a 200 px minimum (`app.storage.logo-min-short-side`) and need a note saying where the permission to use the logo comes from. The shop shows a logo only once it is uploaded with that note.
+
+## D52. Bulk price changes (Phase 7b)
+- Applies to every colour of the selected products (up to 100). Modes: percent off (1–90, sets a sale price), fixed sale price, end the sale, set the regular price, change the regular price by a percent (−90 to 100). Optional sale start and end dates.
+- The screen always shows a preview first. Applying is all-or-nothing: if any colour would end up invalid (for example a sale price not below the regular price) nothing is saved (400). Each changed colour gets a `colourway.price` audit entry. Needs `pricing.manage`.
+
+## D53. CSV import and export (Phase 7b)
+- One row per size, with product, colour and size columns; `cost_price` only for staff with `cost.view`. Export starts with a UTF-8 BOM so spreadsheets read accents, and prefixes `'` to any cell starting with `=`, `+`, `-`, `@`, tab or carriage return (formula injection); import removes that prefix again.
+- Import matches rows by product web address, style code and SKU. New products start as drafts. Descriptions, photos, stock and status are not imported. An empty sale price clears the sale; an empty cost leaves it unchanged. A saved SKU's size cannot change. Up to 5,000 rows or 2 MB.
+- Import always previews first, with every error by line and column. Nothing is saved while any error exists; changing saved prices needs `pricing.manage`. Applying writes one `product.import` audit entry and re-checks the publishing rules for live products.
+- The reader and writer are in-house (RFC 4180), as decided in D46.
+
+## D54. Low stock is one store-wide number (owner's choice, Phase 8)
+- A sellable size (product live or coming soon, colour and size active) is **out** when nothing is available across active locations, and **low** when 1 to `inventory.low-stock-threshold` units are (default 5). Discontinued, archived and draft products raise no alerts.
+- Available = on hand − held for checkouts. The storefront's "only X left" message keeps its own number (3, Phase 4).
+- The setting is edited in the database until the Settings screen in Phase 10.
+
+## D55. Adjustments and the stock ledger (Phase 8)
+- Every staff change to units on hand goes through `StockLedger`: it locks the inventory row, refuses a result below the units held for checkouts (or below zero) and writes the append-only `stock_movement` in the same transaction.
+- Adjustments carry a reason (count, damaged, lost, found, other) and an optional note, are audited as `stock.adjust`, and clear the catalogue cache so the shop shows the new availability.
+- A location's code never changes once created; a location can be switched off only when it holds no units and no open transfer or purchase order uses it, and one active location must always ship online orders.
+
+## D56. Transfers are in transit between send and receive (Phase 8)
+- Sending takes every line out of the source at once (TRANSFER_OUT); if any line lacks available units, nothing moves (409 `OUT_OF_STOCK` listing each line). Rows are locked in a fixed order, so two transfers sent at once cannot oversell or deadlock.
+- While in transit the units count at neither location (the Stock page shows the total in transit). Receiving enters what arrived per line (TRANSFER_IN at the destination); fewer than sent is kept on the line as a shortfall and named in the audit entry, and is not added back anywhere.
+- Only drafts can be edited. Cancelling a draft moves nothing; cancelling in transit returns the units to the source.
+
+## D57. Purchase-order costs only with cost access (owner's choice, Phase 8)
+- Lines have an optional unit cost. Only staff with `cost.view` (administrators) see or set it, in the screens, the list total, the stock value and the PDF. An inventory manager's save leaves saved costs as they were.
+- Audit snapshots of purchase orders hold quantities per SKU, never costs.
+
+## D58. Purchase orders are sent by the staff, not by the store (owner's choice, Phase 8)
+- "Mark as sent" records the date; staff download the PDF (built with the shared `PdfWriter`, also used by invoices) and send it themselves. The store sends no email to suppliers.
+- Receiving (needs `supplier.manage` and `stock.manage`) can happen over several deliveries; the order is partly received until every line is complete. Cancelling stops further receiving; units already received stay.
+- A supplier with purchase orders is switched off instead of deleted; a switched-off supplier cannot get new orders or have a draft sent.
+
+## D59. Store staff stock lookup covers every location for now (Phase 8)
+- The spec limits store staff to their assigned store, but staff are assigned to stores only in Phase 9. Until then `stock.view` shows all locations, read-only. Phase 9 narrows it.
+- Size search for transfer and purchase-order lines uses the stock list, so it needs `stock.view` (every role that manages transfers or suppliers has it).

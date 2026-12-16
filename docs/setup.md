@@ -45,7 +45,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run e2e     # Playwright: needs the API and dev server running
 ```
 
-`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. The bag tests put a test product ("Bag Test Runner", brand "Testline") on sale and archive it again when they finish; its picture is the site's logo mark. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
+`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. The inventory tests add a draft "Stockroom Trainer" test shoe and archive it at the end (its stock movements, the supplier and its purchase order stay). The bag tests put a test product ("Bag Test Runner", brand "Testline") on sale and archive it again when they finish; its picture is the site's logo mark. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
 
 ## Ports in use?
 Change `DB_PORT`, `REDIS_PORT`, `MAIL_PORT`, `MAILPIT_UI_PORT` or `APP_PORT` in `.env`. If you move PostgreSQL, update `DB_URL` too.
@@ -63,7 +63,8 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 - **Campaign photos** go in `seed-images/campaign/`, each with an entry in `credits.json` (file, alt, source, licence, credit, creditUrl). Without one, the section shows the block-grid design.
 - To regenerate the catalogue JSON, manifest and prompts after editing `seed/catalogue.ts`: `node seed/build.ts`.
 - Check every stored image is present and readable: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--app.verify-images=true` (exits 1 on problems).
-- Uploaded images are stored under `backend/data/media` (git-ignored). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
+- Uploaded images are stored under `backend/data/media` (git-ignored). Files of deleted photos are removed by an hourly job after `app.storage.deleted-image-grace` (default `PT24H`); brand logos need at least `app.storage.logo-min-short-side` px (default 200). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
+- Low stock: a size counts as low at or below `inventory.low-stock-threshold` units available (default 5). Change it with `docker compose exec postgres psql -U blockandsole -c "UPDATE setting SET value = '8' WHERE setting_key = 'inventory.low-stock-threshold'"` until the Settings screen arrives (Phase 10).
 
 ## Demo promo codes (local only)
 With the `dev` profile the backend also adds demo codes, unless they exist: `WELCOME10` (10% off, once per customer), `SAVE20` ($20 off from $100), `FREESHIP` (free standard delivery), `PAIRUP` (second pair half price) and `MEMBER15` (15% off, signed-in members only). Try them in the bag. Coupons get an admin screen in Phase 10.
@@ -76,12 +77,13 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 
 ## Demo login and email (local only)
 
-With the `dev` profile the backend also creates two verified demo accounts, unless they exist:
+With the `dev` profile the backend also creates three verified demo accounts, unless they exist:
 
 - Customer: `demo.customer@blockandsole.test`
 - Staff (role STAFF): `demo.staff@blockandsole.test`. The first sign-in asks you to connect an authenticator app (scan the QR code with your phone). To move to another phone later, use Security, then "Connect a new authenticator".
+- Admin (role ADMIN): `demo.admin@blockandsole.test`. Same two-step set-up on first sign-in; then open http://localhost:5173/admin (or "Admin" in the account menu) for brands, categories, review moderation and the audit log.
 - Password: the value of `DEMO_PASSWORD` (default in `application-dev.yml`; set it empty to skip the account)
-- Both use the same password.
+- All three use the same password.
 
 The demo customer also gets three demo orders, BS-DEMO0001 (confirmed, can be cancelled), BS-DEMO0002 (shipped, Canada Post tracking link) and BS-DEMO0003 (delivered), and the first 12 products get demo reviews labelled "Demo review". Guest tracking works with an order number and the demo customer's email at `/track-order`.
 
