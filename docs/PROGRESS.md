@@ -96,7 +96,18 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Order confirmation email; confirmation page that checks with Stripe and updates by itself while a payment is processing
 - [x] Tests: backend 148 (10 new: idempotent checkout with exact totals, forged and duplicate webhooks, server-side check, expiry and late payment both ways, input checks, status transitions, Stripe signature check with a real HMAC); frontend 64 unit (7 new); Playwright 24 (1 new: "Buy now" to checkout with BC tax; axe clean, screenshots at 1440 and 360)
 - [~] Real Stripe payments need the owner's test keys in `.env` (docs/setup.md). Without them checkout shows "payment unavailable" and stays paused; the full payment path was tested with the fake provider, not against Stripe.
-- [ ] Phase 6: Order history, tracking, invoices, reviews and ratings
+
+### Phase 6: Order history, tracking, invoices, reviews ✅ (2026-12-15)
+- [x] Flyway V9: shipments and shipped items, `cancelled_at`, product reviews with photos, helpful votes and reports, permission `review.moderate` (ADMIN)
+- [x] Account: Orders list (paged) and order page with progress steps, shipments with the carrier's tracking link, items, totals, full status history; Reviews page with moderation state
+- [x] Cancel the whole order until it is packed (D41): unpaid releases stock and coupon and cancels the Stripe payment; paid puts the stock back and refunds in full through the outbox; email either way
+- [x] Guest tracking at `/track-order` (footer link and confirmation page): order number + email in the request body, same 404 for any wrong pair, 10 tries per 10 minutes
+- [x] PDF invoice (PDFBox) for paid orders: store tax number, each tax, refund note (D42)
+- [x] Reviews on the product page: average, star breakdown that filters, fit summary, sort, "with photos", verified purchase computed from a delivered or picked-up order, "Demo review" label, helpful votes, reports, write/edit/delete with up to 4 photos (D43, D44)
+- [x] Moderation API (hide with a reason, restore, dismiss reports); the screen comes in Phase 7
+- [x] Catalogue sorts "Best sellers" (90 days of paid units) and "Top rated"
+- [x] Dev seeder: demo orders BS-DEMO0001 (confirmed), BS-DEMO0002 (shipped), BS-DEMO0003 (delivered) for the demo customer, and demo reviews on the first 12 products
+- [x] Tests: backend 161 (13 new: history and 404 for others, cancel paid and unpaid, packed refused, late payment after cancel refunded, guest tracking and rate limit, invoice text, reviews create/duplicate/verified/edit/votes/reports/moderation/photos); frontend 71 unit (7 new); Playwright 27 (3 new: orders and shipment, guest tracking, writing a review; axe clean, screenshots at 1440 and 360)
 
 ## Priority 2: Business management
 - [ ] Phase 7: Admin shell, products, categories, brands, add-a-shoe flow, image manager, CSV, audit log
@@ -118,6 +129,8 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 ## Carried forward (open items from earlier phases)
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
-- [ ] Main storefront bundle is 485 kB (151 kB gzipped) after lazy-loading the product, brands and size guide pages. Split further before launch (Phase 16).
+- [ ] Main storefront bundle is ~520 kB (Vite warns above 500 kB; it was 512 kB before Phase 6, which lazy-loads its new pages and the reviews section). Split further before launch (Phase 16).
+- [ ] Review moderation screen (Phase 7); staff entering shipments and tracking numbers (Phase 9). Until then shipments come only from the dev seeder and tests.
+- [ ] Partial cancellation of single items: Phase 9/11 (D41).
 - [ ] Redis outage adds up to ~4 s per cached call (2 s get + 2 s put timeouts). Add a short-circuit for repeated cache failures before launch (Phase 16).
 - [ ] Account extras from spec section 8: notification preferences, download my data, delete account (Phase 16, D30).

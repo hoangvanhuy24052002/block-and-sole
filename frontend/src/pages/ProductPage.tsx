@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Ruler, Truck } from 'lucide-react';
@@ -26,6 +26,9 @@ import { AddToBag } from '@/features/cart/AddToBag';
 
 type DisplaySystem = 'US' | 'EU' | 'UK' | 'CM';
 const SHOE_SYSTEMS = new Set(['US_M', 'US_W', 'US_Y', 'US_C']);
+
+// Reviews sit below the fold, so their code loads separately.
+const ReviewsSection = lazy(() => import('@/features/reviews/ReviewsSection').then((m) => ({ default: m.ReviewsSection })));
 
 export function ProductPage() {
   const { slug = '' } = useParams();
@@ -270,6 +273,10 @@ function ProductView({ slug }: { slug: string }) {
           </div>
         </div>
       </div>
+
+      <Suspense fallback={<Skeleton className="mx-auto my-12 h-48 max-w-[90rem]" />}>
+        <ReviewsSection slug={p.slug} productName={`${p.brand.name} ${p.name}`} />
+      </Suspense>
 
       <ProductRail id="related" title={t('product.related')} products={p.related} />
       <RecentlyViewed exclude={p.slug} />

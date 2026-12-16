@@ -237,6 +237,37 @@ Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not
 
 Errors: 400 `VALIDATION_FAILED` (missing key, address fields, postal code not in the province, no store); 409 `CHECKOUT_CHANGED` (empty bag, lines need attention, total under $0.50); 409 `OUT_OF_STOCK`; 422 `COUPON_REJECTED`; 503 `PAYMENTS_UNAVAILABLE` (no Stripe keys, or Stripe unreachable); 429 after 20 starts in 10 minutes.
 
+### Order history (Phase 6): needs `account.manage`
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/v1/account/orders?page=1&pageSize=10` (max 50) | `{items: [{orderNumber, status, paymentStatus, createdAt, total, currency, itemCount, firstItem?}], page, pageSize, total}`; orders that expired unpaid are left out |
+| `GET /api/v1/account/orders/{orderNumber}` | `OrderView` plus `cancelledAt?, cancellable, invoiceAvailable, history: [{field, status, at, note?}], shipments: [{id, carrier, carrierName, trackingNumber, trackingUrl?, status, shippedAt, deliveredAt?, items: [{sku, name, size, quantity}]}]`; items gain `productSlug?` (visible products only) |
+| `POST /api/v1/account/orders/{orderNumber}/cancel` | the updated order; 409 `ORDER_NOT_CANCELLABLE` once packed or already cancelled |
+| `GET /api/v1/account/orders/{orderNumber}/invoice` | `application/pdf` attachment `invoice-{number}.pdf`; 404 until paid |
+
+Another account's order number answers 404.
+
+### Order tracking (Phase 6): public
+`POST /api/v1/orders/track`, `POST /api/v1/orders/track/cancel`, `POST /api/v1/orders/track/invoice`, each with body `{orderNumber, email}` (number case-insensitive, email case-insensitive). Same responses as the account endpoints. A wrong pair gets one 404 text; 429 after 10 tries in 10 minutes.
+
+### Reviews (Phase 6)
+
+| Endpoint | Access | Notes |
+|---|---|---|
+| `GET /api/v1/products/{slug}/reviews?sort=newest\|helpful\|highest\|lowest&rating=1-5&photos=true&page&pageSize` (max 20) | public | `{summary: {average, count, distribution: [{stars, count}], fit: {small, trueToSize, large}}, items: [ReviewView], page, pageSize, total, myReview?, canWrite}` |
+| `POST /api/v1/products/{slug}/reviews` | `review.write` | `{rating 1-5, title ≤100, body 10-5000, fit? SMALL\|TRUE\|LARGE, size?}`; 409 if already reviewed |
+| `PUT` / `DELETE /api/v1/reviews/{id}` | author | 404 for anyone else |
+| `POST /api/v1/reviews/{id}/photos` (multipart `file`) / `DELETE /api/v1/reviews/{id}/photos/{photoId}` | author | 422 `IMAGE_REJECTED`; 409 after 4 photos |
+| `POST` / `DELETE /api/v1/reviews/{id}/helpful` | `review.write` | `{helpfulCount}`; 409 on your own review |
+| `POST /api/v1/reviews/{id}/report` | `review.write` | `{reason: SPAM\|OFFENSIVE\|OFF_TOPIC\|PERSONAL_INFO\|OTHER, note?}`; once per person |
+| `GET /api/v1/account/reviews` | `review.write` | the author's reviews with `status` and `hiddenReason?` |
+| `GET /api/v1/admin/reviews?filter=reported\|hidden\|all`, `POST /api/v1/admin/reviews/{id}/hide {reason}`, `/restore`, `/dismiss-reports` | `review.moderate` | moderation queue with reports |
+
+`ReviewView`: `{id, rating, title, body, fit?, size?, author, verifiedPurchase, demo, helpfulCount, votedHelpful, mine, createdAt, edited, photos: [{id, url, srcSet, width, height}]}`. Writes 10 per hour, photos 20 per hour, reports 20 per hour per user.
+
+Catalogue `sort` also accepts `best-sellers` and `top-rated`.
+
 ### Payment webhook (Phase 5b)
 `POST /api/v1/payments/stripe/webhook`: raw Stripe event with `Stripe-Signature`. No session or CSRF token; the signature is checked instead (400 if wrong or older than 5 minutes). Handles `payment_intent.succeeded` and `payment_intent.payment_failed`; each event id once.
 

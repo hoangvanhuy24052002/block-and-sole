@@ -7,6 +7,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
 import { formatPrice } from '@/features/catalog/format';
 import { useConfirmOrder } from '@/features/checkout/queries';
+import { useSession } from '@/features/auth/queries';
 import type { OrderView } from '@/features/checkout/types';
 
 function percent(rate: number): string {
@@ -30,6 +31,7 @@ export function OrderConfirmationPage() {
   const { t } = useTranslation();
   const { orderNumber = '' } = useParams();
   const order = useConfirmOrder(orderNumber);
+  const signedIn = Boolean(useSession().data?.user);
   usePageTitle(t('confirmation.title'));
 
   if (order.isPending) {
@@ -94,6 +96,7 @@ export function OrderConfirmationPage() {
 
       <div className="mt-8 flex flex-wrap gap-3">
         <Link to="/" className={buttonClasses('primary', 'lg')}>{t('confirmation.keepShopping')}</Link>
+        {state !== 'expired' && <Link to={signedIn ? `/account/orders/${o.orderNumber}` : '/track-order'} className={buttonClasses('secondary', 'lg')}>{t('confirmation.viewOrder')}</Link>}
         {state === 'expired' && <Link to="/bag" className={buttonClasses('secondary', 'lg')}>{t('checkout.backToBag')}</Link>}
       </div>
     </div>

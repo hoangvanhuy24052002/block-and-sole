@@ -13,6 +13,8 @@ test.beforeAll(() => {
   // Phase 5a: a promo code for the bag summary check.
   sql(`INSERT INTO coupon (code, description, type, value) VALUES ('E2E-TEN', '10% off for browser tests', 'PERCENT', 10)
        ON CONFLICT (code) DO UPDATE SET active = TRUE, times_used = 0`);
+  // Phase 6: start the review check from an empty list.
+  sql("DELETE FROM product_review WHERE product_id = (SELECT id FROM product WHERE slug = 'e2e-bag-runner')");
 });
 test.afterAll(retireTestProduct);
 
@@ -202,5 +204,45 @@ test('"Buy now" goes straight to checkout, which prices delivery and tax on the 
   await page.getByRole('radio', { name: /Standard shipping/ }).check();
   await shoot(page, 'checkout');
   await expectAccessible(page);
+  expect(errors).toEqual([]);
+});
+
+test('a signed-in customer reviews a shoe and others can see it (Phase 6)', async ({ page }) => {
+  test.setTimeout(90_000);
+  const errors = collectErrors(page);
+  const email = `e2e-review-${Date.now()}@example.com`;
+  await registerAndConfirm(page, email);
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/account/);
+  await page.goto(`${TEST_PRODUCT}#reviews`);
+  const reviews = page.locator('#reviews');
+  await expect(reviews.getByText('No reviews yet.', { exact: false })).toBeVisible();
+  await reviews.getByRole('button', { name: 'Write a review' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Write a review' });
+  await dialog.getByRole('button', { name: 'Post review' }).click();
+  await expect(dialog.getByText('Choose a rating from 1 to 5 stars.')).toBeVisible();
+  await dialog.getByText('4★').click();
+  await dialog.getByLabel('Headline').fill('Light and steady');
+  await dialog.getByLabel('Your review').fill('Comfortable on long walks; the heel holds well.');
+  await dialog.getByLabel('How did they fit?').selectOption('TRUE');
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Post review' }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(reviews.getByRole('heading', { name: 'Light and steady' })).toBeVisible();
+  await expect(reviews.getByText('Robin H.', { exact: true })).toBeVisible();
+  await expect(reviews.getByText('You reviewed this shoe.')).toBeVisible();
+  await expect(reviews.getByText('Verified purchase')).toHaveCount(0); // no delivered order for this shoe
+  await reviews.scrollIntoViewIfNeeded();
+  await shoot(page, 'phase6-reviews');
+
+  await page.goto('/account/reviews');
+  await expect(page.getByRole('heading', { level: 1, name: 'My reviews' })).toBeVisible();
+  await expect(page.getByText('Light and steady')).toBeVisible();
+  await expect(page.getByText('Published')).toBeVisible();
   expect(errors).toEqual([]);
 });

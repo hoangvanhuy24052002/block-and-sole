@@ -27,6 +27,7 @@
         <springdoc.version>2.10.2</springdoc.version>
         <twelvemonkeys.version>3.15.3</twelvemonkeys.version>
         <stripe.version>34.2.0</stripe.version>
+        <pdfbox.version>3.0.8</pdfbox.version>
     </properties>
 
     <dependencies>
@@ -83,6 +84,18 @@
             <groupId>com.stripe</groupId>
             <artifactId>stripe-java</artifactId>
             <version>${stripe.version}</version>
+        </dependency>
+        <!-- Invoice PDFs (spec section 11). Spring provides the commons-logging API (spring-jcl). -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>${pdfbox.version}</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <dependency>
             <groupId>org.springdoc</groupId>

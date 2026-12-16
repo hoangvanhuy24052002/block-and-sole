@@ -41,6 +41,12 @@ public class SettingService {
                 .orElseThrow(() -> new IllegalStateException("Required setting is missing: " + key));
     }
 
+    /** A text setting, or empty when missing or blank. Read from PostgreSQL every time. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<String> text(String key) {
+        return repository.findById(key).map(Setting::getValue).map(String::trim).filter(v -> !v.isEmpty());
+    }
+
     private static String required(Map<String, String> values, String key) {
         String value = values.get(key);
         if (value == null || value.isBlank()) {

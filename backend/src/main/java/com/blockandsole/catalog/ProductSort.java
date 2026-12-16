@@ -1,8 +1,8 @@
 package com.blockandsole.catalog;
 
 /**
- * Product list sort orders, written in the URL as {@code sort=price-asc}. Best sellers and highest
- * rated arrive with orders (Phase 5) and reviews (Phase 6); until then they are not offered.
+ * Product list sort orders, written in the URL as {@code sort=price-asc}. Best sellers count units in paid
+ * orders of the last 90 days; highest rated uses published reviews (unrated products last).
  */
 public enum ProductSort {
     RECOMMENDED("recommended", "p.featured DESC, p.release_at DESC NULLS LAST, p.id DESC"),
@@ -10,7 +10,16 @@ public enum ProductSort {
     NEWEST("newest", "p.release_at DESC NULLS LAST, p.id DESC"),
     PRICE_ASC("price-asc", "d.price ASC, p.id DESC"),
     PRICE_DESC("price-desc", "d.price DESC, p.id DESC"),
-    DISCOUNT("discount", "d.discount_percent DESC, d.price ASC, p.id DESC");
+    DISCOUNT("discount", "d.discount_percent DESC, d.price ASC, p.id DESC"),
+    BEST_SELLERS("best-sellers", """
+            (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_item oi
+             JOIN customer_order o ON o.id = oi.order_id AND o.paid_at > now() - INTERVAL '90 days'
+                  AND o.status NOT IN ('CANCELLED', 'EXPIRED')
+             JOIN product_variant v ON v.id = oi.variant_id JOIN colourway c ON c.id = v.colourway_id
+             WHERE c.product_id = p.id) DESC, p.featured DESC, p.id DESC"""),
+    TOP_RATED("top-rated", """
+            (SELECT AVG(r.rating) FROM product_review r WHERE r.product_id = p.id AND r.status = 'PUBLISHED') DESC NULLS LAST,
+            (SELECT COUNT(*) FROM product_review r WHERE r.product_id = p.id AND r.status = 'PUBLISHED') DESC, p.id DESC""");
 
     private final String param;
     /** Fixed SQL, never built from input. */

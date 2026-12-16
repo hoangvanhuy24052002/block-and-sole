@@ -25,7 +25,7 @@ export interface ListScope {
   collection?: 'new' | 'sale' | 'under-100' | 'coming-soon';
 }
 
-const SORTS = ['recommended', 'newest', 'price-asc', 'price-desc', 'discount'] as const;
+const SORTS = ['recommended', 'newest', 'best-sellers', 'top-rated', 'price-asc', 'price-desc', 'discount'] as const;
 
 /** `/men`, `/men/running`, `/sneakers/retro` and so on. */
 export function CategoryListPage() {

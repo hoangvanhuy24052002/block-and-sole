@@ -98,3 +98,39 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   return (isJson ? await response.json() : undefined) as T;
 }
+
+/**
+ * Downloads a file (such as an invoice PDF) with the same cookies, CSRF token and error handling as {@link api},
+ * then hands it to the browser as a download.
+ */
+export async function apiDownload(path: string, filename: string, options: Pick<RequestOptions, 'method' | 'body'> = {}) {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/pdf, application/problem+json' };
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (UNSAFE_METHODS.has(method)) {
+    const token = readCookie('XSRF-TOKEN');
+    if (token) headers['X-XSRF-TOKEN'] = token;
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method, headers, credentials: 'same-origin',
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' });
+  }
+  if (!response.ok) {
+    const isJson = (response.headers.get('Content-Type') ?? '').includes('json');
+    const problem = isJson ? ((await response.json()) as Partial<ProblemDetail>) : { detail: response.statusText };
+    throw new ApiError({ ...problem, status: response.status });
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}

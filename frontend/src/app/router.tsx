@@ -28,6 +28,11 @@ const ProfilePage = lazy(() => account().then((m) => ({ default: m.ProfilePage }
 const AddressesPage = lazy(() => account().then((m) => ({ default: m.AddressesPage })));
 const SecurityPage = lazy(() => account().then((m) => ({ default: m.SecurityPage })));
 const WishlistPage = lazy(() => account().then((m) => ({ default: m.WishlistPage })));
+const orders = () => import('@/pages/account/OrderPages');
+const OrdersPage = lazy(() => orders().then((m) => ({ default: m.OrdersPage })));
+const OrderPage = lazy(() => orders().then((m) => ({ default: m.OrderPage })));
+const MyReviewsPage = lazy(() => orders().then((m) => ({ default: m.MyReviewsPage })));
+const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -66,6 +71,7 @@ export const routes: RouteObject[] = [
           { path: 'bag', element: <BagPage /> },
           { path: 'checkout', element: <CheckoutPage /> },
           { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
+          { path: 'track-order', element: <TrackOrderPage /> },
           { path: 'sign-in', element: <SignInPage /> },
           { path: 'sign-in/two-step', element: <TwoStepPage /> },
           { path: 'register', element: <RegisterPage /> },
@@ -81,6 +87,9 @@ export const routes: RouteObject[] = [
               { path: 'addresses', element: <AddressesPage /> },
               { path: 'security', element: <SecurityPage /> },
               { path: 'wishlist', element: <WishlistPage /> },
+              { path: 'orders', element: <OrdersPage /> },
+              { path: 'orders/:orderNumber', element: <OrderPage /> },
+              { path: 'reviews', element: <MyReviewsPage /> },
             ],
           },
           ...devRoutes,

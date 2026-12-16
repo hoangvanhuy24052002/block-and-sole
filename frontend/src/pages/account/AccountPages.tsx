@@ -65,10 +65,12 @@ function AccountFrame() {
   const user = data?.user;
   const sections = [
     { to: '/account', label: t('account.nav.profile'), end: true },
+    { to: '/account/orders', label: t('account.nav.orders'), end: false },
     { to: '/account/addresses', label: t('account.nav.addresses'), end: false },
     ...(user?.permissions.includes('wishlist.manage')
       ? [{ to: '/account/wishlist', label: t('account.nav.wishlist'), end: false }]
       : []),
+    ...(user?.permissions.includes('review.write') ? [{ to: '/account/reviews', label: t('account.nav.reviews'), end: false }] : []),
     { to: '/account/security', label: t('account.nav.security'), end: false },
   ];
   return (

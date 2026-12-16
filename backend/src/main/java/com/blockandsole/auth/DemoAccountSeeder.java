@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -45,6 +46,7 @@ class DemoAccountSeeder {
     }
 
     @EventListener(ApplicationReadyEvent.class)
+    @Order(20) // before the demo orders (devseed.OrderSeeder)
     @Transactional
     public void seed() {
         if (!StringUtils.hasText(password)) {

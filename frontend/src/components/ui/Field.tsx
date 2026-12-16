@@ -1,4 +1,4 @@
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { cn } from '@/lib/cn';
 
@@ -65,6 +65,30 @@ export function TextField({ label, hint, error, id, className, required, ...rest
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(fieldId, hint, error)}
         className={cn(CONTROL, 'h-11', error ? 'border-brick' : 'border-line hover:border-steel', className)}
+        {...rest}
+      />
+    </FieldShell>
+  );
+}
+
+interface TextAreaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  label: string;
+  hint?: string;
+  error?: string;
+  ref?: React.Ref<HTMLTextAreaElement>;
+}
+
+export function TextAreaField({ label, hint, error, id, className, required, ...rest }: TextAreaProps) {
+  const autoId = useId();
+  const fieldId = id ?? autoId;
+  return (
+    <FieldShell id={fieldId} label={label} hint={hint} error={error} required={required}>
+      <textarea
+        id={fieldId}
+        required={required}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(fieldId, hint, error)}
+        className={cn(CONTROL, 'min-h-32 py-2.5', error ? 'border-brick' : 'border-line hover:border-steel', className)}
         {...rest}
       />
     </FieldShell>

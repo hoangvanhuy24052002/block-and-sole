@@ -28,6 +28,7 @@ public enum ErrorCode {
     COUPON_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY),
     PAYMENTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     CHECKOUT_CHANGED(HttpStatus.CONFLICT),
+    ORDER_NOT_CANCELLABLE(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

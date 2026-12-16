@@ -2,6 +2,7 @@ package com.blockandsole.order;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import com.blockandsole.shipping.ShipmentService.ShipmentView;
 import java.util.List;
 
 /** What the order feature takes in and gives out. Totals are always the server's. */
@@ -33,18 +34,35 @@ public final class OrderApi {
                          String currency, String email, Instant expiresAt, String providerRef) {
     }
 
+    /** {@code productSlug} links back to the product (and its reviews); null once the product is gone. */
     public record ItemView(String sku, String name, String brand, String colourway, String size, int quantity,
-                           BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal) {
+                           BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal, String productSlug) {
+    }
+
+    /** One change on the order timeline. {@code field} is ORDER or PAYMENT. */
+    public record HistoryView(String field, String status, Instant at, String note) {
+    }
+
+    /** A row in the customer's order list. */
+    public record OrderSummary(String orderNumber, String status, String paymentStatus, Instant createdAt,
+                               BigDecimal total, String currency, int itemCount, String firstItem) {
+    }
+
+    public record OrderPage(List<OrderSummary> items, int page, int pageSize, long total) {
     }
 
     public record TaxView(String type, BigDecimal rate, BigDecimal amount) {
     }
 
-    /** An order as its owner sees it. {@code address} is empty for pickup; {@code pickupStore} is set instead. */
+    /**
+     * An order as its owner sees it. {@code address} is empty for pickup; {@code pickupStore} is set instead.
+     * {@code cancellable}: the customer may still cancel (until packed). {@code invoiceAvailable}: it was paid.
+     */
     public record OrderView(String orderNumber, String status, String paymentStatus, String email, String firstName,
                             String deliveryMethod, List<String> address, String pickupStore, List<ItemView> items,
                             BigDecimal subtotal, BigDecimal discount, String couponCode, BigDecimal shipping,
                             List<TaxView> taxes, BigDecimal tax, BigDecimal total, String currency, Instant createdAt,
-                            Instant paidAt, Instant expiresAt) {
+                            Instant paidAt, Instant expiresAt, Instant cancelledAt, boolean cancellable,
+                            boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments) {
     }
 }

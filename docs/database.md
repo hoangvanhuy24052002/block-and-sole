@@ -283,6 +283,27 @@ erDiagram
 - `checkout_request`: (owner, `Idempotency-Key`) → order.
 - `outbox_message.kind` now also allows `PAYMENT_CANCEL` and `PAYMENT_REFUND` (provider work retried like email).
 
+## Shipments and reviews (Phase 6)
+
+```mermaid
+erDiagram
+    CUSTOMER_ORDER ||--o{ SHIPMENT : "sent as"
+    SHIPMENT ||--|{ SHIPMENT_ITEM : contains
+    ORDER_ITEM ||--o{ SHIPMENT_ITEM : "shipped in"
+    PRODUCT ||--o{ PRODUCT_REVIEW : "reviewed in"
+    APP_USER |o--o{ PRODUCT_REVIEW : writes
+    PRODUCT_REVIEW ||--o{ REVIEW_IMAGE : has
+    PRODUCT_REVIEW ||--o{ REVIEW_VOTE : "voted helpful"
+    PRODUCT_REVIEW ||--o{ REVIEW_REPORT : "reported in"
+```
+
+- `shipment`: carrier (Canada Post, Purolator, UPS, FedEx, DHL, other), tracking number (checked format), https tracking URL, status `SHIPPED` / `OUT_FOR_DELIVERY` / `DELIVERED`, `delivered_at` set exactly when delivered.
+- `shipment_item`: which order items and how many.
+- `customer_order.cancelled_at`; index on `lower(email)` for guest tracking. `stock_movement.reason` also allows `CANCELLED`.
+- `product_review`: rating 1–5, title, body, fit, size, author name, `status` `PUBLISHED` / `HIDDEN` with `hidden_reason` set exactly when hidden, moderator and time, `helpful_count`, `open_reports`, `demo`. One per product per user (partial unique index). `user_id` becomes NULL if the account is deleted. Verified purchase is not stored (D43).
+- `review_image`: stored file, size, format, position (at most 4, checked in the service).
+- `review_vote` (review, user) and `review_report` (reason, note, resolved_at; one per user per review).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -309,4 +330,5 @@ erDiagram
 | V5 `mfa_email_change_wishlist` | Staff authenticator secrets and recovery codes, email change tokens, wishlists; `account.manage` for every staff role |
 | V6 `stock_cart` | Stock movements (append-only, opening entries for existing stock), reservations, bags and bag lines |
 | V7 `pricing_coupons` | Tax rates and exemptions with dates (BC PST children's footwear), delivery-price settings, coupons, coupon targets and uses, `cart.coupon_id` |
+| V9 `shipments_reviews` | Shipments and shipped items, order `cancelled_at` and email index, stock movement reason `CANCELLED`, product reviews, review images, votes and reports, permission `review.moderate` |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

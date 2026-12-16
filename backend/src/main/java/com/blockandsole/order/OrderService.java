@@ -5,10 +5,13 @@ import com.blockandsole.inventory.StockService;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.order.OrderApi.HistoryView;
 import com.blockandsole.order.OrderApi.ItemView;
 import com.blockandsole.order.OrderApi.NewLine;
 import com.blockandsole.order.OrderApi.NewOrder;
 import com.blockandsole.order.OrderApi.NewTax;
+import com.blockandsole.order.OrderApi.OrderPage;
+import com.blockandsole.order.OrderApi.OrderSummary;
 import com.blockandsole.order.OrderApi.OrderView;
 import com.blockandsole.order.OrderApi.Placed;
 import com.blockandsole.order.OrderApi.TaxView;
@@ -16,6 +19,8 @@ import com.blockandsole.pricing.CouponService;
 import com.blockandsole.pricing.CouponService.CouponCustomer;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shipping.ShipmentService;
+import com.blockandsole.shipping.ShipmentService.ShipmentView;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.sql.ResultSet;
@@ -26,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -60,9 +66,13 @@ public class OrderService {
     private final CartService carts;
     private final TransactionTemplate tx;
     private final Clock clock;
+    private final ShipmentService shipments;
+
+    /** The customer may cancel until the order is packed (spec section 11). */
+    static final Set<String> CANCELLABLE = Set.of("AWAITING_PAYMENT", "CONFIRMED", "PROCESSING");
 
     OrderService(JdbcClient jdbc, StockService stock, CouponService coupons, OutboxService outbox, MailSettings mail,
-                 CartService carts, TransactionTemplate tx, Clock clock) {
+                 CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments) {
         this.jdbc = jdbc;
         this.stock = stock;
         this.coupons = coupons;
@@ -71,6 +81,7 @@ public class OrderService {
         this.carts = carts;
         this.tx = tx;
         this.clock = clock;
+        this.shipments = shipments;
     }
 
     /** What {@link #markPaid} did. */
@@ -226,6 +237,23 @@ public class OrderService {
      * the order, refund in full through the outbox and tell the customer. Each branch is one transaction.
      */
     public void resolveLatePayment(long orderId) {
+        Boolean settled = tx.execute(s -> {
+            OrderRow order = lock(orderId);
+            if (!"CANCELLED".equals(order.status()) || !"PAID".equals(order.paymentStatus())) {
+                return false;
+            }
+            // The customer cancelled while the payment was on its way: give the money back.
+            refundInFull(order, "Payment arrived after the order was cancelled: refunded in full");
+            outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
+                    "Hi " + order.firstName() + ",",
+                    List.of("Your payment for order " + order.number() + " arrived after the order was cancelled.",
+                            "We have refunded " + money(order.total()) + " in full to your payment method. It can take 5 to 10 business days to appear."),
+                    "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
+            return true;
+        });
+        if (Boolean.TRUE.equals(settled)) {
+            return;
+        }
         try {
             tx.executeWithoutResult(s -> {
                 OrderRow order = lock(orderId);
@@ -304,7 +332,95 @@ public class OrderService {
                 .param("ref", providerRef).update();
     }
 
+    /**
+     * The customer cancels before the order is packed. Unpaid: the stock hold and coupon use are given back
+     * and the payment is cancelled. Paid: the units go back in stock and the payment is refunded in full
+     * through the outbox. Either way the customer gets an email.
+     */
+    @Transactional
+    public void cancel(long orderId, Long userId) {
+        OrderRow order = lock(orderId);
+        if (!CANCELLABLE.contains(order.status())) {
+            throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE, "CANCELLED".equals(order.status())
+                    ? "This order is already cancelled." : "This order can no longer be cancelled: it has been packed.");
+        }
+        boolean paid = "PAID".equals(order.paymentStatus());
+        if ("AWAITING_PAYMENT".equals(order.status())) {
+            stock.release(order.number());
+            coupons.release(order.number());
+            jdbc.sql("""
+                            UPDATE payment SET status = 'CANCELLED', updated_at = now()
+                            WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
+                            """).param("id", orderId).query(String.class).list()
+                    .forEach(ref -> outbox.enqueueTask("PAYMENT_CANCEL", ref, order.number()));
+        } else {
+            stock.restockSold(order.number());
+            if (paid) {
+                refundInFull(order, "Refunded in full: order cancelled");
+            }
+        }
+        moveOrder(order, "CANCELLED", "Cancelled by the customer", userId);
+        jdbc.sql("UPDATE customer_order SET cancelled_at = :now WHERE id = :id")
+                .param("now", Timestamp.from(clock.instant())).param("id", orderId).update();
+        List<String> paragraphs = new ArrayList<>();
+        paragraphs.add("Order " + order.number() + " is cancelled, as you asked.");
+        paragraphs.add(paid
+                ? "We have refunded " + money(order.total()) + " in full to your payment method. It can take 5 to 10 business days to appear."
+                : "Nothing was charged.");
+        outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " cancelled",
+                "Hi " + order.firstName() + ",", paragraphs, "Keep shopping", mail.link("/"),
+                "Questions? Just reply to this email."));
+        log.info("Order {} cancelled by the customer", order.number());
+    }
+
+    /** Marks the succeeded payment for refund (sent to the provider by the outbox) and the order refunded. */
+    private void refundInFull(OrderRow order, String note) {
+        jdbc.sql("""
+                        UPDATE payment SET status = 'REFUND_PENDING', updated_at = now()
+                        WHERE order_id = :id AND status = 'SUCCEEDED' RETURNING provider_ref
+                        """).param("id", order.id()).query(String.class).list()
+                .forEach(ref -> outbox.enqueueTask("PAYMENT_REFUND", ref, order.number()));
+        movePayment(order, "REFUNDED", note);
+    }
+
     // --- reading -------------------------------------------------------------------------------
+
+    /** An order of this account. */
+    @Transactional(readOnly = true)
+    public Optional<Long> userOrderId(String orderNumber, long userId) {
+        return jdbc.sql("SELECT id FROM customer_order WHERE order_number = :n AND user_id = :u")
+                .param("n", orderNumber).param("u", userId).query(Long.class).optional();
+    }
+
+    /** Guest order lookup: the order number and the email it was placed with must both match. */
+    @Transactional(readOnly = true)
+    public Optional<Long> lookup(String orderNumber, String email) {
+        return jdbc.sql("SELECT id FROM customer_order WHERE order_number = :n AND lower(email) = lower(:e)")
+                .param("n", orderNumber.trim().toUpperCase(java.util.Locale.ROOT)).param("e", email.trim())
+                .query(Long.class).optional();
+    }
+
+    /** The account's orders, newest first. Checkouts that expired without payment are left out. */
+    @Transactional(readOnly = true)
+    public OrderPage customerOrders(long userId, int page, int pageSize) {
+        String where = "user_id = :u AND NOT (status = 'EXPIRED' AND paid_at IS NULL)";
+        List<OrderSummary> items = jdbc.sql("""
+                        SELECT o.order_number, o.status, o.payment_status, o.created_at, o.total, o.currency,
+                               (SELECT COALESCE(SUM(quantity), 0) FROM order_item WHERE order_id = o.id) AS item_count,
+                               (SELECT brand_name || ' ' || product_name FROM order_item WHERE order_id = o.id
+                                ORDER BY id LIMIT 1) AS first_item
+                        FROM customer_order o WHERE %s ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset
+                        """.formatted(where))
+                .param("u", userId).param("limit", pageSize).param("offset", (page - 1) * pageSize)
+                .query((rs, n) -> new OrderSummary(rs.getString("order_number"), rs.getString("status"),
+                        rs.getString("payment_status"), rs.getTimestamp("created_at").toInstant(),
+                        rs.getBigDecimal("total"), rs.getString("currency"), rs.getInt("item_count"),
+                        rs.getString("first_item")))
+                .list();
+        long total = jdbc.sql("SELECT count(*) FROM customer_order WHERE " + where).param("u", userId)
+                .query(Long.class).single();
+        return new OrderPage(items, page, pageSize, total);
+    }
 
     /** The order, if this visitor owns it: the signed-in account, or the guest bag it was bought from. */
     @Transactional(readOnly = true)
@@ -320,14 +436,29 @@ public class OrderService {
     @Transactional(readOnly = true)
     public OrderView view(long orderId) {
         List<ItemView> items = jdbc.sql("""
-                        SELECT sku, product_name, brand_name, colourway, size_label, quantity, unit_price, discount, line_total
-                        FROM order_item WHERE order_id = :id ORDER BY id
+                        SELECT oi.sku, oi.product_name, oi.brand_name, oi.colourway, oi.size_label, oi.quantity, oi.unit_price,
+                               oi.discount, oi.line_total, p.slug
+                        FROM order_item oi
+                        LEFT JOIN product_variant v ON v.id = oi.variant_id
+                        LEFT JOIN colourway c ON c.id = v.colourway_id
+                        LEFT JOIN product p ON p.id = c.product_id AND p.status IN ('ACTIVE', 'COMING_SOON')
+                        WHERE oi.order_id = :id ORDER BY oi.id
                         """)
                 .param("id", orderId)
                 .query((rs, n) -> new ItemView(rs.getString("sku"), rs.getString("product_name"), rs.getString("brand_name"),
                         rs.getString("colourway"), rs.getString("size_label"), rs.getInt("quantity"),
-                        rs.getBigDecimal("unit_price"), rs.getBigDecimal("discount"), rs.getBigDecimal("line_total")))
+                        rs.getBigDecimal("unit_price"), rs.getBigDecimal("discount"), rs.getBigDecimal("line_total"),
+                        rs.getString("slug")))
                 .list();
+        List<HistoryView> history = jdbc.sql("""
+                        SELECT field, to_status, created_at, note FROM order_status_history WHERE order_id = :id
+                        ORDER BY created_at, id
+                        """)
+                .param("id", orderId)
+                .query((rs, n) -> new HistoryView(rs.getString("field"), rs.getString("to_status"),
+                        rs.getTimestamp("created_at").toInstant(), rs.getString("note")))
+                .list();
+        List<ShipmentView> boxes = shipments.forOrder(orderId);
         List<TaxView> taxes = jdbc.sql("""
                         SELECT tax_type, rate, amount FROM order_tax WHERE order_id = :id
                         ORDER BY CASE tax_type WHEN 'GST' THEN 1 WHEN 'HST' THEN 2 ELSE 3 END
@@ -340,11 +471,12 @@ public class OrderService {
                         LEFT JOIN location l ON l.id = o.pickup_location_id WHERE o.id = :id
                         """)
                 .param("id", orderId)
-                .query((rs, n) -> orderView(rs, items, taxes))
+                .query((rs, n) -> orderView(rs, items, taxes, history, boxes))
                 .single();
     }
 
-    private static OrderView orderView(ResultSet rs, List<ItemView> items, List<TaxView> taxes) throws SQLException {
+    private static OrderView orderView(ResultSet rs, List<ItemView> items, List<TaxView> taxes, List<HistoryView> history,
+                                       List<ShipmentView> boxes) throws SQLException {
         List<String> address = new ArrayList<>();
         if (rs.getString("ship_line1") != null) {
             address.add(rs.getString("ship_line1"));
@@ -355,12 +487,15 @@ public class OrderService {
         }
         String store = rs.getString("store_name") == null ? null : rs.getString("store_name") + ", " + rs.getString("store_city");
         Timestamp paid = rs.getTimestamp("paid_at");
+        Timestamp cancelled = rs.getTimestamp("cancelled_at");
         return new OrderView(rs.getString("order_number"), rs.getString("status"), rs.getString("payment_status"),
                 rs.getString("email"), rs.getString("first_name"), rs.getString("delivery_method"), address, store, items,
                 rs.getBigDecimal("subtotal"), rs.getBigDecimal("discount"), rs.getString("coupon_code"),
                 rs.getBigDecimal("shipping"), taxes, rs.getBigDecimal("tax"), rs.getBigDecimal("total"),
                 rs.getString("currency"), rs.getTimestamp("created_at").toInstant(),
-                paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant());
+                paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant(),
+                cancelled == null ? null : cancelled.toInstant(), CANCELLABLE.contains(rs.getString("status")),
+                paid != null, history, boxes);
     }
 
     // --- helpers -------------------------------------------------------------------------------
@@ -403,12 +538,16 @@ public class OrderService {
     }
 
     private void moveOrder(OrderRow order, String to, String note) {
+        moveOrder(order, to, note, null);
+    }
+
+    private void moveOrder(OrderRow order, String to, String note, Long userId) {
         if (!OrderStatuses.orderMayMove(order.status(), to)) {
             throw new IllegalStateException("Order " + order.number() + " cannot go from " + order.status() + " to " + to);
         }
         jdbc.sql("UPDATE customer_order SET status = :s, version = version + 1, updated_at = now() WHERE id = :id")
                 .param("s", to).param("id", order.id()).update();
-        history(order.id(), "ORDER", order.status(), to, note);
+        history(order.id(), "ORDER", order.status(), to, note, userId);
     }
 
     private void movePayment(OrderRow order, String to, String note) {
@@ -424,11 +563,16 @@ public class OrderService {
     }
 
     private void history(long orderId, String field, String from, String to, String note) {
+        history(orderId, field, from, to, note, null);
+    }
+
+    private void history(long orderId, String field, String from, String to, String note, Long userId) {
         jdbc.sql("""
-                        INSERT INTO order_status_history (order_id, field, from_status, to_status, note, created_at)
-                        VALUES (:id, :field, :from, :to, :note, :now)
+                        INSERT INTO order_status_history (order_id, field, from_status, to_status, note, user_id, created_at)
+                        VALUES (:id, :field, :from, :to, :note, :user, :now)
                         """)
                 .param("id", orderId).param("field", field).param("from", from).param("to", to).param("note", note)
+                .param("user", userId, java.sql.Types.BIGINT)
                 .param("now", Timestamp.from(clock.instant())).update();
     }
 

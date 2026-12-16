@@ -129,6 +129,39 @@ public class StockService {
     }
 
     /**
+     * A sold order was cancelled before it shipped: its units go back on hand where they were sold from.
+     * Callers make sure this runs once per order (the order row is locked and moves to CANCELLED). Returns units.
+     */
+    @Transactional
+    public int restockSold(String reference) {
+        List<Reservation> sold = jdbc.sql("""
+                        SELECT id, variant_id, location_id, quantity, expires_at FROM stock_reservation
+                        WHERE reference = :ref AND status = 'CONSUMED' ORDER BY variant_id, location_id
+                        """)
+                .param("ref", reference)
+                .query((rs, n) -> new Reservation(rs.getLong("id"), rs.getLong("variant_id"), rs.getLong("location_id"),
+                        rs.getInt("quantity"), rs.getTimestamp("expires_at").toInstant()))
+                .list();
+        int units = 0;
+        boolean backInStock = false;
+        for (Reservation r : sold) {
+            int before = jdbc.sql("""
+                            UPDATE inventory SET on_hand = on_hand + :q, version = version + 1, updated_at = now()
+                            WHERE variant_id = :v AND location_id = :l RETURNING on_hand - reserved - :q
+                            """)
+                    .param("q", r.quantity()).param("v", r.variantId()).param("l", r.locationId())
+                    .query(Integer.class).single();
+            backInStock |= before <= 0;
+            movement(r.variantId(), r.locationId(), r.quantity(), 0, "CANCELLED", reference, null);
+            units += r.quantity();
+        }
+        if (backInStock) {
+            cache.evictAll();
+        }
+        return units;
+    }
+
+    /**
      * Releases reservations past their expiry. Rows are claimed with SKIP LOCKED, so several app
      * instances can run this at once without double-releasing. Returns units released.
      */

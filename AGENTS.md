@@ -59,7 +59,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Use design tokens (`bg-ink`, `text-steel`, `rounded-control`...). Tailwind's default palette is disabled on purpose.
 - Every screen has loading, empty, error and success states. No control that does nothing: a feature's header icon or nav entry ships with the feature.
 - Forms: React Hook Form + Zod, then `applyServerErrors` to put API field errors on fields. Pages that need sign-in sit under `RequireAuth`.
-- Account e2e specs share `e2e/helpers.ts` (Mailpit links, axe, screenshots, TOTP codes, test-only SQL). Never import one spec from another.
+- Account e2e specs share `e2e/helpers.ts` (Mailpit links, axe, screenshots, TOTP codes, test-only SQL). Never import one spec from another. Specs that use the shared test product (`e2e-bag-runner`) live in `bag.spec.ts`; `orders.spec.ts` uses the seeded demo orders BS-DEMO000x.
 - Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
 
 ## Key business rules (summary; the spec wins)
@@ -70,6 +70,8 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Stock: `available = on_hand - reserved`; reserve only when payment starts (15 min); last pair = exactly one reservation.
 - Pricing order (spec section 9): sale price, promotion, one coupon, rewards, delivery, tax (half-up per tax type on the order), gift card. Everything goes through `PricingService`/`PriceCalculator`; coupon uses only through `CouponService.claim`/`release`.
 - Only a verified webhook marks an order paid. Checkout needs an `Idempotency-Key`.
+- Cancelling: whole order only, until packed (`OrderService.cancel`). Paid orders put stock back with `StockService.restockSold` and refund in full through the outbox. Another account's order or review is a 404, never 403.
+- Reviews: "verified purchase" is computed on read from a DELIVERED/COLLECTED order; never store it or accept it from the browser. Writing needs `review.write` (confirmed email); tests use `AuthTestSupport.signUpVerified`.
 - Reference images in `docs/references/` are for study only and are git-ignored. Never ship or copy them.
 - Based on Foot Locker Canada for features only: never use its name, branding, photos, wording or code.
 

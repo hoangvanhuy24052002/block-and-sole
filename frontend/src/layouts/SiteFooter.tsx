@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { Skeleton } from '@/components/ui/States';
@@ -14,6 +15,9 @@ export function SiteFooter() {
           <LogoMark tone="light" className="size-10" />
           <p className="font-wide text-sm leading-5">{t('brand.slogan')}</p>
         </div>
+        <nav aria-label={t('footer.help')} className="text-sm">
+          <Link to="/track-order" className="font-semibold text-paper underline underline-offset-4">{t('footer.trackOrder')}</Link>
+        </nav>
         <div className="flex flex-col gap-1.5 text-sm text-paper/80 md:text-right" aria-busy={isPending || undefined}>
           {isPending && (
             <>

@@ -44,6 +44,15 @@ public final class AuthTestSupport {
         return userId(jdbc, email);
     }
 
+    /** Registers, signs in and confirms the email (needed for reviews, D22). Returns the user id. */
+    public static long signUpVerified(Browser browser, JdbcClient jdbc, String email) throws Exception {
+        long id = signUp(browser, jdbc, email);
+        String token = tokenFromLatestEmail(jdbc, email, "Confirm your email");
+        browser.perform(post("/api/v1/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk());
+        return id;
+    }
+
     public static long userId(JdbcClient jdbc, String email) {
         return jdbc.sql("SELECT id FROM app_user WHERE email = :e").param("e", email).query(Long.class).single();
     }

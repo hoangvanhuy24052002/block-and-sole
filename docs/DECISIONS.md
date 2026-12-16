@@ -175,3 +175,22 @@ The storefront is a client-rendered SPA. Crawlers that do not run JavaScript see
 - An order waits 15 minutes for payment, the same as its stock hold. A job every 30 seconds expires unpaid orders: stock hold released, coupon use given back, the Stripe payment cancelled through the outbox.
 - A payment that succeeds after expiry (or just as the hold lapsed) is not lost: the order tries to hold the same stock again and is confirmed. If any of it is gone, the order is cancelled, refunded in full automatically through the outbox, and the customer gets an email saying so.
 - A failed card attempt does not end the order; the customer can try again until it expires.
+
+## D41. Order cancellation and guest tracking (Phase 6)
+- A customer cancels the whole order while it is awaiting payment, confirmed or processing. Once packed it is a return (Phase 11). Single items are not cancelled on their own yet.
+- Unpaid: the stock hold and coupon use are given back and the Stripe payment is cancelled through the outbox. Paid: the sold stock is put back (movement reason `CANCELLED`) and the full amount is refunded through the outbox; payment status becomes `REFUNDED` at once (the provider task retries). A paid coupon use is not given back.
+- A payment that lands after the customer cancelled is refunded automatically (same path as D40).
+- Guests track with order number and email sent in a POST body (never a URL). Any wrong pair gets the same 404 text, limited to 10 tries per 10 minutes per IP. Another account's order is a 404, never 403.
+
+## D42. Invoices (Phase 6)
+- Generated on request with Apache PDFBox 3 (pure Java, Apache 2.0), not stored. Only for paid orders. Shows the store's GST/HST number from the `store.tax-number` setting and each tax line as charged; a refunded order says so.
+- Standard Helvetica fonts: characters they cannot draw become "?". A font with full French coverage comes with French in Phase 16.
+
+## D43. Reviews and verified purchase (Phase 6)
+- One review per customer per product, needs `review.write` (a confirmed email, D22). Reviews publish at once; low ratings are never hidden for being negative.
+- "Verified purchase" is computed when reading (the author has a delivered or picked-up order of that product), never stored or sent by the browser, so it follows refunds and returns later.
+- The author shows as first name and last initial. Demo reviews from the dev seeder have no author account and carry a "Demo review" label.
+- Helpful votes: one per person, not on your own review. Reports: one per person; the review stays up until a moderator acts. Moderators (`review.moderate`) hide with a reason the author sees, restore, or dismiss reports.
+
+## D44. Review photos (Phase 6)
+- Up to 4 per review, checked like product images (real JPEG/PNG/WebP, size limit, at least 1000 px on the short side, metadata such as GPS stripped) and stored through `StorageService`. Files are removed after the review or photo is deleted, outside the transaction.
