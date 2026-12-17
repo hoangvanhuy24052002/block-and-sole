@@ -92,6 +92,8 @@ test('staff fulfil, refund, hand over pickups and manage customers and staff', a
   try {
     await createAdmin(page, adminEmail);
     await signInWithNewTwoStep(page, adminEmail);
+    await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Orders', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
     await expect(page.getByText('New, to pick')).toBeVisible();
     await shootClean(page, 'admin-orders');

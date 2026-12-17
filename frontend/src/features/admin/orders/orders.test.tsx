@@ -22,7 +22,7 @@ const ORDER: AdminOrder = {
   shippingAddress: ['Riley Chen', '1 Test St', 'Toronto ON  M5V 1A1'],
   items: [ITEM, { ...ITEM, id: 2, sku: 'NOR-1-10', sizeLabel: 'US M 10', quantity: 1, lineTotal: 100 }],
   subtotal: 300, discount: 0, shipping: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 39 }], tax: 39, total: 339,
-  refundedTotal: 0, refundable: 339, currency: 'CAD', createdAt: '2026-12-10T15:00:00Z', paidAt: '2026-12-10T15:01:00Z',
+  giftCardAmount: 0, refundedTotal: 0, refundable: 339, currency: 'CAD', createdAt: '2026-12-10T15:00:00Z', paidAt: '2026-12-10T15:01:00Z',
   shipments: [], refunds: [], notes: [], history: [{ field: 'ORDER', toStatus: 'CONFIRMED', at: '2026-12-10T15:01:00Z' }],
   actions: { start: false, pack: false, ship: true, shipmentStatus: false, ready: false, collect: false, cancel: true, refund: true, note: true },
 };

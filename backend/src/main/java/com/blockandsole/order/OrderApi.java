@@ -27,12 +27,15 @@ public final class OrderApi {
                            Long pickupLocationId, String taxProvince, BigDecimal subtotal, BigDecimal discount,
                            BigDecimal shipping, BigDecimal tax, BigDecimal total, Long couponId, String couponCode,
                            List<NewLine> lines, List<NewTax> taxes, Long promotionId, String promotionName,
-                           BigDecimal promotionDiscount) {
+                           BigDecimal promotionDiscount, Long giftCardId, BigDecimal giftCardAmount) {
     }
 
-    /** A placed (or, for a repeated request, existing) order. {@code providerRef} is set once payment started. */
+    /**
+     * A placed (or, for a repeated request, existing) order. {@code providerRef} is set once payment started.
+     * {@code amountDue} is what the card pays: the total minus the gift card part.
+     */
     public record Placed(long id, String orderNumber, String status, String paymentStatus, BigDecimal total,
-                         String currency, String email, Instant expiresAt, String providerRef) {
+                         String currency, String email, Instant expiresAt, String providerRef, BigDecimal amountDue) {
     }
 
     /** {@code productSlug} links back to the product (and its reviews); null once the product is gone. */
@@ -63,7 +66,8 @@ public final class OrderApi {
                             String deliveryMethod, List<String> address, String pickupStore, List<ItemView> items,
                             BigDecimal subtotal, BigDecimal discount, String couponCode, String promotionName,
                             BigDecimal promotionDiscount, BigDecimal shipping,
-                            List<TaxView> taxes, BigDecimal tax, BigDecimal total, String currency, Instant createdAt,
+                            List<TaxView> taxes, BigDecimal tax, BigDecimal total, String giftCardLast4,
+                            BigDecimal giftCardAmount, String currency, Instant createdAt,
                             Instant paidAt, Instant expiresAt, Instant cancelledAt, boolean cancellable,
                             boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments) {
     }

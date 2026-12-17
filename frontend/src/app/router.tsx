@@ -65,9 +65,17 @@ const AdminCouponsPage = lazy(() => offers().then((m) => ({ default: m.CouponsPa
 const AdminPromotionsPage = lazy(() => offers().then((m) => ({ default: m.PromotionsPage })));
 const AdminCouponEditor = lazy(() => offers().then((m) => ({ default: m.CouponEditorPage })));
 const AdminPromotionEditor = lazy(() => offers().then((m) => ({ default: m.PromotionEditorPage })));
+const AdminDashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const AdminAnalyticsPage = lazy(() => import('@/pages/admin/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
+const AdminGiftCardsPage = lazy(() => import('@/pages/admin/GiftCardsPage').then((m) => ({ default: m.GiftCardsPage })));
+const AdminGiftCardDetail = lazy(() => import('@/pages/admin/GiftCardsPage').then((m) => ({ default: m.GiftCardDetailPage })));
 const AdminHomepagePage = lazy(() => import('@/pages/admin/HomepagePage').then((m) => ({ default: m.HomepagePage })));
 const AdminHelpContentPage = lazy(() => import('@/pages/admin/HelpContentPage').then((m) => ({ default: m.HelpContentPage })));
 const AdminSettingsPage = lazy(() => import('@/pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const giftCards = () => import('@/pages/GiftCardPages');
+const GiftCardsPage = lazy(() => giftCards().then((m) => ({ default: m.GiftCardsPage })));
+const GiftCardPurchasePage = lazy(() => giftCards().then((m) => ({ default: m.GiftCardPurchasePage })));
+const GiftCardBalancePage = lazy(() => giftCards().then((m) => ({ default: m.GiftCardBalancePage })));
 const FaqPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.FaqPage })));
 const PolicyPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.PolicyPage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
@@ -104,6 +112,8 @@ export const routes: RouteObject[] = [
         ),
         children: [
           { index: true, element: <AdminHome /> },
+          { path: 'dashboard', element: <RequirePermission permission="analytics.view"><AdminDashboardPage /></RequirePermission> },
+          { path: 'analytics', element: <RequirePermission permission="analytics.view"><AdminAnalyticsPage /></RequirePermission> },
           { path: 'orders', element: <RequirePermission permission="order.view"><AdminOrdersPage /></RequirePermission> },
           { path: 'orders/:number', element: <RequirePermission permission={ORDER_PAGE}><AdminOrderDetail /></RequirePermission> },
           { path: 'pickups', element: <RequirePermission permission="pickup.manage"><AdminPickupsPage /></RequirePermission> },
@@ -133,6 +143,8 @@ export const routes: RouteObject[] = [
           { path: 'promotions', element: <RequirePermission permission="pricing.manage"><AdminPromotionsPage /></RequirePermission> },
           { path: 'promotions/new', element: <RequirePermission permission="pricing.manage"><AdminPromotionEditor /></RequirePermission> },
           { path: 'promotions/:id', element: <RequirePermission permission="pricing.manage"><AdminPromotionEditor /></RequirePermission> },
+          { path: 'gift-cards', element: <RequirePermission permission="pricing.manage"><AdminGiftCardsPage /></RequirePermission> },
+          { path: 'gift-cards/:id', element: <RequirePermission permission="pricing.manage"><AdminGiftCardDetail /></RequirePermission> },
           { path: 'homepage', element: <RequirePermission permission="content.manage"><AdminHomepagePage /></RequirePermission> },
           { path: 'help-content', element: <RequirePermission permission="content.manage"><AdminHelpContentPage /></RequirePermission> },
           { path: 'settings', element: <RequirePermission permission="settings.manage"><AdminSettingsPage /></RequirePermission> },
@@ -169,6 +181,9 @@ export const routes: RouteObject[] = [
           { path: 'checkout', element: <CheckoutPage /> },
           { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
           { path: 'track-order', element: <TrackOrderPage /> },
+          { path: 'gift-cards', element: <GiftCardsPage /> },
+          { path: 'gift-cards/balance', element: <GiftCardBalancePage /> },
+          { path: 'gift-cards/purchase/:number', element: <GiftCardPurchasePage /> },
           { path: 'help/faq', element: <FaqPage /> },
           { path: 'help/:slug', element: <PolicyPage /> },
           { path: 'sign-in', element: <SignInPage /> },

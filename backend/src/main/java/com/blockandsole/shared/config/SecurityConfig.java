@@ -104,7 +104,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**",
-                                "/api/v1/orders/track", "/api/v1/orders/track/**").permitAll()
+                                "/api/v1/orders/track", "/api/v1/orders/track/**", "/api/v1/gift-cards/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/stripe/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/session").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login",

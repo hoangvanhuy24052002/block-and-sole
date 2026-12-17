@@ -53,8 +53,9 @@ public final class OrderAdminApi {
                            List<ShipmentItem> items) {
     }
 
-    public record Refund(long id, BigDecimal amount, String reason, String note, String status, Instant createdAt,
-                         String createdBy) {
+    /** {@code giftCardAmount}: the part that went back to the order's gift card (the rest to the card). */
+    public record Refund(long id, BigDecimal amount, BigDecimal giftCardAmount, String reason, String note, String status,
+                         Instant createdAt, String createdBy) {
     }
 
     public record Note(long id, String body, String author, Instant createdAt) {
@@ -73,7 +74,8 @@ public final class OrderAdminApi {
                             Customer customer, List<String> shippingAddress, Store pickupStore, List<Item> items,
                             BigDecimal subtotal, BigDecimal discount, String couponCode, String promotionName,
                             BigDecimal promotionDiscount, BigDecimal shipping,
-                            List<TaxView> taxes, BigDecimal tax, BigDecimal total, BigDecimal refundedTotal,
+                            List<TaxView> taxes, BigDecimal tax, BigDecimal total, String giftCardLast4,
+                            BigDecimal giftCardAmount, BigDecimal refundedTotal,
                             BigDecimal refundable, String currency, Instant createdAt, Instant paidAt,
                             List<Shipment> shipments, List<Refund> refunds, List<Note> notes, List<Event> history,
                             Actions actions) {

@@ -28,14 +28,14 @@ const OPTIONS: OptionsView = { paymentsAvailable: true, standardPrice: 9.99, fre
   stores: [{ id: 7, name: 'Block & Sole Queen West', city: 'Toronto', province: 'ON' }] };
 
 const QUOTE: QuoteView = { subtotal: 120, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 9.99,
-  taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, taxProvince: 'ON' };
+  taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, taxProvince: 'ON', amountDue: 135.6 };
 
 const ORDER: OrderView = {
   orderNumber: 'BS-7K2M9QXA', status: 'CONFIRMED', paymentStatus: 'PAID', email: 'sam@example.com', firstName: 'Sam',
   deliveryMethod: 'STANDARD', address: ['1 King St W', 'Toronto, ON M5H 1A1'],
   items: [{ sku: 'S-9', name: 'Test Runner', brand: 'Northline', colourway: 'Black/White', size: '9', quantity: 1,
     unitPrice: 120, discount: 0, lineTotal: 120 }],
-  subtotal: 120, discount: 0, shipping: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6,
+  subtotal: 120, discount: 0, shipping: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, giftCardAmount: 0,
   currency: 'CAD', createdAt: '2026-12-15T17:00:00Z', paidAt: '2026-12-15T17:02:00Z', expiresAt: '2026-12-15T17:15:00Z',
 };
 

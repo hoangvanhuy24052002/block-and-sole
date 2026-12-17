@@ -360,6 +360,13 @@ erDiagram
 - `faq_entry` (topic, question, answer, position, visible, version), `footer_link` (column, label, href, position, visible, version), `content_page` (slug shipping, returns, privacy or terms; title, body, `legal_reviewed`, version).
 - New settings: `store.phone`, `store.address`, `returns.window-days`, `social.instagram`, `social.tiktok`, `social.youtube`, `social.facebook`, `social.x`.
 
+## Gift cards and analytics (Phase 10b)
+- `gift_card`: `code_hash` (SHA-256 of the normalised code, unique) and `last4` only; `initial_amount`, `balance` (never below 0), `status` ACTIVE/DISABLED with `status_reason`, `source` PURCHASE/ADMIN/REISSUE, recipient, sender and message, `replaces_id` (reissue), `created_by`, `version`.
+- `gift_card_transaction`: append-only ledger (a trigger refuses UPDATE and DELETE). `kind` ISSUE, REDEEM, RELEASE, REFUND, TRANSFER_OUT, TRANSFER_IN; signed `amount` (a check ties the sign to the kind), `balance_after`, optional `order_id`, note and user.
+- `gift_card_purchase`: `purchase_number` GC-XXXXXXXX, `request_key_hash` (unique; unlocks the confirmation), buyer and recipient, `amount` (whole dollars 10–500), `status` AWAITING_PAYMENT/PAID, `payment_status` PENDING/FAILED/PAID, `provider_ref` (unique), `gift_card_id` once issued.
+- `customer_order` gains `gift_card_id` and `gift_card_amount` (0 to total). `refund` gains `gift_card_amount`; `payment_ref` may be empty (a refund only to the gift card); reason CANCELLED added, with older full refunds backfilled as CANCELLED rows so reports see them.
+- Indexes on `customer_order(paid_at)` and `refund(created_at)` for the reports. Footer link "Gift cards".
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -392,4 +399,5 @@ erDiagram
 | V12 `inventory_admin` | Adjustment reason and note on stock movements, low-stock setting, transfers, suppliers, purchase orders |
 | V13 `orders_people_admin` | Invited, suspended and disabled accounts with reasons, staff store assignment, invitation tokens, order and customer notes, refunds and refunded totals, refund outbox tasks, who shipped each box |
 | V14 `promotions_content_settings` | Automatic promotions and targets, promotion on orders, banner and product-list homepage sections, FAQ entries, footer links, policy pages, phone, address, return window and social settings |
+| V15 `gift_cards_analytics` | Gift cards, append-only gift card ledger, gift card purchases, gift card part on orders and refunds, refund reason CANCELLED with backfill, report indexes, footer link |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

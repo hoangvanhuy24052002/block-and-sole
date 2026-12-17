@@ -62,7 +62,7 @@ class StripePaymentProvider implements PaymentProvider {
                 .setAmount(cents(amount))
                 .setCurrency(currency.toLowerCase(Locale.ROOT))
                 .setReceiptEmail(receiptEmail)
-                .setDescription("Block & Sole order " + orderNumber)
+                .setDescription((orderNumber.startsWith("GC-") ? "Block & Sole gift card " : "Block & Sole order ") + orderNumber)
                 .putMetadata("order_number", orderNumber)
                 .setAutomaticPaymentMethods(PaymentIntentCreateParams.AutomaticPaymentMethods.builder()
                         .setEnabled(true).build())

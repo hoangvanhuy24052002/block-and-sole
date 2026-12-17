@@ -4,12 +4,14 @@
   "openMenu": "Open admin menu",
   "viewStore": "View store",
   "groups": {
+    "overview": "Overview",
     "sales": "Sales",
     "catalogue": "Catalogue",
     "inventory": "Inventory",
     "marketing": "Marketing",
     "people": "People",
-    "system": "System"
+    "system": "System",
+    "reports": "Reports"
   },
   "nav": {
     "orders": "Orders",
@@ -31,7 +33,10 @@
     "promotions": "Promotions",
     "homepage": "Homepage",
     "helpContent": "Help & footer",
-    "settings": "Settings"
+    "settings": "Settings",
+    "giftCards": "Gift cards",
+    "dashboard": "Dashboard",
+    "analytics": "Analytics"
   },
   "forbidden": {
     "title": "No access",
@@ -1000,7 +1005,11 @@
     "collectedToast": "Order {{number}} picked up.",
     "placedFrom": "Placed from",
     "placedTo": "Placed to",
-    "promotion": "Offer: {{name}}"
+    "promotion": "Offer: {{name}}",
+    "giftCard": "Gift card ····{{last4}}",
+    "paidByCard": "Paid by card",
+    "refundAllToGiftCard": "Returned to the gift card.",
+    "refundSplit": "{{card}} to the card, {{gift}} to the gift card."
   },
   "carrier": {
     "CANADA_POST": "Canada Post",
@@ -1016,7 +1025,8 @@
     "LATE_DELIVERY": "Late delivery",
     "MISSING_ITEM": "Missing item",
     "GOODWILL": "Goodwill",
-    "OTHER": "Other"
+    "OTHER": "Other",
+    "CANCELLED": "Order cancelled"
   },
   "refundStatus": {
     "PENDING": "Sending",
@@ -1472,5 +1482,155 @@
     "pageBodyHint": "Plain text. Start a line with “## ” for a heading and “- ” for a list item.",
     "reviewedLabel": "A legal adviser has reviewed this text",
     "pageSaved": "{{name}} saved."
+  },
+  "giftCards": {
+    "title": "Gift cards",
+    "intro": "E-gift cards sold online and issued by staff. Codes go only to the recipient by email; nobody here can see them.",
+    "issue": "Issue gift card",
+    "activeCards": "Cards with money on them",
+    "outstanding": "Outstanding balance (owed to customers)",
+    "search": "Search by last 4, name, email or purchase number",
+    "allStatuses": "All statuses",
+    "status": {
+      "ACTIVE": "Active",
+      "DISABLED": "Disabled"
+    },
+    "source": {
+      "PURCHASE": "Bought online",
+      "ADMIN": "Issued by staff",
+      "REISSUE": "Reissued"
+    },
+    "kind": {
+      "ISSUE": "Issued",
+      "REDEEM": "Spent on order",
+      "RELEASE": "Returned (order not paid)",
+      "REFUND": "Refunded to card",
+      "TRANSFER_OUT": "Moved to a new card",
+      "TRANSFER_IN": "Moved from an old card"
+    },
+    "noMatch": "No gift cards match.",
+    "empty": "No gift cards yet.",
+    "card": "Card",
+    "cardTitle": "Gift card ····{{last4}}",
+    "recipient": "Recipient",
+    "initial": "Starting value",
+    "balance": "Balance",
+    "created": "Created",
+    "uses": "Orders paid",
+    "ledger": "Balance history",
+    "when": "When",
+    "what": "What",
+    "change": "Change",
+    "balanceAfter": "Balance after",
+    "details": "Details",
+    "from": "From",
+    "message": "Message",
+    "messageHint": "Optional. Shown in the email.",
+    "purchase": "Purchase",
+    "replaces": "Replaces card",
+    "replacedBy": "Replaced by ····{{last4}}",
+    "codeNote": "The code is never stored or shown. If the recipient lost the email, reissue the card: the balance moves to a new code sent by email.",
+    "back": "All gift cards",
+    "amount": "Amount",
+    "amountHint": "From $1.00 to $1,000.00.",
+    "amountInvalid": "Enter an amount from $1.00 to $1,000.00.",
+    "recipientName": "Recipient name",
+    "recipientEmail": "Recipient email",
+    "reason": "Reason",
+    "reasonHint": "For the audit log, for example \"Goodwill for order BS-…\".",
+    "reasonRequired": "Give a reason (at least 3 characters).",
+    "issueTitle": "Issue a gift card",
+    "issueBody": "The recipient gets the code by email straight away.",
+    "issueSend": "Issue and email",
+    "issued": "{{amount}} gift card emailed to {{email}}.",
+    "disable": "Disable",
+    "disableTitle": "Disable gift card ····{{last4}}?",
+    "disableBody": "It can’t be used until it is enabled again. Orders it already paid are not affected.",
+    "disabled": "Gift card ····{{last4}} disabled.",
+    "enable": "Enable",
+    "enabled": "Gift card ····{{last4}} enabled.",
+    "reissue": "Reissue",
+    "reissueTitle": "Reissue gift card ····{{last4}}?",
+    "reissueBody": "The whole balance ({{amount}}) moves to a new card with a new code, emailed to the address below. This card is disabled.",
+    "reissueSend": "Reissue and email",
+    "reissued": "New card ····{{last4}} emailed to {{email}}."
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "intro": "Sales for the period you choose, and the work waiting now.",
+    "comparing": "{{from}} – {{to}}, compared with {{previousFrom}} – {{previousTo}}.",
+    "salesRow": "Sales",
+    "workRow": "Work waiting",
+    "kpi": {
+      "netSales": "Net sales",
+      "orders": "Orders",
+      "averageOrder": "Average order",
+      "units": "Units sold",
+      "newCustomers": "New customers",
+      "toFulfil": "Orders to fulfil",
+      "pickupsWaiting": "Pickups in progress",
+      "lowStock": "Low-stock sizes (≤ {{threshold}})",
+      "outOfStock": "Out-of-stock sizes",
+      "refunds": "Refunds in period"
+    },
+    "previous": "Previous period: {{value}}",
+    "noComparison": "No earlier figure",
+    "notAvailable": "Not available",
+    "up": "Up",
+    "down": "Down",
+    "open": "Open",
+    "chartTitle": "Net sales",
+    "chartTotal": "Total {{amount}}",
+    "chartLabel": "Bar chart of net sales over {{count}} periods, totalling {{amount}}. Use \"Show table\" for the figures.",
+    "showTable": "Show table",
+    "showChart": "Show chart",
+    "bucket": {
+      "DAY": "Day",
+      "WEEK": "Week starting",
+      "MONTH": "Month"
+    },
+    "ordersCount_one": "{{count}} order",
+    "ordersCount_other": "{{count}} orders",
+    "topProducts": "Top products",
+    "product": "Product",
+    "unitsSold": "Units",
+    "itemSales": "Item sales",
+    "noSales": "No sales in this period.",
+    "lowStock": "Running low",
+    "stockFine": "No sizes are running low.",
+    "size": "Size {{size}}",
+    "out": "Out",
+    "left_one": "{{count}} left",
+    "left_other": "{{count}} left"
+  },
+  "analytics": {
+    "title": "Analytics",
+    "intro": "Reports for any dates, counted in the store time zone. Download any report as a CSV file for a spreadsheet.",
+    "report": "Report",
+    "groupBy": "Group by",
+    "group": {
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "year": "Year"
+    },
+    "period": "Period",
+    "preset": {
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "90d": "Last 90 days",
+      "month": "This month",
+      "year": "This year",
+      "custom": "Custom dates"
+    },
+    "from": "From",
+    "to": "To",
+    "apply": "Apply",
+    "rangeInvalid": "Choose a start date on or before the end date.",
+    "rangeShown": "{{from}} – {{to}} ({{zone}})",
+    "download": "Download CSV",
+    "empty": "Nothing to report for these dates.",
+    "total": "Total"
   }
 }

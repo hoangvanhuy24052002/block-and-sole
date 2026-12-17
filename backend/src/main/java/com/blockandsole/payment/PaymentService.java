@@ -1,5 +1,6 @@
 package com.blockandsole.payment;
 
+import com.blockandsole.giftcard.GiftCardPurchaseService;
 import com.blockandsole.notification.OutboxTaskHandler;
 import com.blockandsole.order.OrderApi.Placed;
 import com.blockandsole.order.OrderService;
@@ -27,9 +28,11 @@ public class PaymentService {
     private final JdbcClient jdbc;
     private final TransactionTemplate tx;
     private final MeterRegistry metrics;
+    private final GiftCardPurchaseService giftCards;
 
     PaymentService(PaymentProvider provider, OrderService orders, JdbcClient jdbc, TransactionTemplate tx,
-                   MeterRegistry metrics) {
+                   MeterRegistry metrics, GiftCardPurchaseService giftCards) {
+        this.giftCards = giftCards;
         this.provider = provider;
         this.orders = orders;
         this.jdbc = jdbc;
@@ -42,8 +45,8 @@ public class PaymentService {
         if (order.providerRef() != null) {
             return provider.clientSecret(order.providerRef());
         }
-        PaymentProvider.Started started = provider.start(order.orderNumber(), order.total(), order.currency(), order.email());
-        orders.recordPayment(order.id(), provider.name(), started.providerRef(), order.total(), order.currency());
+        PaymentProvider.Started started = provider.start(order.orderNumber(), order.amountDue(), order.currency(), order.email());
+        orders.recordPayment(order.id(), provider.name(), started.providerRef(), order.amountDue(), order.currency());
         return started.clientSecret();
     }
 
@@ -55,7 +58,7 @@ public class PaymentService {
         try {
             PaymentProvider.Status status = provider.status(order.providerRef());
             if ("SUCCEEDED".equals(status.state())) {
-                if (status.amount().compareTo(order.total()) != 0) {
+                if (status.amount().compareTo(order.amountDue()) != 0) {
                     log.error("Payment {} amount {} does not match order {} total", order.providerRef(), status.amount(),
                             order.orderNumber());
                     metrics.counter("payments.failures", "reason", "amount_mismatch").increment();
@@ -95,7 +98,9 @@ public class PaymentService {
         switch (event.type()) {
             case "PAYMENT_SUCCEEDED" -> succeeded(event.providerRef());
             case "PAYMENT_FAILED" -> {
-                orders.markPaymentFailed(event.providerRef());
+                if (!giftCards.markFailed(event.providerRef())) {
+                    orders.markPaymentFailed(event.providerRef());
+                }
                 metrics.counter("payments.failures", "reason", "declined").increment();
             }
             default -> { }
@@ -104,6 +109,9 @@ public class PaymentService {
     }
 
     private void succeeded(String providerRef) {
+        if (giftCards.markPaid(providerRef)) {
+            return;
+        }
         PaidOutcome outcome = orders.markPaid(providerRef);
         if (outcome == PaidOutcome.LATE) {
             long orderId = jdbc.sql("SELECT order_id FROM payment WHERE provider_ref = :ref").param("ref", providerRef)

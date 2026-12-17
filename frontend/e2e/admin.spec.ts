@@ -22,9 +22,9 @@ test('an administrator manages brands and categories, moderates a review and rea
   await createAdmin(page, email);
 
   await signInWithNewTwoStep(page, email);
-  // Administrators land on the first area they may use: Orders (Sales comes first).
-  await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
-  await expect(page).toHaveURL(/\/admin\/orders$/);
+  // Administrators land on the Dashboard (Overview comes first, D73).
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Brands' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Brands' })).toBeVisible();
   await shoot(page, 'admin-brands');
@@ -118,7 +118,7 @@ test('an administrator adds a shoe with photos, publishes it, and it appears in 
   sql("INSERT INTO brand (slug, name) VALUES ('e2e-testline', 'Testline') ON CONFLICT (slug) DO UPDATE SET active = TRUE");
   await createAdmin(page, email);
   await signInWithNewTwoStep(page, email);
-  await expect(page.getByRole('heading', { level: 1, name: 'Orders' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Products', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Products' })).toBeVisible();
   await shoot(page, 'admin-products');

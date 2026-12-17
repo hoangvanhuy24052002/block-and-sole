@@ -140,6 +140,10 @@ public class InvoiceService {
             }
             w.down(4);
             w.total("Total (" + o.currency() + ")", money(o.total()), true);
+            if (o.giftCardAmount() != null && o.giftCardAmount().signum() > 0) {
+                w.total("Paid by gift card ending " + o.giftCardLast4(), money(o.giftCardAmount()), false);
+                w.total("Paid by card", money(o.total().subtract(o.giftCardAmount())), false);
+            }
             BigDecimal refunded = jdbc.sql("SELECT refunded_total FROM customer_order WHERE id = :id").param("id", orderId)
                     .query(BigDecimal.class).single();
             if (refunded.signum() > 0) {

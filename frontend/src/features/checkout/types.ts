@@ -13,6 +13,8 @@ export interface QuoteRequest {
   delivery: Delivery;
   address?: AddressInput;
   storeId?: number;
+  /** A gift card code to pay part or all of the total (after tax). */
+  giftCardCode?: string;
 }
 
 export interface CheckoutRequest extends QuoteRequest {
@@ -42,6 +44,15 @@ export interface QuoteView {
   tax: number;
   total: number;
   taxProvince: string;
+  giftCard?: GiftCardApplied;
+  /** What is left to pay by card after the gift card. */
+  amountDue: number;
+}
+
+export interface GiftCardApplied {
+  last4: string;
+  balance: number;
+  applied: number;
 }
 
 export interface Store {
@@ -61,13 +72,14 @@ export interface OptionsView {
 
 export interface StartView {
   orderNumber: string;
-  /** Absent when the order no longer waits for payment. */
+  /** Absent when the order no longer waits for payment, or when a gift card paid it all (status CONFIRMED). */
   clientSecret?: string;
   publishableKey: string;
   total: number;
   currency: string;
   expiresAt: string;
   status: string;
+  amountDue: number;
 }
 
 export interface OrderItem {
@@ -101,6 +113,8 @@ export interface OrderView {
   taxes: TaxLine[];
   tax: number;
   total: number;
+  giftCardLast4?: string;
+  giftCardAmount: number;
   currency: string;
   createdAt: string;
   paidAt?: string;

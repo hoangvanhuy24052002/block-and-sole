@@ -627,7 +627,23 @@
     "deliveryLine": "Delivery",
     "total": "Total",
     "totalAfterAddress": "Delivery and tax are added once you enter where it’s going.",
-    "paymentsUnavailable": "Online payment isn’t available right now, so checkout is paused. Your bag is saved."
+    "paymentsUnavailable": "Online payment isn’t available right now, so checkout is paused. Your bag is saved.",
+    "placeOrder": "Place order",
+    "toPay": "To pay by card",
+    "paidByCard": "Paid by card",
+    "giftCard": {
+      "title": "Gift card",
+      "code": "Gift card code",
+      "hint": "16 characters, from the gift card email.",
+      "apply": "Apply",
+      "remove": "Remove",
+      "invalid": "Enter the 16-character code from the gift card email.",
+      "applied": "Gift card ending {{last4}}: {{amount}} applied (balance {{balance}}).",
+      "afterAddress": "Add your delivery details to see what the gift card covers.",
+      "checking": "Checking the gift card…",
+      "line": "Gift card ····{{last4}}",
+      "checkBalance": "Check a gift card balance"
+    }
   },
   "confirmation": {
     "title": "Order confirmation",
@@ -858,5 +874,53 @@
     "loading": "Help",
     "updated": "Last updated {{date}}",
     "draft": "DRAFT: needs legal review. This text is a placeholder and is not yet our final policy."
+  },
+  "giftCards": {
+    "title": "Gift cards",
+    "intro": "Send an e-gift card for sneakers, apparel and accessories. It goes straight to their inbox once your payment is through.",
+    "cardLabel": "E-gift card",
+    "point": {
+      "email": "Delivered by email to the recipient with your note.",
+      "noExpiry": "No expiry date and no fees.",
+      "use": "Use it online at checkout, on its own or with a card."
+    },
+    "checkBalance": "Check a gift card balance",
+    "amount": "Amount",
+    "presets": "Suggested amounts",
+    "customAmount": "Amount in dollars",
+    "amountHint": "Any whole-dollar amount from {{min}} to {{max}}.",
+    "amountInvalid": "Enter a whole-dollar amount from {{min}} to {{max}}.",
+    "plainText": "Use plain text, without < or >.",
+    "to": "Who it’s for",
+    "recipientName": "Their name",
+    "recipientEmail": "Their email",
+    "recipientEmailHint": "We send the gift card code here.",
+    "senderName": "From",
+    "message": "Message (optional)",
+    "messageHint": "{{count}} characters left.",
+    "you": "Your receipt",
+    "buyerEmail": "Your email",
+    "buyerEmailHint": "We send your receipt here. It does not include the code.",
+    "noTax": "Gift cards are not taxed. Tax is charged when the card is spent.",
+    "another": "Buy another gift card",
+    "buy": "Buy a gift card",
+    "confirmation": {
+      "title": "Gift card purchase",
+      "paid": "Your gift card is on its way",
+      "paidBody": "We emailed the {{amount}} gift card to {{name}} at {{email}}. Your receipt is on its way to you too.",
+      "number": "Purchase number: {{number}}",
+      "pending": "Waiting for your payment",
+      "pendingBody": "This usually takes a few seconds. We’ll email the gift card as soon as the payment is through.",
+      "failed": "The payment didn’t go through",
+      "failedBody": "You haven’t been charged and no gift card was sent. Go back and try another payment method.",
+      "otherBrowser": "Open this page in the browser you bought the gift card in. Your receipt email has the details too."
+    },
+    "balance": {
+      "title": "Gift card balance",
+      "intro": "Enter the code from your gift card email to see what’s left to spend.",
+      "submit": "Check balance",
+      "ending": "Gift card ending {{last4}}",
+      "disabled": "This card is disabled. Contact us if you think this is a mistake."
+    }
   }
 }

@@ -77,6 +77,11 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 2. Restart the backend. Pay with Stripe's test card 4242 4242 4242 4242, any future date and any CVC.
 3. Webhooks are optional locally: after paying, the confirmation page asks Stripe directly. To test webhooks too, add a webhook endpoint for `/api/v1/payments/stripe/webhook` (events `payment_intent.succeeded` and `payment_intent.payment_failed`) through a tunnel or the Stripe CLI, and put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 
+## Gift cards (local only)
+- Buying a card at `/gift-cards` needs Stripe test keys (above). Without them, issue one from the admin: Gift cards → Issue gift card. The code arrives only in the recipient's email: open Mailpit (http://localhost:8025).
+- A card that covers the whole order needs no card payment, so checkout works with a gift card even without Stripe keys.
+- Too many balance checks from one address (30 in 15 minutes) are refused; `docker compose exec redis redis-cli --scan --pattern 'bs:rl:*' | xargs redis-cli del` clears the counters locally.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

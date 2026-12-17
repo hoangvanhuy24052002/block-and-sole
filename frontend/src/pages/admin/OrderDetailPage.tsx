@@ -239,6 +239,12 @@ function ItemsPanel({ order }: { order: AdminOrder }) {
             value={formatMoney(tax.amount)} />
         ))}
         <Row label={t('admin.orders.total')} value={formatMoney(order.total)} strong />
+        {order.giftCardAmount > 0 && (
+          <>
+            <Row label={t('admin.orders.giftCard', { last4: order.giftCardLast4 ?? '' })} value={formatMoney(order.giftCardAmount)} />
+            <Row label={t('admin.orders.paidByCard')} value={formatMoney(Math.round((order.total - order.giftCardAmount) * 100) / 100)} />
+          </>
+        )}
         {order.refundedTotal > 0 && (
           <>
             <Row label={t('admin.orders.refunded')} value={`−${formatMoney(order.refundedTotal)}`} />
@@ -321,6 +327,11 @@ function RefundsPanel({ order }: { order: AdminOrder }) {
           <li key={refund.id} className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-3 last:border-0 last:pb-0">
             <div>
               <p className="font-semibold">{formatMoney(refund.amount)} · {t(`admin.refundReason.${refund.reason}`)}</p>
+              {refund.giftCardAmount > 0 && (
+                <p className="text-steel">{refund.giftCardAmount >= refund.amount
+                  ? t('admin.orders.refundAllToGiftCard')
+                  : t('admin.orders.refundSplit', { card: formatMoney(Math.round((refund.amount - refund.giftCardAmount) * 100) / 100), gift: formatMoney(refund.giftCardAmount) })}</p>
+              )}
               {refund.note && <p>{refund.note}</p>}
               <p className="text-steel">{formatDateTime(refund.createdAt)} · {refund.createdBy ?? '—'}</p>
             </div>

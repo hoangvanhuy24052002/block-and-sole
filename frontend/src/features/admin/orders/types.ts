@@ -3,7 +3,7 @@ export type OrderStatus = 'AWAITING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'PAC
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
 export type DeliveryMethod = 'STANDARD' | 'EXPRESS' | 'PICKUP';
 export type Carrier = 'CANADA_POST' | 'PUROLATOR' | 'UPS' | 'FEDEX' | 'DHL' | 'OTHER';
-export type RefundReason = 'PRICE_ADJUSTMENT' | 'DAMAGED' | 'LATE_DELIVERY' | 'MISSING_ITEM' | 'GOODWILL' | 'OTHER';
+export type RefundReason = 'PRICE_ADJUSTMENT' | 'DAMAGED' | 'LATE_DELIVERY' | 'MISSING_ITEM' | 'GOODWILL' | 'OTHER' | 'CANCELLED';
 
 export interface OrderRow {
   orderNumber: string;
@@ -58,6 +58,8 @@ export interface Shipment {
 export interface Refund {
   id: number;
   amount: number;
+  /** The part that went back to the gift card that paid for the order. */
+  giftCardAmount: number;
   reason: RefundReason;
   note?: string;
   status: 'PENDING' | 'SUCCEEDED';
@@ -111,6 +113,8 @@ export interface AdminOrder {
   taxes: { type: string; rate: number; amount: number }[];
   tax: number;
   total: number;
+  giftCardLast4?: string;
+  giftCardAmount: number;
   refundedTotal: number;
   refundable: number;
   currency: string;

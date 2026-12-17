@@ -433,6 +433,37 @@ Public: `GET /api/v1/content/faq` (topics with visible entries), `GET /api/v1/co
 | `PUT /api/v1/admin/settings` | `{changes: [{key, value, version}]}`; all or nothing; errors use the key as `field`; stale → 409 |
 | `GET /api/v1/admin/pages`, `PUT /api/v1/admin/pages/{slug}` | `{title, body, legalReviewed, version}` |
 
+### Gift cards (Phase 10b): public
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/gift-cards/options` | `{presets [25, 50, 100, 150, 200], min 10, max 500, paymentsAvailable}` |
+| `POST /api/v1/gift-cards/purchases` | Header `Idempotency-Key` (16–100 characters); `{amount (whole dollars), recipientName, recipientEmail, senderName, message?, buyerEmail}`, plain text (no `<` or `>`); returns `{purchaseNumber (GC-XXXXXXXX), clientSecret, publishableKey, amount, currency}`; the same key returns the same purchase; 10 per IP per 10 minutes |
+| `POST /api/v1/gift-cards/purchases/{number}/confirm` | Same `Idempotency-Key` header (otherwise 404); asks the payment provider and returns `{purchaseNumber, status (AWAITING_PAYMENT, PAID), paymentStatus, amount, currency, recipientName, recipientEmail (masked), paidAt?}` |
+| `POST /api/v1/gift-cards/balance` | `{code}` → `{last4, balance, currency, status (ACTIVE, DISABLED)}`; unknown code → 400 with field `code` `NOT_FOUND`; 30 lookups per IP per 15 minutes (shared with checkout) → 429 |
+
+Checkout: `QuoteRequest` and `CheckoutRequest` accept `giftCardCode`; the quote adds `giftCard {last4, balance, applied}` and `amountDue` (what the card pays). A bad code → 400 on `giftCardCode` (`NOT_FOUND`, `DISABLED`, `EMPTY`). The start answer adds `amountDue`; when the gift card pays everything it has `status: CONFIRMED` and no `clientSecret`. Orders (account, tracking, confirmation, admin) add `giftCardLast4` and `giftCardAmount`; admin refunds add `giftCardAmount` and the reason `CANCELLED` (set by the system when a paid order is cancelled; staff cannot choose it).
+
+### Admin: gift cards (Phase 10b): needs `pricing.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/gift-cards?q&status&page&pageSize` | `q` matches the last 4, recipient name or email, or purchase number; rows `{id, last4, status, source (PURCHASE, ADMIN, REISSUE), initialAmount, balance, recipientName, recipientEmail, purchaseNumber, createdAt}` |
+| `GET /api/v1/admin/gift-cards/summary` | `{activeCards, outstanding}` |
+| `GET /api/v1/admin/gift-cards/{id}` | Detail with `version`, replacement links and `ledger [{id, kind, amount, balanceAfter, orderNumber?, note?, by?, at}]`; never the code |
+| `POST /api/v1/admin/gift-cards` | `{amount (1–1000), recipientName, recipientEmail, message?, reason}` → 201 detail; the code is emailed |
+| `POST …/{id}/disable` `{reason, version}`, `POST …/{id}/enable` `{version}` | Stale version → 409; a replaced card cannot be enabled |
+| `POST …/{id}/reissue` | `{recipientName?, recipientEmail?, reason, version}` → 201 with the new card; the old one is disabled with balance 0 |
+
+### Admin: dashboard and analytics (Phase 10b): needs `analytics.view`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/dashboard?from&to` | Dates YYYY-MM-DD in the store time zone (default last 30 days, at most 731 days; `from` after `to` → 400). `{range {from, to, previousFrom, previousTo, timeZone}, sales [Kpi], work [Kpi], chart {bucket (DAY, WEEK, MONTH), points [{start, netSales, orders}]}, topProducts, lowStock, lowStockThreshold}`; `Kpi {key, kind (MONEY, COUNT), value?, previous?}` (D72) |
+| `GET /api/v1/admin/analytics` | Report menu `[{key, title, grouped}]`: sales, products, brands, categories, sizes, customers, discounts, refunds, inventory, gift-cards |
+| `GET /api/v1/admin/analytics/{key}?from&to&groupBy` | `{key, title, range, groupBy?, columns [{key, label, kind (TEXT, DATE, COUNT, MONEY, PERCENT, DECIMAL)}], rows, totals, notes}`; `groupBy` (sales only): day, week, month, year; unknown key → 404 |
+| `GET /api/v1/admin/analytics/{key}.csv?…` | The same table as `text/csv` (BOM, formula guard), file `{key}-{from}-to-{to}.csv` |
+
 ### Admin: audit log (Phase 7a): needs `audit.view`
 
 | Endpoint | Notes |

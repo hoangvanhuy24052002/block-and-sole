@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Lock } from 'lucide-react';
+import { Gift, Lock } from 'lucide-react';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
@@ -73,6 +73,8 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
   const [attemptKey, setAttemptKey] = useState(newKey);
   const [started, setStarted] = useState<StartView | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [giftCode, setGiftCode] = useState<string | null>(null);
+  const navigate = useNavigate();
   const user = session.data?.user;
 
   const required = z.string().trim().min(1, t('auth.required'));
@@ -112,11 +114,18 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
 
   const quoteRequest = useMemo<QuoteRequest | null>(() => {
     const delivery = (values.delivery ?? 'STANDARD') as Delivery;
-    if (delivery === 'PICKUP') return values.storeId ? { delivery, storeId: Number(values.storeId) } : null;
+    const gift = giftCode ? { giftCardCode: giftCode } : {};
+    if (delivery === 'PICKUP') return values.storeId ? { delivery, storeId: Number(values.storeId), ...gift } : null;
     if (!(PROVINCES as readonly string[]).includes(values.province ?? '') || !POSTAL.test(values.postalCode ?? '')) return null;
-    return { delivery, address: { line1: 'x', city: 'x', province: values.province, postalCode: values.postalCode } };
-  }, [values.delivery, values.storeId, values.province, values.postalCode]);
+    return { delivery, address: { line1: 'x', city: 'x', province: values.province, postalCode: values.postalCode }, ...gift };
+  }, [values.delivery, values.storeId, values.province, values.postalCode, giftCode]);
   const quote = useQuote(quoteRequest, [bag.subtotal, bag.itemCount, bag.coupon?.code]);
+  // A rejected code comes back as a field error on giftCardCode (not found, disabled, empty) or as a rate limit.
+  const giftError = giftCode && quote.error instanceof ApiError
+    ? quote.error.fieldErrors.find((f) => f.field === 'giftCardCode')?.message
+      ?? (quote.error.status === 429 ? quote.error.message : undefined)
+    : undefined;
+  const coveredByGiftCard = quote.data !== undefined && quote.data.giftCard !== undefined && quote.data.amountDue === 0;
 
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
@@ -126,9 +135,16 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
       ...(v.delivery === 'PICKUP'
         ? { storeId: Number(v.storeId) }
         : { address: { line1: v.line1, line2: v.line2, city: v.city, province: v.province, postalCode: v.postalCode } }),
+      ...(giftCode ? { giftCardCode: giftCode } : {}),
     };
     try {
-      setStarted(await start.mutateAsync({ key: attemptKey, request }));
+      const view = await start.mutateAsync({ key: attemptKey, request });
+      if (!view.clientSecret && view.status === 'CONFIRMED') {
+        // The gift card paid everything: there is no card payment, the order is already confirmed.
+        navigate(`/checkout/confirmation/${view.orderNumber}`);
+        return;
+      }
+      setStarted(view);
     } catch (error) {
       if (error instanceof ApiError && error.fieldErrors.length > 0) {
         for (const f of error.fieldErrors) {
@@ -217,12 +233,17 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
               )}
             </fieldset>
 
+            <GiftCardField applied={giftCode} locked={locked} error={giftError}
+              appliedInfo={quote.data?.giftCard} waitingForAddress={quoteRequest === null}
+              onApply={setGiftCode} onRemove={() => setGiftCode(null)} />
+
             {formError && <p id="checkout-error" role="alert" className="text-sm font-semibold text-brick">{formError}</p>}
             {locked ? (
               <Button type="button" variant="secondary" onClick={editDetails}>{t('checkout.editDetails')}</Button>
             ) : (
-              <Button type="submit" size="lg" loading={start.isPending} disabled={!opts.paymentsAvailable || !bag.readyForCheckout}>
-                {t('checkout.continueToPayment')}
+              <Button type="submit" size="lg" loading={start.isPending} disabled={(!opts.paymentsAvailable && !coveredByGiftCard) || !bag.readyForCheckout || giftError !== undefined}>
+                {coveredByGiftCard ? t('checkout.placeOrder') :
+                t('checkout.continueToPayment')}
               </Button>
             )}
           </form>
@@ -269,6 +290,16 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
                   <dt className="font-semibold">{t('checkout.total')}</dt>
                   <dd className="font-bold">{formatPrice(quote.data.total)}</dd>
                 </div>
+                {quote.data.giftCard && (
+                  <>
+                    <SummaryRow label={t('checkout.giftCard.line', { last4: quote.data.giftCard.last4 })}
+                      value={`−${formatPrice(quote.data.giftCard.applied)}`} />
+                    <div className="flex justify-between text-base">
+                      <dt className="font-semibold">{t('checkout.toPay')}</dt>
+                      <dd className="font-bold">{formatPrice(quote.data.amountDue)}</dd>
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <p className="text-steel">{quote.isError ? errorMessage(t, quote.error) : t('checkout.totalAfterAddress')}</p>
@@ -277,6 +308,61 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Gift card code: applied to the quote (after tax); the server checks it on every quote and again at checkout. */
+function GiftCardField({ applied, appliedInfo, locked, error, waitingForAddress, onApply, onRemove }: {
+  applied: string | null;
+  appliedInfo?: { last4: string; balance: number; applied: number };
+  locked: boolean;
+  error?: string;
+  waitingForAddress: boolean;
+  onApply: (code: string) => void;
+  onRemove: () => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState('');
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const apply = () => {
+    const code = draft.trim().toUpperCase();
+    if (!/^[A-Z0-9 -]{16,40}$/.test(code) || code.replace(/[^A-Z0-9]/g, '').length !== 16) {
+      setDraftError(t('checkout.giftCard.invalid'));
+      return;
+    }
+    setDraftError(null);
+    onApply(code);
+  };
+  return (
+    <fieldset disabled={locked} className="grid gap-3">
+      <legend className="mb-4 flex items-center gap-2 text-xl font-bold">
+        <Gift aria-hidden="true" className="size-5" />{t('checkout.giftCard.title')}
+      </legend>
+      {applied ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line p-4 text-sm" role="status">
+          <span>
+            {appliedInfo
+              ? t('checkout.giftCard.applied', { last4: appliedInfo.last4, amount: formatPrice(appliedInfo.applied), balance: formatPrice(appliedInfo.balance) })
+              : error ?? (waitingForAddress ? t('checkout.giftCard.afterAddress') : t('checkout.giftCard.checking'))}
+          </span>
+          <Button type="button" variant="ghost" size="sm" onClick={() => { setDraft(''); onRemove(); }}>{t('checkout.giftCard.remove')}</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-start gap-3">
+          <div className="min-w-60 flex-1">
+            <TextField label={t('checkout.giftCard.code')} autoComplete="off" spellCheck={false} value={draft}
+              hint={t('checkout.giftCard.hint')} error={draftError ?? undefined}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply(); } }} />
+          </div>
+          <Button type="button" variant="secondary" className="mt-7" onClick={apply}>{t('checkout.giftCard.apply')}</Button>
+        </div>
+      )}
+      {applied && error && <p role="alert" className="text-sm font-semibold text-brick">{error}</p>}
+      <p className="text-sm text-steel">
+        <Link to="/gift-cards/balance" className="underline underline-offset-4 hover:text-ink">{t('checkout.giftCard.checkBalance')}</Link>
+      </p>
+    </fieldset>
   );
 }
 
@@ -321,7 +407,7 @@ function PaymentForm({ started }: { started: StartView }) {
       <PaymentElement />
       {error && <p role="alert" className="text-sm font-semibold text-brick">{error}</p>}
       <Button size="lg" onClick={() => void pay()} loading={paying} disabled={!stripe || !elements}>
-        {t('checkout.pay', { amount: formatPrice(started.total) })}
+        {t('checkout.pay', { amount: formatPrice(started.amountDue) })}
       </Button>
       <p className="text-xs text-steel">{t('checkout.holdNote')}</p>
       <Link to="/bag" className={cn(buttonClasses('ghost'), 'self-start')}>{t('checkout.backToBag')}</Link>

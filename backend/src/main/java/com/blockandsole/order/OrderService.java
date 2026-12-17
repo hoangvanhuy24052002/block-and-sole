@@ -1,6 +1,7 @@
 package com.blockandsole.order;
 
 import com.blockandsole.cart.CartService;
+import com.blockandsole.giftcard.GiftCardService;
 import com.blockandsole.inventory.StockService;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
@@ -67,12 +68,15 @@ public class OrderService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final ShipmentService shipments;
+    private final GiftCardService giftCards;
 
     /** The customer may cancel until the order is packed (spec section 11). */
     static final Set<String> CANCELLABLE = Set.of("AWAITING_PAYMENT", "CONFIRMED", "PROCESSING");
 
     OrderService(JdbcClient jdbc, StockService stock, CouponService coupons, OutboxService outbox, MailSettings mail,
-                 CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments) {
+                 CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments,
+                 GiftCardService giftCards) {
+        this.giftCards = giftCards;
         this.jdbc = jdbc;
         this.stock = stock;
         this.coupons = coupons;
@@ -107,11 +111,11 @@ public class OrderService {
                         INSERT INTO customer_order (order_number, user_id, cart_id, guest_token_hash, email, first_name,
                             last_name, phone, delivery_method, ship_line1, ship_line2, ship_city, ship_province,
                             ship_postal_code, pickup_location_id, tax_province, subtotal, discount, shipping, tax, total,
-                            coupon_id, coupon_code, promotion_id, promotion_name, promotion_discount, expires_at,
-                            created_at, updated_at)
+                            coupon_id, coupon_code, promotion_id, promotion_name, promotion_discount, gift_card_id,
+                            gift_card_amount, expires_at, created_at, updated_at)
                         VALUES (:number, :user, :cart, :guest, :email, :first, :last, :phone, :delivery, :l1, :l2, :city,
                             :prov, :postal, :pickup, :taxProv, :subtotal, :discount, :shipping, :tax, :total, :coupon,
-                            :code, :promotion, :promotionName, :promotionDiscount, :expires, :now, :now)
+                            :code, :promotion, :promotionName, :promotionDiscount, :giftCard, :giftAmount, :expires, :now, :now)
                         RETURNING id
                         """)
                 .param("number", number).param("user", o.userId()).param("cart", o.cartId())
@@ -123,6 +127,7 @@ public class OrderService {
                 .param("tax", o.tax()).param("total", o.total()).param("coupon", o.couponId())
                 .param("code", o.couponCode()).param("promotion", o.promotionId())
                 .param("promotionName", o.promotionName()).param("promotionDiscount", o.promotionDiscount())
+                .param("giftCard", o.giftCardId(), java.sql.Types.BIGINT).param("giftAmount", o.giftCardAmount())
                 .param("expires", Timestamp.from(now.plus(StockService.RESERVATION_TTL)))
                 .param("now", Timestamp.from(now))
                 .query(Long.class).single();
@@ -152,7 +157,19 @@ public class OrderService {
         if (o.couponId() != null) {
             coupons.claim(o.couponId(), new CouponCustomer(o.userId(), o.email()), number);
         }
+        if (o.giftCardAmount().signum() > 0) {
+            giftCards.redeem(o.giftCardId(), o.giftCardAmount(), id);
+        }
         log.info("Order {} placed ({} line(s), total {})", number, o.lines().size(), o.total());
+        if (o.giftCardAmount().compareTo(o.total()) == 0) {
+            // The gift card pays it all: no card payment, so the order is confirmed now (D71).
+            OrderRow order = lock(id);
+            stock.consume(number);
+            coupons.redeem(number);
+            movePayment(order, "PAID", "Paid in full by gift card");
+            moveOrder(order, "CONFIRMED", "Paid in full by gift card");
+            confirmed(order);
+        }
         return placed(id);
     }
 
@@ -171,6 +188,7 @@ public class OrderService {
     public Placed placed(long orderId) {
         return jdbc.sql("""
                         SELECT o.id, o.order_number, o.status, o.payment_status, o.total, o.currency, o.email, o.expires_at,
+                               o.total - o.gift_card_amount AS amount_due,
                                (SELECT p.provider_ref FROM payment p WHERE p.order_id = o.id
                                 ORDER BY p.status = 'SUCCEEDED' DESC, p.id DESC LIMIT 1) AS provider_ref
                         FROM customer_order o WHERE o.id = :id
@@ -178,7 +196,8 @@ public class OrderService {
                 .param("id", orderId)
                 .query((rs, n) -> new Placed(rs.getLong("id"), rs.getString("order_number"), rs.getString("status"),
                         rs.getString("payment_status"), rs.getBigDecimal("total"), rs.getString("currency"),
-                        rs.getString("email"), rs.getTimestamp("expires_at").toInstant(), rs.getString("provider_ref")))
+                        rs.getString("email"), rs.getTimestamp("expires_at").toInstant(), rs.getString("provider_ref"),
+                        rs.getBigDecimal("amount_due")))
                 .single();
     }
 
@@ -246,11 +265,11 @@ public class OrderService {
                 return false;
             }
             // The customer cancelled while the payment was on its way: give the money back.
-            refundInFull(order, "Payment arrived after the order was cancelled: refunded in full");
+            BigDecimal back = refundInFull(order, "Payment arrived after the order was cancelled: refunded in full");
             outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
                     "Hi " + order.firstName() + ",",
                     List.of("Your payment for order " + order.number() + " arrived after the order was cancelled.",
-                            "We have refunded " + money(order.total()) + " in full to your payment method. It can take 5 to 10 business days to appear."),
+                            "We have refunded " + money(back) + " in full to your payment method. It can take 5 to 10 business days to appear."),
                     "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
             return true;
         });
@@ -266,12 +285,17 @@ public class OrderService {
                 for (NewLine l : lines(orderId)) {
                     stock.reserve(l.variantId(), l.quantity(), order.number());
                 }
+                GiftPart gift = giftPart(orderId);
+                if (gift.amount().signum() > 0 && giftCards.heldFor(orderId).signum() == 0) {
+                    // Expiry gave the gift card part back: take it again, or refund the card payment below.
+                    giftCards.redeem(gift.cardId(), gift.amount(), orderId);
+                }
                 stock.consume(order.number());
                 moveOrder(order, "CONFIRMED", "Late payment: stock held again");
                 confirmed(order);
             });
         } catch (ApiException e) {
-            if (e.code() != ErrorCode.OUT_OF_STOCK) {
+            if (e.code() != ErrorCode.OUT_OF_STOCK && e.code() != ErrorCode.CHECKOUT_CHANGED) {
                 throw e;
             }
             tx.executeWithoutResult(s -> {
@@ -279,19 +303,13 @@ public class OrderService {
                 if (!"EXPIRED".equals(order.status())) {
                     return;
                 }
-                String ref = jdbc.sql("SELECT provider_ref FROM payment WHERE order_id = :id AND status = 'SUCCEEDED'")
-                        .param("id", orderId).query(String.class).single();
-                jdbc.sql("UPDATE payment SET status = 'REFUND_PENDING', updated_at = now() WHERE provider_ref = :ref")
-                        .param("ref", ref).update();
-                outbox.enqueueTask("PAYMENT_REFUND", ref, order.number());
                 moveOrder(order, "CANCELLED", "Late payment: items no longer available");
-                jdbc.sql("UPDATE customer_order SET refunded_total = total WHERE id = :id").param("id", orderId).update();
-                movePayment(order, "REFUNDED", "Refunded in full automatically");
+                BigDecimal back = refundInFull(order, "Refunded in full automatically");
                 outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
                         "Hi " + order.firstName() + ",",
                         List.of("Your payment for order " + order.number() + " reached us after the 15 minutes we hold items for, "
                                         + "and some of them have sold out since.",
-                                "We have cancelled the order and refunded " + money(order.total())
+                                "We have cancelled the order and refunded " + money(back)
                                         + " in full to your payment method. It can take 5 to 10 business days to appear."),
                         "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
             });
@@ -312,6 +330,7 @@ public class OrderService {
                 moveOrder(order, "EXPIRED", "Not paid within 15 minutes");
                 stock.release(order.number());
                 coupons.release(order.number());
+                giftCards.release(id, "Order " + order.number() + " expired unpaid");
                 List<String> open = jdbc.sql("""
                                 UPDATE payment SET status = 'CANCELLED', updated_at = now()
                                 WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
@@ -334,6 +353,11 @@ public class OrderService {
     public void refundCompleted(String providerRef) {
         jdbc.sql("UPDATE payment SET status = 'REFUNDED', updated_at = now() WHERE provider_ref = :ref AND status = 'REFUND_PENDING'")
                 .param("ref", providerRef).update();
+        jdbc.sql("""
+                        UPDATE refund SET status = 'SUCCEEDED', completed_at = :now
+                        WHERE payment_ref = :ref AND reason = 'CANCELLED' AND status = 'PENDING'
+                        """)
+                .param("ref", providerRef).param("now", Timestamp.from(clock.instant())).update();
     }
 
     /**
@@ -362,6 +386,7 @@ public class OrderService {
         if ("AWAITING_PAYMENT".equals(order.status())) {
             stock.release(order.number());
             coupons.release(order.number());
+            giftCards.release(order.id(), "Order " + order.number() + " cancelled before payment");
             jdbc.sql("""
                             UPDATE payment SET status = 'CANCELLED', updated_at = now()
                             WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
@@ -380,7 +405,7 @@ public class OrderService {
         paragraphs.add(staffReason == null ? "Order " + order.number() + " is cancelled, as you asked."
                 : "We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason);
         paragraphs.add(paid
-                ? "We have refunded " + money(back) + " to your payment method. It can take 5 to 10 business days to appear."
+                ? "We have refunded " + money(back) + refundDestination(order.id()) + ". Card refunds can take 5 to 10 business days to appear."
                 : "Nothing was charged.");
         outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " cancelled",
                 "Hi " + order.firstName() + ",", paragraphs, "Keep shopping", mail.link("/"),
@@ -388,15 +413,74 @@ public class OrderService {
         log.info("Order {} cancelled by {}", order.number(), staffReason == null ? "the customer" : "staff");
     }
 
-    /** Marks the succeeded payment for refund (sent to the provider by the outbox) and the order refunded. */
-    private void refundInFull(OrderRow order, String note) {
-        jdbc.sql("UPDATE customer_order SET refunded_total = total WHERE id = :id").param("id", order.id()).update();
-        jdbc.sql("""
-                        UPDATE payment SET status = 'REFUND_PENDING', updated_at = now()
-                        WHERE order_id = :id AND status = 'SUCCEEDED' RETURNING provider_ref
-                        """).param("id", order.id()).query(String.class).list()
-                .forEach(ref -> outbox.enqueueTask("PAYMENT_REFUND", ref, order.number()));
+    /**
+     * Refunds everything still held: the gift card part straight back to the card, the card part through the
+     * provider (outbox), recorded as one refund row (reason CANCELLED) so reports can date it. The order is
+     * then refunded.
+     */
+    private BigDecimal refundInFull(OrderRow order, String note) {
+        BigDecimal giftBack = giftCards.heldFor(order.id());
+        Optional<String> ref = jdbc.sql("SELECT provider_ref FROM payment WHERE order_id = :id AND status = 'SUCCEEDED'")
+                .param("id", order.id()).query(String.class).optional();
+        BigDecimal cardBack = ref.isEmpty() ? BigDecimal.ZERO.setScale(2) : cardLeft(order.id());
+        BigDecimal amount = giftBack.add(cardBack);
+        if (amount.signum() > 0) {
+            jdbc.sql("""
+                            INSERT INTO refund (order_id, payment_ref, amount, gift_card_amount, reason, note, status, completed_at)
+                            VALUES (:o, :ref, :amount, :gift, 'CANCELLED', :note, :status, :completed)
+                            """)
+                    .param("o", order.id()).param("ref", cardBack.signum() > 0 ? ref.get() : null)
+                    .param("amount", amount).param("gift", giftBack).param("note", note)
+                    .param("status", cardBack.signum() > 0 ? "PENDING" : "SUCCEEDED")
+                    .param("completed", cardBack.signum() > 0 ? null : Timestamp.from(clock.instant()), java.sql.Types.TIMESTAMP)
+                    .update();
+            jdbc.sql("UPDATE customer_order SET refunded_total = refunded_total + :a WHERE id = :id")
+                    .param("a", amount).param("id", order.id()).update();
+        }
+        if (giftBack.signum() > 0) {
+            giftCards.refund(order.id(), giftBack, "Refund: " + note, null);
+        }
+        if (cardBack.signum() > 0) {
+            jdbc.sql("UPDATE payment SET status = 'REFUND_PENDING', updated_at = now() WHERE provider_ref = :ref")
+                    .param("ref", ref.get()).update();
+            outbox.enqueueTask("PAYMENT_REFUND", ref.get(), order.number());
+        }
         movePayment(order, "REFUNDED", note);
+        return amount;
+    }
+
+    /** The order's gift card and what it was to pay (0 when none). */
+    record GiftPart(Long cardId, BigDecimal amount) {
+    }
+
+    GiftPart giftPart(long orderId) {
+        return jdbc.sql("SELECT gift_card_id, gift_card_amount FROM customer_order WHERE id = :id").param("id", orderId)
+                .query((rs, n) -> new GiftPart((Long) rs.getObject("gift_card_id"), rs.getBigDecimal("gift_card_amount")))
+                .single();
+    }
+
+    /** What the card paid and has not had back: card part minus the card share of every refund. */
+    BigDecimal cardLeft(long orderId) {
+        return jdbc.sql("""
+                        SELECT o.total - o.gift_card_amount
+                               - COALESCE((SELECT sum(r.amount - r.gift_card_amount) FROM refund r WHERE r.order_id = o.id), 0)
+                        FROM customer_order o WHERE o.id = :id
+                        """)
+                .param("id", orderId).query(BigDecimal.class).single();
+    }
+
+    /** " to your gift card ending 1234", " to your payment method" or both, for refund emails. */
+    String refundDestination(long orderId) {
+        GiftPart gift = giftPart(orderId);
+        if (gift.cardId() == null) {
+            return " to your payment method";
+        }
+        String card = "your gift card ending " + giftCards.last4(gift.cardId()).orElse("");
+        return gift.amount().compareTo(total(orderId)) == 0 ? " to " + card : " to your payment method and " + card;
+    }
+
+    private BigDecimal total(long orderId) {
+        return jdbc.sql("SELECT total FROM customer_order WHERE id = :id").param("id", orderId).query(BigDecimal.class).single();
     }
 
     // --- reading -------------------------------------------------------------------------------
@@ -483,8 +567,9 @@ public class OrderService {
                 .query((rs, n) -> new TaxView(rs.getString("tax_type"), rs.getBigDecimal("rate"), rs.getBigDecimal("amount")))
                 .list();
         return jdbc.sql("""
-                        SELECT o.*, l.name AS store_name, l.city AS store_city FROM customer_order o
-                        LEFT JOIN location l ON l.id = o.pickup_location_id WHERE o.id = :id
+                        SELECT o.*, l.name AS store_name, l.city AS store_city, g.last4 AS gift_last4 FROM customer_order o
+                        LEFT JOIN location l ON l.id = o.pickup_location_id
+                        LEFT JOIN gift_card g ON g.id = o.gift_card_id WHERE o.id = :id
                         """)
                 .param("id", orderId)
                 .query((rs, n) -> orderView(rs, items, taxes, history, boxes))
@@ -509,6 +594,7 @@ public class OrderService {
                 rs.getBigDecimal("subtotal"), rs.getBigDecimal("discount"), rs.getString("coupon_code"),
                 rs.getString("promotion_name"), rs.getBigDecimal("promotion_discount"),
                 rs.getBigDecimal("shipping"), taxes, rs.getBigDecimal("tax"), rs.getBigDecimal("total"),
+                rs.getString("gift_last4"), rs.getBigDecimal("gift_card_amount"),
                 rs.getString("currency"), rs.getTimestamp("created_at").toInstant(),
                 paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant(),
                 cancelled == null ? null : cancelled.toInstant(), CANCELLABLE.contains(rs.getString("status")),
@@ -616,7 +702,9 @@ public class OrderService {
             paragraphs.add(l.quantity() + " × " + l.brandName() + " " + l.productName() + ", " + l.colourway()
                     + ", size " + l.sizeLabel());
         }
-        paragraphs.add("Total paid: " + money(order.total()) + " (CAD, tax included).");
+        GiftPart gift = giftPart(order.id());
+        paragraphs.add("Total: " + money(order.total()) + " (CAD, tax included)"
+                + (gift.amount().signum() > 0 ? ", of which " + money(gift.amount()) + " paid by gift card." : "."));
         paragraphs.add("PICKUP".equals(order.deliveryMethod())
                 ? "We'll email you when it's ready to collect at the store."
                 : "We'll email you the tracking link when it ships.");

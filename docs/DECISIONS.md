@@ -323,3 +323,26 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 - Settings has fixed groups (store, delivery, returns, stock, social). Each key has a kind (text, email, phone, https link, money, whole number, read-only) checked on the server; a save is all or nothing, with errors on the fields and a version check per key. Country, currency and time zone are read-only.
 - Service status shows only states: Stripe configured and test or live mode, webhook secret present, mail host present with failures in the last week and messages waiting over an hour, image storage. Keys never reach the browser.
 - Policy pages are edited from Settings (`settings.manage`) because they are store policy; FAQ and footer are content (`content.manage`). A page shows "DRAFT: needs legal review" until someone ticks that a legal adviser reviewed it.
+
+## D71. E-gift cards (Phase 10b)
+- Owner's choices: e-gift cards only (no physical cards), sold online and emailed to the recipient once payment succeeds, no tax on the sale; staff can issue them too. Amounts: presets $25, $50, $100, $150, $200, or any whole-dollar amount from $10 to $500. Staff issue $1 to $1,000 with a reason.
+- Codes: 16 characters from an alphabet without look-alikes (`23456789ABCDEFGHJKLMNPQRSTUVWXYZ`), shown as XXXX-XXXX-XXXX-XXXX, from `SecureRandom`. Only the SHA-256 of the normalised code and the last 4 characters are stored. The code exists only in the recipient's email (the outbox body is cleared after sending); the buyer's receipt, the admin, the audit log and the logs never see it. A lost email is fixed by "reissue": the old card is disabled and its whole balance moves to a new code.
+- Every balance change is a row in the append-only `gift_card_transaction` ledger (ISSUE, REDEEM, RELEASE, REFUND, TRANSFER_OUT, TRANSFER_IN, signed amounts) under a row lock on the card. Cards do not expire.
+- Each code lookup (balance check, and checkout quote or start with a code) counts against one limit: 30 per IP per 15 minutes.
+- At checkout the card pays after tax (spec section 9 order), up to its balance. The amount is held when the order is placed; it goes back to the card when the order expires unpaid or is cancelled before payment. If the card covers everything, the order is confirmed straight away without a card payment. If less than $0.50 would be left for the card, the gift card applies less so the card part is $0.50 (Stripe's minimum).
+- Refunds go to the card payment first, then to the gift card (straight back onto its balance). Cancelling a paid order refunds both parts and records a refund with reason CANCELLED.
+- A purchase is unlocked by the browser's Idempotency-Key (stored hashed): only the browser that bought the card can see its confirmation page.
+
+## D72. Dashboard and report definitions (Phase 10b)
+- Days are counted in the store time zone (`store.time-zone`, America/Toronto). A range is at most 731 days; the default is the last 30 days including today. The previous period is the same number of days just before.
+- Net sales: merchandise (subtotal minus discounts, before delivery and tax) of orders paid in the period, minus the merchandise share of refunds made in the period (refund × merchandise ÷ order total). Gift card sales are not sales of goods and are not in net sales (they appear in the gift card report).
+- Orders, average order value and units sold count orders paid in the period that are not cancelled. New customers: buyers (by email, ignoring case) whose first paid order falls in the period.
+- Work row: orders to fulfil (delivery orders confirmed, processing or packed), pickups in progress (pickup orders not yet collected), sizes at or below the low-stock setting and sizes with none available (across all locations); these describe now and have no previous value. Refunds in the period: total refunded, with the previous period.
+- A value that cannot be worked out (an average over no orders, a change from zero) is shown as "Not available" or "No earlier figure", never invented.
+- Chart buckets: days up to 62 days, weeks (from Monday) up to 182 days, otherwise months. Inventory turnover = units sold in the period ÷ the average of units on hand at its start and end (both from the stock movement history); empty when that average is 0.
+- CSV: same rows and totals as the page, UTF-8 with BOM, CRLF; text cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'`; numbers are written as numbers.
+
+## D73. Admin landing page and menu (Phase 10b, updates D65)
+- Administrators land on the Dashboard: a new Overview group comes first in the menu. A Reports group (Analytics) sits before System. Both need `analytics.view` (administrators only). Everyone else still lands on the first page they may use (order managers on Orders, store staff on the pickup queue).
+- Gift cards sit in Marketing next to Coupons and Promotions and need `pricing.manage`.
+- The sales chart is plain SVG (D46): one series, so one colour, rounded bar tops, a tooltip on hover and a "Show table" view for screen readers and keyboard users.

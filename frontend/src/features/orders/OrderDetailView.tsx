@@ -192,6 +192,12 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice }: {
               <dt className="font-semibold">{t('checkout.total')}</dt>
               <dd className="font-bold">{formatPrice(order.total)}</dd>
             </div>
+            {order.giftCardAmount > 0 && (
+              <>
+                <Row label={t('checkout.giftCard.line', { last4: order.giftCardLast4 ?? '' })} value={`−${formatPrice(order.giftCardAmount)}`} />
+                <Row label={t('checkout.paidByCard')} value={formatPrice(Math.round((order.total - order.giftCardAmount) * 100) / 100)} />
+              </>
+            )}
           </dl>
           <div className="border-t border-line pt-4 text-sm">
             <h3 className="font-semibold">{pickup ? t('confirmation.pickupAt') : t('confirmation.shipTo')}</h3>

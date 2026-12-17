@@ -1,5 +1,5 @@
 import {
-  BadgePercent, Boxes, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, ScrollText, Settings, ShoppingBag, Store,
+  BadgePercent, BarChart3, Boxes, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, ScrollText, Settings, ShoppingBag, Store,
   Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -8,9 +8,9 @@ import { hasPermission } from './access';
 
 export { canUseAdmin, hasPermission } from './access';
 
-export type AdminGroup = 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'system';
-export type AdminPage = 'orders' | 'pickups' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
-  | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'homepage' | 'helpContent' | 'settings' | 'audit';
+export type AdminGroup = 'overview' | 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'reports' | 'system';
+export type AdminPage = 'dashboard' | 'analytics' | 'orders' | 'pickups' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
+  | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'settings' | 'audit';
 
 export interface AdminNavItem {
   id: AdminPage;
@@ -26,6 +26,7 @@ export interface AdminNavItem {
  * Reports) appear only once their first page is built (no dead links, D7).
  */
 export const ADMIN_NAV: readonly AdminNavItem[] = [
+  { id: 'dashboard', group: 'overview', path: '/admin/dashboard', icon: LayoutDashboard, permission: 'analytics.view' },
   { id: 'orders', group: 'sales', path: '/admin/orders', icon: ShoppingBag, permission: 'order.view' },
   { id: 'pickups', group: 'sales', path: '/admin/pickups', icon: Store, permission: 'pickup.manage' },
   { id: 'products', group: 'catalogue', path: '/admin/products', icon: Package, permission: 'product.manage' },
@@ -40,15 +41,17 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'locations', group: 'inventory', path: '/admin/locations', icon: MapPin, permission: 'warehouse.manage' },
   { id: 'coupons', group: 'marketing', path: '/admin/coupons', icon: BadgePercent, permission: 'pricing.manage' },
   { id: 'promotions', group: 'marketing', path: '/admin/promotions', icon: Megaphone, permission: 'pricing.manage' },
+  { id: 'giftCards', group: 'marketing', path: '/admin/gift-cards', icon: Gift, permission: 'pricing.manage' },
   { id: 'homepage', group: 'marketing', path: '/admin/homepage', icon: LayoutTemplate, permission: 'content.manage' },
   { id: 'helpContent', group: 'marketing', path: '/admin/help-content', icon: LifeBuoy, permission: 'content.manage' },
   { id: 'customers', group: 'people', path: '/admin/customers', icon: Users, permission: 'customer.manage' },
   { id: 'staff', group: 'people', path: '/admin/staff', icon: UserCog, permission: 'staff.manage' },
+  { id: 'analytics', group: 'reports', path: '/admin/analytics', icon: BarChart3, permission: 'analytics.view' },
   { id: 'settings', group: 'system', path: '/admin/settings', icon: Settings, permission: 'settings.manage' },
   { id: 'audit', group: 'system', path: '/admin/audit', icon: ScrollText, permission: 'audit.view' },
 ];
 
-export const ADMIN_GROUPS: readonly AdminGroup[] = ['sales', 'catalogue', 'inventory', 'marketing', 'people', 'system'];
+export const ADMIN_GROUPS: readonly AdminGroup[] = ['overview', 'sales', 'catalogue', 'inventory', 'marketing', 'people', 'reports', 'system'];
 
 /** The admin pages this user may open. */
 export function allowedAdminNav(user: SessionUser | undefined): AdminNavItem[] {

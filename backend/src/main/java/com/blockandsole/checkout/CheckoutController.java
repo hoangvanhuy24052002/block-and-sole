@@ -8,6 +8,7 @@ import com.blockandsole.checkout.CheckoutApi.OptionsView;
 import com.blockandsole.checkout.CheckoutApi.QuoteRequest;
 import com.blockandsole.checkout.CheckoutApi.QuoteView;
 import com.blockandsole.checkout.CheckoutApi.StartView;
+import com.blockandsole.giftcard.GiftCardService;
 import com.blockandsole.order.OrderApi.OrderView;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
@@ -53,6 +54,7 @@ class CheckoutController {
 
     @PostMapping("/quote")
     ResponseEntity<QuoteView> quote(@Valid @RequestBody QuoteRequest body, HttpServletRequest request) {
+        countGiftCardLookup(body.giftCardCode(), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(checkout.quote(owner(request), body));
     }
 
@@ -64,6 +66,7 @@ class CheckoutController {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "An Idempotency-Key header is required.");
         }
         limiter.acquire(START_PER_IP, request.getRemoteAddr(), "Too many checkout attempts. Try again in a few minutes.");
+        countGiftCardLookup(body.giftCardCode(), request);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(checkout.start(owner(request), key, body));
     }
 
@@ -71,6 +74,13 @@ class CheckoutController {
     @PostMapping("/{orderNumber}/confirm")
     ResponseEntity<OrderView> confirm(@PathVariable String orderNumber, HttpServletRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(checkout.confirm(owner(request), orderNumber));
+    }
+
+    /** A gift card code is a guess at a secret: each lookup counts against the balance-check limit (D71). */
+    private void countGiftCardLookup(String code, HttpServletRequest request) {
+        if (code != null && !code.isBlank()) {
+            limiter.acquire(GiftCardService.LOOKUP_PER_IP, request.getRemoteAddr(), GiftCardService.LOOKUP_LIMITED);
+        }
     }
 
     private CartOwner owner(HttpServletRequest request) {

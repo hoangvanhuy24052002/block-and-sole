@@ -4,7 +4,7 @@
 
 A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 3.5, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
 
-Current status: **Phase 4 (stock, reservations, bag) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
+Current status: **Phase 10 (admin settings, offers, content, gift cards, dashboard and analytics) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 

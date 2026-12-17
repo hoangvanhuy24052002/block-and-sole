@@ -74,6 +74,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - The server calculates all totals; ignore prices from the browser.
 - Payments: only `OrderService.markPaid` confirms an order, called from a verified webhook or a server-side check (`PaymentService`). Provider calls never run in a transaction; cancel/refund are outbox tasks (`OutboxService.enqueueTask`). Tests use `FakePaymentProvider` (test sources only).
 - Stock: `available = on_hand - reserved`; reserve only when payment starts (15 min); last pair = exactly one reservation.
+- Gift cards: codes only through `GiftCardService` (hash + last 4; never log, return or audit a code); balance changes only through its ledger methods (`redeem`, `release`, `refund`, `issue`). Reports and the dashboard live in `analytics` with their definitions in D72.
 - Pricing order (spec section 9): sale price, promotion, one coupon, rewards, delivery, tax (half-up per tax type on the order), gift card. Everything goes through `PricingService`/`PriceCalculator`; coupon uses only through `CouponService.claim`/`release`.
 - Only a verified webhook marks an order paid. Checkout needs an `Idempotency-Key`.
 - Cancelling: whole order only, until packed (`OrderService.cancel`). Paid orders put stock back with `StockService.restockSold` and refund in full through the outbox. Another account's order or review is a 404, never 403.

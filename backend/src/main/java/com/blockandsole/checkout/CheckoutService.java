@@ -11,7 +11,9 @@ import com.blockandsole.checkout.CheckoutApi.QuoteView;
 import com.blockandsole.checkout.CheckoutApi.StartView;
 import com.blockandsole.checkout.CheckoutApi.Store;
 import com.blockandsole.checkout.CheckoutApi.TaxLine;
+import com.blockandsole.checkout.CheckoutApi.GiftCardView;
 import com.blockandsole.customer.PostalCode;
+import com.blockandsole.giftcard.GiftCardService;
 import com.blockandsole.order.OrderApi.NewLine;
 import com.blockandsole.order.OrderApi.NewOrder;
 import com.blockandsole.order.OrderApi.NewTax;
@@ -63,9 +65,11 @@ public class CheckoutService {
     private final PaymentService payments;
     private final PaymentProvider provider;
     private final JdbcClient jdbc;
+    private final GiftCardService giftCards;
 
     CheckoutService(CartService carts, PricingService pricing, OrderService orders, PaymentService payments,
-                    PaymentProvider provider, JdbcClient jdbc) {
+                    PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards) {
+        this.giftCards = giftCards;
         this.carts = carts;
         this.pricing = pricing;
         this.orders = orders;
@@ -88,7 +92,20 @@ public class CheckoutService {
 
     /** {@code coupon}: the bag's code, or null when it gives nothing because a promotion saves more. */
     private record Prepared(CheckoutBag bag, Quote quote, Delivery delivery, String taxProvince, String postalCode,
-                            CouponRule coupon) {
+                            CouponRule coupon, GiftCardService.Card giftCard, BigDecimal giftApplied, BigDecimal amountDue) {
+    }
+
+    /**
+     * How much of the total a gift card with this balance pays (after tax, D71). The card must pay at least
+     * the provider's minimum when anything is left, so the gift card then pays a little less.
+     */
+    static BigDecimal giftApplied(BigDecimal total, BigDecimal balance) {
+        BigDecimal applied = balance.min(total);
+        BigDecimal due = total.subtract(applied);
+        if (due.signum() > 0 && due.compareTo(MIN_CARD_PAYMENT) < 0) {
+            applied = total.subtract(MIN_CARD_PAYMENT).max(BigDecimal.ZERO.setScale(2));
+        }
+        return applied;
     }
 
     /** Validates the request against the bag and prices it. Nothing is written. */
@@ -147,7 +164,13 @@ public class CheckoutService {
         if (quote.couponProblem() != null) {
             throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
         }
-        return new Prepared(bag, quote, delivery, taxProvince, postal, coupon);
+        GiftCardService.Card card = null;
+        BigDecimal applied = BigDecimal.ZERO.setScale(2);
+        if (r.giftCardCode() != null && !r.giftCardCode().isBlank()) {
+            card = giftCards.usable(r.giftCardCode(), "giftCardCode");
+            applied = giftApplied(quote.total(), card.balance());
+        }
+        return new Prepared(bag, quote, delivery, taxProvince, postal, coupon, card, applied, quote.total().subtract(applied));
     }
 
     public QuoteView quote(CartOwner owner, QuoteRequest r) {
@@ -157,7 +180,9 @@ public class CheckoutService {
                 q.shipping(), q.shippingDiscount(),
                 q.taxes().stream().map(t -> new TaxLine(t.type(), t.rate(), t.amount())).toList(), q.tax(), q.total(),
                 p.taxProvince(), q.promotion() == null ? null : q.promotion().name(),
-                q.promotion() == null ? null : q.promotion().discount(), q.couponDiscount());
+                q.promotion() == null ? null : q.promotion().discount(), q.couponDiscount(),
+                p.giftCard() == null ? null : new GiftCardView(p.giftCard().last4(), p.giftCard().balance(), p.giftApplied()),
+                p.amountDue());
     }
 
     /**
@@ -165,9 +190,6 @@ public class CheckoutService {
      * returns the same order and payment, so a double-click creates one order and one charge.
      */
     public StartView start(CartOwner owner, String idempotencyKey, CheckoutRequest r) {
-        if (!provider.configured()) {
-            throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE, "Online payment isn't available right now.");
-        }
         String ownerKey = owner.userId() != null ? "u:" + owner.userId() : owner.guestHash() != null ? "g:" + owner.guestHash() : null;
         if (ownerKey == null) {
             throw new ApiException(ErrorCode.CHECKOUT_CHANGED, "Your bag is empty.");
@@ -176,9 +198,12 @@ public class CheckoutService {
         if (existing.isPresent()) {
             return resume(existing.get());
         }
-        Prepared p = prepare(owner, new QuoteRequest(r.delivery(), r.address(), r.storeId()));
+        Prepared p = prepare(owner, new QuoteRequest(r.delivery(), r.address(), r.storeId(), r.giftCardCode()));
         Quote q = p.quote();
-        if (q.total().compareTo(MIN_CARD_PAYMENT) < 0) {
+        if (p.amountDue().signum() > 0 && !provider.configured()) {
+            throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE, "Online payment isn't available right now.");
+        }
+        if (p.amountDue().signum() > 0 && p.amountDue().compareTo(MIN_CARD_PAYMENT) < 0) {
             throw new ApiException(ErrorCode.CHECKOUT_CHANGED, "Orders under $0.50 can't be paid by card.");
         }
         List<NewLine> lines = new ArrayList<>();
@@ -201,7 +226,8 @@ public class CheckoutService {
                 p.coupon() == null ? null : p.coupon().code(), lines,
                 q.taxes().stream().map(t -> new NewTax(t.type(), t.rate(), t.amount())).toList(),
                 q.promotion() == null ? null : q.promotion().id(), q.promotion() == null ? null : q.promotion().name(),
-                q.promotion() == null ? java.math.BigDecimal.ZERO.setScale(2) : q.promotion().discount());
+                q.promotion() == null ? java.math.BigDecimal.ZERO.setScale(2) : q.promotion().discount(),
+                p.giftCard() == null ? null : p.giftCard().id(), p.giftApplied());
         Placed placed;
         try {
             placed = orders.place(order);
@@ -217,12 +243,15 @@ public class CheckoutService {
     private StartView resume(Placed order) {
         if (!"AWAITING_PAYMENT".equals(order.status())) {
             return new StartView(order.orderNumber(), null, provider.publishableKey(), order.total(), order.currency(),
-                    order.expiresAt(), order.status());
+                    order.expiresAt(), order.status(), order.amountDue());
+        }
+        if (!provider.configured()) {
+            throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE, "Online payment isn't available right now.");
         }
         try {
             String secret = payments.clientSecretFor(order);
             return new StartView(order.orderNumber(), secret, provider.publishableKey(), order.total(), order.currency(),
-                    order.expiresAt(), order.status());
+                    order.expiresAt(), order.status(), order.amountDue());
         } catch (PaymentProviderException e) {
             log.warn("Could not start payment for order {}: {}", order.orderNumber(), e.getMessage());
             throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE,

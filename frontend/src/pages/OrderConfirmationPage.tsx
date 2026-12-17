@@ -87,6 +87,12 @@ export function OrderConfirmationPage() {
             <dt className="font-semibold">{t('checkout.total')}</dt>
             <dd className="font-bold">{formatPrice(o.total)}</dd>
           </div>
+          {o.giftCardAmount > 0 && (
+            <>
+              <Row label={t('checkout.giftCard.line', { last4: o.giftCardLast4 ?? '' })} value={`−${formatPrice(o.giftCardAmount)}`} />
+              <Row label={t('checkout.paidByCard')} value={formatPrice(Math.round((o.total - o.giftCardAmount) * 100) / 100)} />
+            </>
+          )}
         </dl>
         <div className="mt-6 border-t border-line pt-4 text-sm">
           <h3 className="font-semibold">{o.deliveryMethod === 'PICKUP' ? t('confirmation.pickupAt') : t('confirmation.shipTo')}</h3>
