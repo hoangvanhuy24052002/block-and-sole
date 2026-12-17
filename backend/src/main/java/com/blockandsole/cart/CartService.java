@@ -222,7 +222,7 @@ public class CartService {
         if (lines.isEmpty()) {
             throw CouponService.rejected("EMPTY_BAG");
         }
-        Quote quote = pricing.quote(lines, check.rule(), Delivery.STANDARD, null);
+        Quote quote = pricing.quote(lines, check.rule(), Delivery.STANDARD, null, customer(cartId).userId() != null);
         if (quote.couponProblem() != null) {
             throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
         }
@@ -244,10 +244,10 @@ public class CartService {
         Long cartId = find(owner, false).orElse(null);
         List<PriceCalculator.Line> lines = cartId == null ? List.of() : pricingLines(cartId);
         CouponRule rule = cartId == null ? null : usableCoupon(cartId);
-        Quote q = pricing.quote(lines, rule, delivery, province);
+        Quote q = pricing.quote(lines, rule, delivery, province, cartId != null && customer(cartId).userId() != null);
         return new EstimateView(province, delivery.name(), q.subtotal(), q.discount(), q.shipping(), q.shippingDiscount(),
                 q.taxes().stream().map(t -> new CartApi.TaxView(t.type(), t.rate(), t.amount())).toList(), q.tax(),
-                q.total(), q.freeShippingRemaining());
+                q.total(), q.freeShippingRemaining(), promotion(q), q.couponDiscount());
     }
 
     /** After an order is paid: removes the bought sizes from its bag (saved-for-later lines stay) and the code. */
@@ -303,6 +303,11 @@ public class CartService {
             CouponCheck check = coupons.check(couponId, customer(id));
             rule = check.rule();
             problem = check.problem() != null ? check.problem() : view.coupon().problem();
+            if ("BETTER_OFFER".equals(problem)) {
+                // A promotion saves more than this code: the order goes ahead with the promotion only.
+                rule = null;
+                problem = null;
+            }
         }
         return Optional.of(new CheckoutBag(id, owner.userId(), owner.guestHash(), view.readyForCheckout(), lines, rule, problem));
     }
@@ -377,7 +382,7 @@ public class CartService {
         if (cartId == null) {
             BigDecimal zero = BigDecimal.ZERO.setScale(2);
             return new CartView(List.of(), List.of(), 0, zero, zero, "CAD", false, null, MAX_QUANTITY, MAX_LINES,
-                    null, zero, zero, zero, pricing.shippingRates().freeThreshold().setScale(2), zero);
+                    null, zero, zero, zero, pricing.shippingRates().freeThreshold().setScale(2), zero, null, zero);
         }
         String notice = jdbc.sql("SELECT notice FROM cart WHERE id = :id").param("id", cartId)
                 .query(String.class).optional().orElse(null);
@@ -425,7 +430,12 @@ public class CartService {
         return new CartView(bag, saved, count, subtotal, savings, "CAD", ready && !bag.isEmpty(), notice,
                 MAX_QUANTITY, MAX_LINES, summary.coupon(), summary.quote().discount(), summary.quote().shipping(),
                 summary.quote().shippingDiscount(), summary.quote().freeShippingRemaining(),
-                summary.quote().subtotal().subtract(summary.quote().discount()).add(summary.quote().shipping()));
+                summary.quote().subtotal().subtract(summary.quote().discount()).add(summary.quote().shipping()),
+                promotion(summary.quote()), summary.quote().couponDiscount());
+    }
+
+    private static CartApi.PromotionView promotion(Quote q) {
+        return q.promotion() == null ? null : new CartApi.PromotionView(q.promotion().name(), q.promotion().discount());
     }
 
     private record Summary(CouponView coupon, Quote quote) {
@@ -436,16 +446,18 @@ public class CartService {
         List<PriceCalculator.Line> lines = pricingLines(cartId);
         Long couponId = jdbc.sql("SELECT coupon_id FROM cart WHERE id = :id").param("id", cartId)
                 .query(Long.class).optional().orElse(null);
+        CouponCustomer customer = customer(cartId);
+        boolean member = customer.userId() != null;
         if (couponId == null) {
-            return new Summary(null, pricing.quote(lines, null, Delivery.STANDARD, null));
+            return new Summary(null, pricing.quote(lines, null, Delivery.STANDARD, null, member));
         }
-        CouponCheck check = coupons.check(couponId, customer(cartId));
+        CouponCheck check = coupons.check(couponId, customer);
         CouponRule rule = check.rule();
         if (check.problem() != null) {
             return new Summary(new CouponView(rule.code(), rule.description(), check.problem(), null),
-                    pricing.quote(lines, null, Delivery.STANDARD, null));
+                    pricing.quote(lines, null, Delivery.STANDARD, null, member));
         }
-        Quote quote = pricing.quote(lines, rule, Delivery.STANDARD, null);
+        Quote quote = pricing.quote(lines, rule, Delivery.STANDARD, null, member);
         var problem = quote.couponProblem();
         return new Summary(new CouponView(rule.code(), rule.description(), problem == null ? null : problem.code(),
                 problem == null ? null : problem.amount()), quote);

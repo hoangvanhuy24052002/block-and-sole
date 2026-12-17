@@ -105,6 +105,8 @@ export interface AdminOrder {
   subtotal: number;
   discount: number;
   couponCode?: string;
+  promotionName?: string;
+  promotionDiscount?: number;
   shipping: number;
   taxes: { type: string; rate: number; amount: number }[];
   tax: number;

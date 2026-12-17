@@ -31,7 +31,14 @@ public class SettingService {
                 required(values, "store.support-email"),
                 required(values, "store.country"),
                 required(values, "store.currency"),
-                required(values, "store.delivery-note"));
+                required(values, "store.delivery-note"),
+                blankToNull(values.get("store.phone")),
+                blankToNull(values.get("store.address")),
+                Integer.parseInt(values.getOrDefault("returns.window-days", "30").trim()),
+                SOCIAL_NETWORKS.stream()
+                        .filter(n -> blankToNull(values.get("social." + n)) != null)
+                        .map(n -> new SiteInfo.SocialLink(n, values.get("social." + n).trim()))
+                        .toList());
     }
 
     /** A money setting such as a delivery price. Read from PostgreSQL every time: it is one indexed row. */
@@ -45,6 +52,13 @@ public class SettingService {
     @Transactional(readOnly = true)
     public java.util.Optional<String> text(String key) {
         return repository.findById(key).map(Setting::getValue).map(String::trim).filter(v -> !v.isEmpty());
+    }
+
+    /** Social networks in the order the footer shows them. */
+    static final java.util.List<String> SOCIAL_NETWORKS = java.util.List.of("instagram", "tiktok", "youtube", "facebook", "x");
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static String required(Map<String, String> values, String key) {

@@ -336,7 +336,8 @@ class OrderAdminTest {
         assertThat(jdbc.sql("SELECT count(*) FROM refund r JOIN customer_order o ON o.id = r.order_id WHERE o.order_number = :n AND r.status = 'PENDING'")
                 .param("n", number).query(Integer.class).single()).isEqualTo(3);
         provider.failRefunds = false;
-        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now(), claimed_until = NULL WHERE kind = 'REFUND' AND subject = :n AND status = 'PENDING'")
+        // A minute back: the sender compares with the app clock, which may trail the database clock.
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() - interval '1 minute', claimed_until = NULL WHERE kind = 'REFUND' AND subject = :n AND status = 'PENDING'")
                 .param("n", number).update();
         outbox.sendDue();
         assertThat(provider.partialRefunds.stream().filter(r -> r.startsWith("pi_" + number + " ")).toList())

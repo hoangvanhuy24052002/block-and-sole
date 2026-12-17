@@ -162,7 +162,18 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Every staff action audited (order.*, customer.*, staff.*)
 - [x] Tests: backend 203 (10 new: two-box shipping to delivered, store pickup scope and identity check, store stock scope, staff cancel, partial and full refunds with outbox retry, two refunds at once cannot exceed the total, invite and accept, invitation rules, access change and disable, customer suspend and notes; one older two-step test made independent of the 30-second code window); frontend 102 unit (7 new); Playwright 33 (1 new: an admin ships an order in two boxes, refunds part of it, hands over a pickup, suspends and reinstates a customer, invites store staff who accept by email and land on the pickup queue, then disables them; axe clean, screenshots at 1440 and 360)
 
-- [ ] Phase 10: Promotions, gift cards, homepage content, settings, dashboard, analytics
+### Phase 10a: Settings, coupons and promotions admin, homepage and help content ✅ (2026-12-16)
+- [x] Flyway V14: automatic promotions with targets; orders keep the promotion (id, name, discount); homepage section types BANNER and the product lists as rows (renamable, hideable, schedulable); FAQ entries, footer links and policy pages (shipping, returns, privacy, terms) seeded with original draft text; settings for phone, business address, return window and five social links
+- [x] Automatic promotions in pricing: the one that saves the most applies first, then one code; a code that can't be combined loses to a better promotion with the message "already gets a better offer" (`BETTER_OFFER`); a stackable code applies on what is left (D66). Bag, checkout, account and admin orders, and the invoice show the promotion and the code separately
+- [x] Coupons and Promotions (Marketing): lists with status (live, scheduled, paused, ended, used up), paid orders and (promotions) what customers saved; editor with type, value, buy-X-get-Y, minimum spend, dates, members only, releases, stacking, first order, limits, and an "applies to / never these" picker for products, brands and categories; delete only if never used, otherwise pause (D67)
+- [x] Homepage (Marketing): sections in page order with move up/down, add hero (one), editorial or banner, edit text and button (store paths only), show/hide and start/end dates, photo library and upload with alt text, source and licence; product lists can be renamed, hidden or moved but not deleted (D68)
+- [x] Help & footer (Marketing): FAQ entries by topic and footer links by column, with order, hide and delete; plain text only (D69)
+- [x] Settings (System): store details, delivery prices, return window, low-stock level (closes D54), social links; all-or-nothing save with per-field errors and version checks; service status for Stripe, its webhook, email (failures and waiting messages) and image storage without any secrets; policy page editor with "reviewed by a legal adviser" (D70)
+- [x] Storefront: homepage follows the admin order (banner strip, rail titles from the database, a hidden page title when there is no hero); footer with Shop/Help/About columns, phone, address and social links; `/help/faq` and `/help/:slug` policy pages that say "DRAFT: needs legal review" until reviewed
+- [x] Every change audited (coupon.*, promotion.*, section.*, media.upload, faq.*, footer-link.*, page.update, settings.update)
+- [x] Tests: backend 225 (22 new: 7 pricing unit tests for promotions; offer admin, settings and content admin integration tests; one refund outbox test no longer depends on the database and app clocks agreeing); frontend 109 unit (7 new); Playwright 34 (1 new: settings, a promotion seen in a guest's bag, a homepage banner, an FAQ answer, a draft policy page; axe clean, screenshots at 1440 and 360). Playwright now runs one spec at a time (`workers: 1`): the specs share one database, rate limiter and test product, and parallel runs collided
+
+- [ ] Phase 10b: Gift cards (e-gift sold online and issued by admins, paid after tax at checkout), admin dashboard, analytics with CSV
 
 ## Priority 3: Advanced
 - [ ] Phase 11: Returns and exchanges
@@ -176,13 +187,14 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Phase 17: Production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist
 
 ## Carried forward (open items from earlier phases)
-- [ ] Admin overview dashboard (KPI cards, sales chart, top products, low stock, as in admin.png): Phase 10 with analytics (D46).
-- [ ] Low-stock threshold is changed in the database for now (`inventory.low-stock-threshold`); the Settings screen comes in Phase 10 (D54).
+- [ ] Admin overview dashboard (KPI cards, sales chart, top products, low stock, as in admin.png): Phase 10b with analytics (D46). Admins still land on Orders until then.
+- [ ] Policy pages (shipping, returns, privacy, terms) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
+- [ ] Homepage text and rail titles live in the database in English only; French content comes with Phase 16.
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
 - [ ] Old shop addresses after a brand or category slug change are not redirected: Phase 16 (D48).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
-- [ ] Main storefront bundle is ~530 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
+- [ ] Main storefront bundle is ~530 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9, ~536 kB after 10a: footer and help content). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
 - [ ] Direct signed uploads from the browser to Cloudinary (owner's choice in 7b: through the server for now; D51, D18).
 - [ ] Product images in the e2e journey are generated solid-colour PNGs; each run leaves one archived "E2E Shoe" product in the dev database (archived products are hidden from the shop and cannot be deleted once stocked).
 - [ ] Partial cancellation of single items: Phase 11 with returns (D41). Until then staff refund part of an order (D61).

@@ -399,6 +399,40 @@ Store staff (`pickup.manage` without `order.view`) see and act on pickup orders 
 
 `POST /api/v1/auth/invitations/accept` (public): `{token, password}` sets the password and confirms the email; a used or expired link → 400 `TOKEN_INVALID`. Sign-in follows, with two-step set-up.
 
+### Admin: coupons and promotions (Phase 10a): needs `pricing.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/coupons?q&status&page&pageSize`, `GET /api/v1/admin/promotions?…` | Rows with rule, dates, `status` (LIVE, SCHEDULED, PAUSED, ENDED, USED_UP for codes), `timesUsed`, `paidUses`, `discountGiven` (promotions) |
+| `GET …/coupons/{id}`, `GET …/promotions/{id}` | Everything the editor needs, with `targets` `[{type, id, name, excluded}]` and `deletable` |
+| `POST …/coupons`, `PUT …/coupons/{id}` | `{code, description, type (PERCENT, FIXED, FREE_SHIPPING, BUY_X_GET_Y), value?, buyQuantity?, getQuantity?, startsAt?, endsAt?, totalLimit?, perCustomerLimit?, minSpend?, firstOrderOnly, membersOnly, includeReleases, stackable, active, targets, version?}`; duplicate code → 400 on `code` |
+| `POST …/promotions`, `PUT …/promotions/{id}` | Same rule fields with `name` and optional `description`; no limits or stacking |
+| `DELETE …/coupons/{id}`, `DELETE …/promotions/{id}` | `{version}`; used → 409 `IN_USE` |
+| `GET /api/v1/admin/offer-targets?type=PRODUCT\|BRAND\|CATEGORY&q` | Up to 20 matches for the picker |
+
+Bag, estimate and checkout quote now include `promotion {name, discount}` (or `promotionName`, `promotionDiscount`) and `couponDiscount`; `discount` stays the total of both. Orders add `promotionName` and `promotionDiscount`. A code beaten by a promotion has problem `BETTER_OFFER`.
+
+### Admin: homepage, FAQ and footer (Phase 10a): needs `content.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/content/sections` | In page order, with `status` (LIVE, SCHEDULED, ENDED, HIDDEN), `primary` photo and `deletable` (product lists: false) |
+| `POST …/sections`, `PUT …/sections/{id}`, `DELETE …/sections/{id}` | Create HERO (one), EDITORIAL or BANNER; fields not used by the type are cleared; `ctaHref` a store path; delete a product list → 409 |
+| `PUT …/sections/order` | `{ids}`: every section, in the new order |
+| `GET …/content/media`, `POST …/content/media` (multipart `file`, `alt`, `source`, `licence`, `credit?`, `creditUrl?` https) | Photo library (60 newest) and upload |
+| `GET/POST …/content/faq`, `PUT/DELETE …/content/faq/{id}`, `PUT …/content/faq/order` | `{topic (ORDERS, SHIPPING, PAYMENT, RETURNS, SIZING, PRODUCTS, ACCOUNT), question, answer, visible, version?}`; order is within one topic |
+| `GET/POST …/content/footer-links`, `PUT/DELETE …/{id}`, `PUT …/footer-links/order` | `{column (SHOP, HELP, ABOUT), label, href, visible, version?}`; at most 12 per column |
+
+Public: `GET /api/v1/content/faq` (topics with visible entries), `GET /api/v1/content/footer` (columns with visible links), `GET /api/v1/content/pages/{slug}` (`{slug, title, body, legalReviewed, updatedAt}`, unknown → 404). `GET /api/v1/site` adds `phone`, `address`, `returnWindowDays` and `social [{network, url}]`.
+
+### Admin: settings and policy pages (Phase 10a): needs `settings.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/settings` | `settings [{key, group, kind, value, description, required, maxLength, min?, max?, version}]` and `integrations` (states only, no secrets) |
+| `PUT /api/v1/admin/settings` | `{changes: [{key, value, version}]}`; all or nothing; errors use the key as `field`; stale → 409 |
+| `GET /api/v1/admin/pages`, `PUT /api/v1/admin/pages/{slug}` | `{title, body, legalReviewed, version}` |
+
 ### Admin: audit log (Phase 7a): needs `audit.view`
 
 | Endpoint | Notes |

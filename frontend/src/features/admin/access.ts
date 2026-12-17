@@ -6,7 +6,7 @@ import type { SessionUser } from '@/features/auth/types';
  */
 export const ADMIN_PAGE_PERMISSIONS: readonly string[] = [
   'order.view', 'pickup.manage', 'product.manage', 'review.moderate', 'stock.view', 'transfer.manage', 'supplier.manage',
-  'warehouse.manage', 'customer.manage', 'staff.manage', 'audit.view',
+  'warehouse.manage', 'customer.manage', 'staff.manage', 'audit.view', 'pricing.manage', 'content.manage', 'settings.manage',
 ];
 
 export function hasPermission(user: SessionUser | undefined, permission: string): boolean {

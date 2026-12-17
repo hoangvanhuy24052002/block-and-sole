@@ -48,7 +48,12 @@ public final class CartApi {
     public record CartView(List<CartLine> items, List<CartLine> savedForLater, int itemCount, BigDecimal subtotal,
                            BigDecimal savings, String currency, boolean readyForCheckout, String notice,
                            int maxQuantity, int maxLines, CouponView coupon, BigDecimal discount, BigDecimal shipping,
-                           BigDecimal shippingDiscount, BigDecimal freeShippingRemaining, BigDecimal estimatedTotal) {
+                           BigDecimal shippingDiscount, BigDecimal freeShippingRemaining, BigDecimal estimatedTotal,
+                           PromotionView promotion, BigDecimal couponDiscount) {
+    }
+
+    /** The automatic promotion on the bag. {@code discount} is zero for a free-delivery offer. */
+    public record PromotionView(String name, BigDecimal discount) {
     }
 
     /** A code to put on the bag. */
@@ -70,6 +75,7 @@ public final class CartApi {
     /** Delivery and tax for a destination province, worked out by the server. */
     public record EstimateView(String province, String delivery, BigDecimal subtotal, BigDecimal discount,
                                BigDecimal shipping, BigDecimal shippingDiscount, List<TaxView> taxes, BigDecimal tax,
-                               BigDecimal total, BigDecimal freeShippingRemaining) {
+                               BigDecimal total, BigDecimal freeShippingRemaining, PromotionView promotion,
+                               BigDecimal couponDiscount) {
     }
 }

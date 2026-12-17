@@ -55,8 +55,12 @@ export function BagSummary({ cart }: { cart: CartView }) {
       <dl className="flex flex-col gap-2 text-sm">
         <Row label={t('bag.subtotalItems', { count: cart.itemCount })} value={formatPrice(cart.subtotal)} />
         {cart.savings > 0 && <Row label={t('bag.savings')} value={`−${formatPrice(cart.savings)}`} tone="sale" />}
-        {discountActive && cart.discount > 0 && (
-          <Row label={t('bag.coupon.discount', { code: coupon.code })} value={`−${formatPrice(cart.discount)}`} tone="sale" />
+        {cart.promotion && (
+          <Row label={t('bag.promotion', { name: cart.promotion.name })} tone="sale"
+            value={cart.promotion.discount > 0 ? `−${formatPrice(cart.promotion.discount)}` : t('bag.delivery.free')} />
+        )}
+        {discountActive && cart.couponDiscount > 0 && (
+          <Row label={t('bag.coupon.discount', { code: coupon.code })} value={`−${formatPrice(cart.couponDiscount)}`} tone="sale" />
         )}
         <Row label={t('bag.delivery.standard')}
           value={cart.shipping === 0 ? t('bag.delivery.free') : formatPrice(cart.shipping)} />

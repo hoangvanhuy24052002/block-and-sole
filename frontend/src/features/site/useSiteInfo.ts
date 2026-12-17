@@ -10,6 +10,11 @@ export interface SiteInfo {
   country: string;
   currency: string;
   deliveryNote: string;
+  phone?: string;
+  address?: string;
+  returnWindowDays: number;
+  /** Social pages the store has set up, in a fixed order. */
+  social: Array<{ network: 'instagram' | 'tiktok' | 'youtube' | 'facebook' | 'x'; url: string }>;
 }
 
 export const siteInfoQuery = {

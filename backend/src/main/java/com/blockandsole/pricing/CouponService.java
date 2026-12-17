@@ -59,7 +59,7 @@ public class CouponService {
     private record Row(long id, String code, String description, String type, BigDecimal value, Integer buy,
                        Integer get, Instant startsAt, Instant endsAt, Integer totalLimit, Integer perCustomerLimit,
                        BigDecimal minSpend, boolean firstOrderOnly, boolean membersOnly, boolean includeReleases,
-                       boolean active, int timesUsed) {
+                       boolean active, int timesUsed, boolean stackable) {
     }
 
     /** The id of an existing coupon with this code, whatever its state. Codes ignore case and spaces. */
@@ -183,7 +183,7 @@ public class CouponService {
         return jdbc.sql("""
                         SELECT id, code, description, type, value, buy_quantity, get_quantity, starts_at, ends_at,
                                total_limit, per_customer_limit, min_spend, first_order_only, members_only,
-                               include_releases, active, times_used
+                               include_releases, active, times_used, stackable
                         FROM coupon WHERE id = :id""")
                 .param("id", id)
                 .query((rs, n) -> new Row(rs.getLong("id"), rs.getString("code"), rs.getString("description"),
@@ -192,7 +192,8 @@ public class CouponService {
                         instant(rs.getTimestamp("ends_at")), (Integer) rs.getObject("total_limit"),
                         (Integer) rs.getObject("per_customer_limit"), rs.getBigDecimal("min_spend"),
                         rs.getBoolean("first_order_only"), rs.getBoolean("members_only"),
-                        rs.getBoolean("include_releases"), rs.getBoolean("active"), rs.getInt("times_used")))
+                        rs.getBoolean("include_releases"), rs.getBoolean("active"), rs.getInt("times_used"),
+                        rs.getBoolean("stackable")))
                 .optional();
     }
 
@@ -202,7 +203,7 @@ public class CouponService {
                 .query((rs, n) -> new Target(rs.getString("target_type"), rs.getLong("target_id"), rs.getBoolean("excluded")))
                 .list();
         return new CouponRule(row.id(), row.code(), row.description(), row.type(), row.value(), row.buy(), row.get(),
-                row.minSpend(), row.includeReleases(), targets);
+                row.minSpend(), row.includeReleases(), targets, row.stackable());
     }
 
     public static ApiException rejected(String problem) {
@@ -232,6 +233,7 @@ public class CouponService {
             case "MIN_SPEND" -> "Your bag doesn't reach this code's minimum spend yet.";
             case "NEEDS_MORE_ITEMS" -> "Add more eligible items to use this code.";
             case "EMPTY_BAG" -> "Add something to your bag before using a code.";
+            case "BETTER_OFFER" -> "Your bag already gets a better offer that can't be combined with this code.";
             default -> "This code isn't valid.";
         };
     }

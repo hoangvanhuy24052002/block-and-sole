@@ -64,6 +64,11 @@ public class InvoiceService {
             w.textRight(w.regular, 9, settings.text("store.support-email").orElse(""));
             w.down(12);
             w.textRight(w.regular, 9, settings.text("store.tax-number").orElse(""));
+            var address = settings.text("store.address");
+            if (address.isPresent()) {
+                w.down(12);
+                w.textRight(w.regular, 9, w.fit(address.get(), 300, 9));
+            }
             w.down(28);
 
             w.label("Invoice number", "INV-" + o.orderNumber());
@@ -121,8 +126,13 @@ public class InvoiceService {
 
             w.ensure(140);
             w.total("Subtotal", money(o.subtotal()), false);
-            if (o.discount().signum() > 0) {
-                w.total(o.couponCode() == null ? "Discount" : "Discount (" + o.couponCode() + ")", "-" + money(o.discount()), false);
+            BigDecimal promotion = o.promotionDiscount() == null ? BigDecimal.ZERO : o.promotionDiscount();
+            if (promotion.signum() > 0) {
+                w.total(w.fit("Promotion (" + o.promotionName() + ")", 200, 10), "-" + money(promotion), false);
+            }
+            BigDecimal couponPart = o.discount().subtract(promotion);
+            if (couponPart.signum() > 0) {
+                w.total(o.couponCode() == null ? "Discount" : "Discount (" + o.couponCode() + ")", "-" + money(couponPart), false);
             }
             w.total("Delivery", o.shipping().signum() == 0 ? "Free" : money(o.shipping()), false);
             for (TaxView t : o.taxes()) {

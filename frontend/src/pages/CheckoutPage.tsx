@@ -252,8 +252,12 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
           </ul>
           <dl className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
             <SummaryRow label={t('checkout.subtotal')} value={formatPrice(bag.subtotal)} />
-            {bag.discount > 0 && bag.coupon && !bag.coupon.problem && (
-              <SummaryRow label={t('bag.coupon.discount', { code: bag.coupon.code })} value={`−${formatPrice(bag.discount)}`} sale />
+            {bag.promotion && (
+              <SummaryRow label={t('bag.promotion', { name: bag.promotion.name })} sale
+                value={bag.promotion.discount > 0 ? `−${formatPrice(bag.promotion.discount)}` : t('bag.delivery.free')} />
+            )}
+            {bag.couponDiscount > 0 && bag.coupon && !bag.coupon.problem && (
+              <SummaryRow label={t('bag.coupon.discount', { code: bag.coupon.code })} value={`−${formatPrice(bag.couponDiscount)}`} sale />
             )}
             {quote.data ? (
               <>

@@ -354,6 +354,12 @@ erDiagram
 - `outbox_message` kind adds REFUND (one task per refund; the idempotency key sent to Stripe is `bs-refund-{id}`).
 - `shipment.created_by`: the staff member who shipped the box.
 
+## Promotions and site content (Phase 10a)
+- `promotion` and `promotion_target`: same rule columns as coupons without code, limits or stacking. `customer_order.promotion_id` (ON DELETE RESTRICT), `promotion_name` and `promotion_discount` (never more than `discount`).
+- `content_section.section_type` adds BANNER and the product lists (NEW_ARRIVALS, CATEGORIES, TRENDING, UPCOMING, BRANDS, SALE); one row per type except EDITORIAL and BANNER (partial unique index).
+- `faq_entry` (topic, question, answer, position, visible, version), `footer_link` (column, label, href, position, visible, version), `content_page` (slug shipping, returns, privacy or terms; title, body, `legal_reviewed`, version).
+- New settings: `store.phone`, `store.address`, `returns.window-days`, `social.instagram`, `social.tiktok`, `social.youtube`, `social.facebook`, `social.x`.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -385,4 +391,5 @@ erDiagram
 | V11 `product_admin` | Image deletion tracking for delayed file clean-up, brand logo columns with a required permission note, product list index |
 | V12 `inventory_admin` | Adjustment reason and note on stock movements, low-stock setting, transfers, suppliers, purchase orders |
 | V13 `orders_people_admin` | Invited, suspended and disabled accounts with reasons, staff store assignment, invitation tokens, order and customer notes, refunds and refunded totals, refund outbox tasks, who shipped each box |
+| V14 `promotions_content_settings` | Automatic promotions and targets, promotion on orders, banner and product-list homepage sections, FAQ entries, footer links, policy pages, phone, address, return window and social settings |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

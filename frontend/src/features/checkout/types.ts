@@ -33,6 +33,9 @@ export interface QuoteView {
   subtotal: number;
   discount: number;
   couponCode?: string;
+  promotionName?: string;
+  promotionDiscount?: number;
+  couponDiscount: number;
   shipping: number;
   shippingDiscount: number;
   taxes: TaxLine[];
@@ -92,6 +95,8 @@ export interface OrderView {
   subtotal: number;
   discount: number;
   couponCode?: string;
+  promotionName?: string;
+  promotionDiscount?: number;
   shipping: number;
   taxes: TaxLine[];
   tax: number;

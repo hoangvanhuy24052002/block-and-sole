@@ -36,7 +36,7 @@ Feature packages from the spec (`catalog`, `search`, `inventory`, `cart`, `check
 5. Exceptions → `GlobalExceptionHandler` → `application/problem+json`.
 
 ### Caching
-Redis cache manager, JSON values, prefix `bs:cache:`. Every cache has a TTL (`CacheConfig.CACHE_TTLS`, default 10 min). The cache manager is transaction-aware, so evictions happen after commit. `CacheErrorHandler` logs failures and falls through to PostgreSQL.
+Redis cache manager, JSON values, prefix `bs:cache:`. Every cache has a TTL from its `CacheDefinition` bean (usually 10 min; the homepage 1 min so scheduled sections appear on time). The cache manager is transaction-aware, so evictions happen after commit. `CacheErrorHandler` logs failures and falls through to PostgreSQL.
 
 ### Observability
 Actuator `health` (liveness/readiness probes; db and redis), `metrics`, `prometheus`. ECS-structured JSON logs (with `requestId`) by default; readable logs in the `dev` profile.

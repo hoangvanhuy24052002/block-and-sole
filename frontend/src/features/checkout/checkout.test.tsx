@@ -21,13 +21,13 @@ const BAG: CartView = {
     state: 'AVAILABLE', savedForLater: false,
   }],
   savedForLater: [], itemCount: 1, subtotal: 120, savings: 0, currency: 'CAD', readyForCheckout: true, maxQuantity: 10,
-  maxLines: 50, discount: 0, shipping: 0, shippingDiscount: 0, freeShippingRemaining: 0, estimatedTotal: 120,
+  maxLines: 50, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 0, freeShippingRemaining: 0, estimatedTotal: 120,
 };
 
 const OPTIONS: OptionsView = { paymentsAvailable: true, standardPrice: 9.99, freeThreshold: 99, expressPrice: 19.99,
   stores: [{ id: 7, name: 'Block & Sole Queen West', city: 'Toronto', province: 'ON' }] };
 
-const QUOTE: QuoteView = { subtotal: 120, discount: 0, shipping: 0, shippingDiscount: 9.99,
+const QUOTE: QuoteView = { subtotal: 120, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 9.99,
   taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, taxProvince: 'ON' };
 
 const ORDER: OrderView = {

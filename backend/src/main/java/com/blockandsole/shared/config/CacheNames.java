@@ -12,6 +12,9 @@ public final class CacheNames {
     public static final String SEARCH_SUGGEST = "search-suggest";
     public static final String POPULAR_SEARCHES = "search-popular";
     public static final String HOME = "content-home";
+    public static final String FAQ = "content-faq";
+    public static final String FOOTER = "content-footer";
+    public static final String PAGE = "content-page";
 
     private CacheNames() {
     }

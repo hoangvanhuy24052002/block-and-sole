@@ -26,7 +26,8 @@ public final class OrderApi {
                            String line1, String line2, String city, String province, String postalCode,
                            Long pickupLocationId, String taxProvince, BigDecimal subtotal, BigDecimal discount,
                            BigDecimal shipping, BigDecimal tax, BigDecimal total, Long couponId, String couponCode,
-                           List<NewLine> lines, List<NewTax> taxes) {
+                           List<NewLine> lines, List<NewTax> taxes, Long promotionId, String promotionName,
+                           BigDecimal promotionDiscount) {
     }
 
     /** A placed (or, for a repeated request, existing) order. {@code providerRef} is set once payment started. */
@@ -60,7 +61,8 @@ public final class OrderApi {
      */
     public record OrderView(String orderNumber, String status, String paymentStatus, String email, String firstName,
                             String deliveryMethod, List<String> address, String pickupStore, List<ItemView> items,
-                            BigDecimal subtotal, BigDecimal discount, String couponCode, BigDecimal shipping,
+                            BigDecimal subtotal, BigDecimal discount, String couponCode, String promotionName,
+                            BigDecimal promotionDiscount, BigDecimal shipping,
                             List<TaxView> taxes, BigDecimal tax, BigDecimal total, String currency, Instant createdAt,
                             Instant paidAt, Instant expiresAt, Instant cancelledAt, boolean cancellable,
                             boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments) {

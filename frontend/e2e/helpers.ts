@@ -72,6 +72,13 @@ export function sql(statement: string) {
     '-d', process.env.DB_NAME ?? 'blockandsole', '-v', 'ON_ERROR_STOP=1', '-c', statement], { cwd: '..', stdio: 'pipe' });
 }
 
+/** Runs a query and returns its rows, one per line, columns joined by |. */
+export function sqlRows(query: string): string[] {
+  const out = execFileSync('docker', ['compose', 'exec', '-T', 'postgres', 'psql', '-U', process.env.DB_USERNAME ?? 'blockandsole',
+    '-d', process.env.DB_NAME ?? 'blockandsole', '-At', '-v', 'ON_ERROR_STOP=1', '-c', query], { cwd: '..', stdio: 'pipe' });
+  return out.toString('utf8').split(/\r?\n/).filter((line) => line !== '');
+}
+
 /** The authenticator-app code for a base32 key (RFC 6238: SHA-1, 30 s, 6 digits), `offset` steps from now. */
 export function totp(key: string, offset = 0): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';

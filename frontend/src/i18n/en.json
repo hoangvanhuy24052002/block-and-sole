@@ -15,13 +15,6 @@
   },
   "home": {
     "title": "Sneakers and footwear for Canada",
-    "newArrivals": "New arrivals",
-    "shopByCategory": "Shop by category",
-    "trending": "Trending now",
-    "trendingIntro": "Picked by our team this week.",
-    "upcoming": "Upcoming releases",
-    "featuredBrands": "Featured brands",
-    "specialOffers": "Special offers",
     "viewAll": "View all"
   },
   "footer": {
@@ -29,7 +22,22 @@
     "copyright": "© {{year}} Block & Sole. Prices in {{currency}}.",
     "unavailable": "Store details are temporarily unavailable.",
     "help": "Help",
-    "trackOrder": "Track an order"
+    "trackOrder": "Track an order",
+    "phone": "Or call",
+    "newTab": "(opens in a new tab)",
+    "social": "Follow us",
+    "networks": {
+      "instagram": "Instagram",
+      "tiktok": "TikTok",
+      "youtube": "YouTube",
+      "facebook": "Facebook",
+      "x": "X"
+    },
+    "columns": {
+      "SHOP": "Shop",
+      "HELP": "Help",
+      "ABOUT": "About"
+    }
   },
   "errors": {
     "notFoundTitle": "Page not found",
@@ -580,12 +588,14 @@
         "INACTIVE": "This code is no longer available.",
         "USED_UP": "This code has been fully used.",
         "SIGN_IN_REQUIRED": "Sign in to use this code.",
-        "LIMIT_REACHED": "You’ve already used this code."
+        "LIMIT_REACHED": "You’ve already used this code.",
+        "BETTER_OFFER": "Your bag already gets a better offer that can’t be combined with this code."
       }
     },
     "checkout": "Checkout",
     "checkoutBlocked": "Fix the items marked in your bag to check out.",
-    "buyNow": "Buy now"
+    "buyNow": "Buy now",
+    "promotion": "Offer: {{name}}"
   },
   "checkout": {
     "title": "Checkout",
@@ -724,7 +734,8 @@
     "cancelUnpaid": "We'll cancel the whole order. You have not been charged.",
     "cancelHelp": "You can cancel until the order is packed. This can't be undone.",
     "keep": "Keep order",
-    "confirmCancel": "Cancel order"
+    "confirmCancel": "Cancel order",
+    "discount": "Discount"
   },
   "track": {
     "title": "Track your order",
@@ -830,5 +841,22 @@
       "deleteConfirm": "Delete for good?",
       "deleteYes": "Delete"
     }
+  },
+  "help": {
+    "faqTitle": "Frequently asked questions",
+    "faqIntro": "Quick answers about orders, delivery, returns and sizing. Still stuck? Email our support team.",
+    "faqEmpty": "There are no questions here yet.",
+    "topics": {
+      "ORDERS": "Orders",
+      "SHIPPING": "Delivery",
+      "PAYMENT": "Payment",
+      "RETURNS": "Returns",
+      "SIZING": "Sizing",
+      "PRODUCTS": "Products",
+      "ACCOUNT": "Your account"
+    },
+    "loading": "Help",
+    "updated": "Last updated {{date}}",
+    "draft": "DRAFT: needs legal review. This text is a placeholder and is not yet our final policy."
   }
 }

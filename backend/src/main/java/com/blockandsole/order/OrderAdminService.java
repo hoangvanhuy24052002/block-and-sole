@@ -628,6 +628,7 @@ public class OrderAdminService {
                             address(rs), storeId == null ? null : new Store(storeId, rs.getString("store_name"),
                             rs.getString("store_city")),
                             items, rs.getBigDecimal("subtotal"), rs.getBigDecimal("discount"), rs.getString("coupon_code"),
+                            rs.getString("promotion_name"), rs.getBigDecimal("promotion_discount"),
                             rs.getBigDecimal("shipping"), taxes, rs.getBigDecimal("tax"), rs.getBigDecimal("total"),
                             rs.getBigDecimal("refunded_total"), refundable, rs.getString("currency"),
                             rs.getTimestamp("created_at").toInstant(), paid == null ? null : paid.toInstant(), boxes,

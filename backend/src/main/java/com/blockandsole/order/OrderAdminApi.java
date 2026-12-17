@@ -71,7 +71,8 @@ public final class OrderAdminApi {
 
     public record OrderView(String orderNumber, String status, String paymentStatus, String deliveryMethod,
                             Customer customer, List<String> shippingAddress, Store pickupStore, List<Item> items,
-                            BigDecimal subtotal, BigDecimal discount, String couponCode, BigDecimal shipping,
+                            BigDecimal subtotal, BigDecimal discount, String couponCode, String promotionName,
+                            BigDecimal promotionDiscount, BigDecimal shipping,
                             List<TaxView> taxes, BigDecimal tax, BigDecimal total, BigDecimal refundedTotal,
                             BigDecimal refundable, String currency, Instant createdAt, Instant paidAt,
                             List<Shipment> shipments, List<Refund> refunds, List<Note> notes, List<Event> history,

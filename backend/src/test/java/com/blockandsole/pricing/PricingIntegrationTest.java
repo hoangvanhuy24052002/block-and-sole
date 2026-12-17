@@ -134,7 +134,7 @@ class PricingIntegrationTest {
                         """).param("code", CatalogueFixtures.unique("ST")).query(Long.class).single();
         String province = pricing.storeProvince(store);
         Quote q = pricing.quote(List.of(new Line(1, 1, brand, Set.of(), "FOOTWEAR_CHILD", false, new BigDecimal("60.00"), 1)),
-                null, Delivery.PICKUP, province);
+                null, Delivery.PICKUP, province, false);
         assertThat(q.taxes()).extracting(PriceCalculator.TaxLine::type).containsExactly("GST", "PST");
         assertThat(q.taxes().get(0).amount()).isEqualByComparingTo("3.00");
         assertThat(q.taxes().get(1).amount()).isEqualByComparingTo("0.00");

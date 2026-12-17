@@ -44,8 +44,12 @@ export interface CartView {
   maxLines: number;
   /** The code on the bag; absent when there is none. */
   coupon?: CouponView;
-  /** The coupon's discount. */
+  /** Everything taken off the items: the automatic promotion plus the code. */
   discount: number;
+  /** The automatic promotion the bag gets, if any (its discount excludes free delivery). */
+  promotion?: PromotionView;
+  /** The code's part of {@link discount}. */
+  couponDiscount: number;
   /** Standard delivery after the free threshold and any free-delivery code. */
   shipping: number;
   shippingDiscount: number;
@@ -57,7 +61,12 @@ export interface CartView {
 
 export type CouponProblem =
   | 'NOT_ELIGIBLE' | 'MIN_SPEND' | 'NEEDS_MORE_ITEMS' | 'EXPIRED' | 'NOT_STARTED'
-  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED';
+  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED' | 'BETTER_OFFER';
+
+export interface PromotionView {
+  name: string;
+  discount: number;
+}
 
 export interface CouponView {
   code: string;
@@ -86,4 +95,6 @@ export interface EstimateView {
   tax: number;
   total: number;
   freeShippingRemaining: number;
+  promotion?: PromotionView;
+  couponDiscount: number;
 }

@@ -226,9 +226,12 @@ function ItemsPanel({ order }: { order: AdminOrder }) {
       </div>
       <dl className="grid gap-1 border-t border-line p-4 text-sm sm:ml-auto sm:w-80">
         <Row label={t('admin.orders.subtotal')} value={formatMoney(order.subtotal)} />
-        {order.discount > 0 && (
+        {order.promotionName && (order.promotionDiscount ?? 0) > 0 && (
+          <Row label={t('admin.orders.promotion', { name: order.promotionName })} value={`−${formatMoney(order.promotionDiscount ?? 0)}`} />
+        )}
+        {Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100 > 0 && (
           <Row label={order.couponCode ? t('admin.orders.discountCode', { code: order.couponCode }) : t('admin.orders.discount')}
-            value={`−${formatMoney(order.discount)}`} />
+            value={`−${formatMoney(Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100)}`} />
         )}
         <Row label={t('admin.orders.shipping')} value={order.shipping > 0 ? formatMoney(order.shipping) : t('admin.orders.free')} />
         {order.taxes.map((tax) => (

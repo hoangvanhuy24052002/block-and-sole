@@ -198,4 +198,104 @@ class PriceCalculatorTest {
         assertThat(q.total()).isEqualByComparingTo("0.00");
         assertThat(q.shipping()).isEqualByComparingTo("0.00");
     }
+
+    // --- automatic promotions (Phase 10a, D66) ----------------------------------------------------
+
+    static CouponRule promotion(long id, String name, String type, String value, String minSpend, List<Target> targets) {
+        return new CouponRule(id, null, name, type, m(value), null, null, m(minSpend), false, targets);
+    }
+
+    static CouponRule stackable(CouponRule c) {
+        return new CouponRule(c.id(), c.code(), c.description(), c.type(), c.value(), c.buyQuantity(), c.getQuantity(),
+                c.minSpend(), c.includeReleases(), c.targets(), true);
+    }
+
+    static Quote quote(List<Line> lines, CouponRule coupon, List<CouponRule> promotions) {
+        return PriceCalculator.calculate(new Input(lines, coupon, Delivery.STANDARD, RATES, ON, promotions));
+    }
+
+    @Test
+    void aPromotionAppliesWithoutACodeAndIsSpreadOverItsLines() {
+        Quote q = quote(List.of(line(1, "60.00", 1), line(2, "40.00", 1)), null,
+                List.of(promotion(7, "Spring 20", "PERCENT", "20", "0", List.of())));
+        assertThat(q.promotion()).isNotNull();
+        assertThat(q.promotion().name()).isEqualTo("Spring 20");
+        assertThat(q.promotion().discount()).isEqualByComparingTo("20.00");
+        assertThat(q.discount()).isEqualByComparingTo("20.00");
+        assertThat(q.couponDiscount()).isEqualByComparingTo("0.00");
+        assertThat(q.lines().get(0).discount()).isEqualByComparingTo("12.00");
+        assertThat(q.lines().get(1).discount()).isEqualByComparingTo("8.00");
+    }
+
+    @Test
+    void theBestOfSeveralPromotionsApplies() {
+        Quote q = quote(List.of(line(1, "100.00", 1)), null, List.of(
+                promotion(1, "Ten off", "FIXED", "10", "0", List.of()),
+                promotion(2, "Fifteen percent", "PERCENT", "15", "0", List.of()),
+                promotion(3, "Big spenders", "PERCENT", "50", "500", List.of())));
+        assertThat(q.promotion().id()).isEqualTo(2);
+        assertThat(q.discount()).isEqualByComparingTo("15.00");
+    }
+
+    @Test
+    void aPromotionLimitedToABrandLeavesOtherItemsAlone() {
+        Line other = new Line(2, 2, 99, Set.of(10L), "FOOTWEAR_ADULT", false, m("50.00"), 1);
+        Quote q = quote(List.of(line(1, "50.00", 1), other), null,
+                List.of(promotion(1, "Brand week", "PERCENT", "10", "0", List.of(new Target("BRAND", 1, false)))));
+        assertThat(q.lines().get(0).discount()).isEqualByComparingTo("5.00");
+        assertThat(q.lines().get(1).discount()).isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void aStackableCouponWorksOnWhatThePromotionLeft() {
+        Quote q = quote(List.of(line(1, "100.00", 1)), stackable(percent("10")),
+                List.of(promotion(1, "Twenty", "PERCENT", "20", "0", List.of())));
+        // 20% of 100 = 20, then 10% of the 80 left = 8.
+        assertThat(q.promotion().discount()).isEqualByComparingTo("20.00");
+        assertThat(q.couponDiscount()).isEqualByComparingTo("8.00");
+        assertThat(q.discount()).isEqualByComparingTo("28.00");
+        assertThat(q.couponProblem()).isNull();
+    }
+
+    @Test
+    void aCodeThatCannotBeCombinedGivesTheCustomerTheBetterOfTheTwo() {
+        List<CouponRule> twenty = List.of(promotion(1, "Twenty", "PERCENT", "20", "0", List.of()));
+        // The promotion saves more: the code gives nothing and says why.
+        Quote promoWins = quote(List.of(line(1, "100.00", 1)), percent("10"), twenty);
+        assertThat(promoWins.promotion()).isNotNull();
+        assertThat(promoWins.discount()).isEqualByComparingTo("20.00");
+        assertThat(promoWins.couponProblem().code()).isEqualTo("BETTER_OFFER");
+        // The code saves more: the promotion is left out.
+        Quote codeWins = quote(List.of(line(1, "100.00", 1)), percent("30"), twenty);
+        assertThat(codeWins.promotion()).isNull();
+        assertThat(codeWins.discount()).isEqualByComparingTo("30.00");
+        assertThat(codeWins.couponProblem()).isNull();
+        // A tie goes to the code the customer entered.
+        Quote tie = quote(List.of(line(1, "100.00", 1)), percent("20"), twenty);
+        assertThat(tie.promotion()).isNull();
+        assertThat(tie.couponDiscount()).isEqualByComparingTo("20.00");
+    }
+
+    @Test
+    void aFreeDeliveryPromotionCountsWhatItSavesOnDelivery() {
+        Quote q = quote(List.of(line(1, "50.00", 1)), null,
+                List.of(promotion(1, "Free delivery weekend", "FREE_SHIPPING", "0", "0", List.of())));
+        assertThat(q.promotion().name()).isEqualTo("Free delivery weekend");
+        assertThat(q.promotion().discount()).isEqualByComparingTo("0.00");
+        assertThat(q.shipping()).isEqualByComparingTo("0.00");
+        assertThat(q.shippingDiscount()).isEqualByComparingTo("9.99");
+        // Above the free-delivery threshold it saves nothing, so it does not apply.
+        Quote over = quote(List.of(line(1, "120.00", 1)), null,
+                List.of(promotion(1, "Free delivery weekend", "FREE_SHIPPING", "0", "0", List.of())));
+        assertThat(over.promotion()).isNull();
+    }
+
+    @Test
+    void aCouponsMinimumSpendIsJudgedBeforeThePromotion() {
+        CouponRule fiftyMinimum = stackable(coupon("FIXED", "5", null, null, "100", List.of()));
+        Quote q = quote(List.of(line(1, "100.00", 1)), fiftyMinimum,
+                List.of(promotion(1, "Twenty", "PERCENT", "20", "0", List.of())));
+        assertThat(q.couponProblem()).isNull();
+        assertThat(q.discount()).isEqualByComparingTo("25.00");
+    }
 }

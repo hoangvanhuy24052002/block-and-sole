@@ -15,7 +15,7 @@ const SHELL = { '/site': SITE, '/navigation': NAVIGATION, '/search/popular': { s
   '/auth/session': ANONYMOUS };
 const PRODUCT_ROUTES = { '/products/test-runner': PRODUCT, '/products/test-runner/availability': AVAILABILITY };
 const EMPTY: CartView = { items: [], savedForLater: [], itemCount: 0, subtotal: 0, savings: 0, currency: 'CAD',
-  readyForCheckout: false, maxQuantity: 10, maxLines: 50, discount: 0, shipping: 0, shippingDiscount: 0,
+  readyForCheckout: false, maxQuantity: 10, maxLines: 50, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 0,
   freeShippingRemaining: 99, estimatedTotal: 0 };
 
 function line(overrides: Partial<CartLine> = {}): CartLine {
@@ -184,7 +184,7 @@ describe('bag', () => {
       '/cart/coupon': () => {
         tries += 1;
         if (tries === 1) return problem(422, 'COUPON_REJECTED', 'This code has expired.');
-        view = { ...base, coupon: { code: 'WELCOME10', description: '10% off your order' }, discount: 12, estimatedTotal: 108 };
+        view = { ...base, coupon: { code: 'WELCOME10', description: '10% off your order' }, discount: 12, couponDiscount: 12, estimatedTotal: 108 };
         return view;
       },
       '/cart/estimate': (url: URL) => ({
@@ -213,6 +213,22 @@ describe('bag', () => {
     expect(within(summary).getByText('$122.04')).toBeInTheDocument();
     expect(calls.some((c) => c.pathname === '/api/v1/cart/estimate' && c.searchParams.get('province') === 'ON')).toBe(true);
     expect(localStorage.getItem('bs.estimateProvince')).toBe('ON');
+  });
+
+  it('shows the automatic promotion apart from the code, and why a code lost to it', async () => {
+    mockApi({
+      ...SHELL,
+      '/cart': bag([line()], {
+        promotion: { name: 'Spring running event', discount: 24 }, discount: 24, couponDiscount: 0, estimatedTotal: 96,
+        coupon: { code: 'WELCOME10', description: '10% off your order', problem: 'BETTER_OFFER' },
+      }),
+    });
+    renderAt('/bag');
+    const summary = await screen.findByRole('complementary', { name: 'Summary' });
+    expect(within(summary).getByText('Offer: Spring running event')).toBeInTheDocument();
+    expect(within(summary).getByText('−$24.00')).toBeInTheDocument();
+    expect(within(summary).queryByText('Promo code WELCOME10')).not.toBeInTheDocument();
+    expect(within(summary).getByText(/already gets a better offer/)).toBeInTheDocument();
   });
 
   it('says why a code on the bag gives nothing right now', async () => {

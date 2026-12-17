@@ -177,8 +177,12 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice }: {
           <h2 id="totals-heading" className="text-lg font-bold">{t('orders.summary')}</h2>
           <dl className="flex flex-col gap-2 text-sm">
             <Row label={t('checkout.subtotal')} value={formatPrice(order.subtotal)} />
-            {order.discount > 0 && (
-              <Row label={t('bag.coupon.discount', { code: order.couponCode ?? '' })} value={`−${formatPrice(order.discount)}`} />
+            {order.promotionName && (order.promotionDiscount ?? 0) > 0 && (
+              <Row label={t('bag.promotion', { name: order.promotionName })} value={`−${formatPrice(order.promotionDiscount ?? 0)}`} />
+            )}
+            {Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100 > 0 && (
+              <Row label={order.couponCode ? t('bag.coupon.discount', { code: order.couponCode }) : t('orders.discount')}
+                value={`−${formatPrice(Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100)}`} />
             )}
             <Row label={t('checkout.deliveryLine')} value={order.shipping === 0 ? t('bag.delivery.free') : formatPrice(order.shipping)} />
             {order.taxes.map((tax) => (

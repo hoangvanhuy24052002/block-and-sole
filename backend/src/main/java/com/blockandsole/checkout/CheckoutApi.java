@@ -40,7 +40,8 @@ public final class CheckoutApi {
     /** The totals checkout will charge for this bag, delivery and destination. */
     public record QuoteView(BigDecimal subtotal, BigDecimal discount, String couponCode, BigDecimal shipping,
                             BigDecimal shippingDiscount, List<TaxLine> taxes, BigDecimal tax, BigDecimal total,
-                            String taxProvince) {
+                            String taxProvince, String promotionName, BigDecimal promotionDiscount,
+                            BigDecimal couponDiscount) {
     }
 
     /** Payment can start: the browser mounts Stripe's Payment Element with {@code clientSecret}. */

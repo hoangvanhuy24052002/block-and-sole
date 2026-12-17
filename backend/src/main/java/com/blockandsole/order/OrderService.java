@@ -107,10 +107,11 @@ public class OrderService {
                         INSERT INTO customer_order (order_number, user_id, cart_id, guest_token_hash, email, first_name,
                             last_name, phone, delivery_method, ship_line1, ship_line2, ship_city, ship_province,
                             ship_postal_code, pickup_location_id, tax_province, subtotal, discount, shipping, tax, total,
-                            coupon_id, coupon_code, expires_at, created_at, updated_at)
+                            coupon_id, coupon_code, promotion_id, promotion_name, promotion_discount, expires_at,
+                            created_at, updated_at)
                         VALUES (:number, :user, :cart, :guest, :email, :first, :last, :phone, :delivery, :l1, :l2, :city,
                             :prov, :postal, :pickup, :taxProv, :subtotal, :discount, :shipping, :tax, :total, :coupon,
-                            :code, :expires, :now, :now)
+                            :code, :promotion, :promotionName, :promotionDiscount, :expires, :now, :now)
                         RETURNING id
                         """)
                 .param("number", number).param("user", o.userId()).param("cart", o.cartId())
@@ -120,7 +121,9 @@ public class OrderService {
                 .param("postal", o.postalCode()).param("pickup", o.pickupLocationId()).param("taxProv", o.taxProvince())
                 .param("subtotal", o.subtotal()).param("discount", o.discount()).param("shipping", o.shipping())
                 .param("tax", o.tax()).param("total", o.total()).param("coupon", o.couponId())
-                .param("code", o.couponCode()).param("expires", Timestamp.from(now.plus(StockService.RESERVATION_TTL)))
+                .param("code", o.couponCode()).param("promotion", o.promotionId())
+                .param("promotionName", o.promotionName()).param("promotionDiscount", o.promotionDiscount())
+                .param("expires", Timestamp.from(now.plus(StockService.RESERVATION_TTL)))
                 .param("now", Timestamp.from(now))
                 .query(Long.class).single();
         jdbc.sql("INSERT INTO checkout_request (owner_key, idempotency_key, order_id) VALUES (:o, :k, :id)")
@@ -504,6 +507,7 @@ public class OrderService {
         return new OrderView(rs.getString("order_number"), rs.getString("status"), rs.getString("payment_status"),
                 rs.getString("email"), rs.getString("first_name"), rs.getString("delivery_method"), address, store, items,
                 rs.getBigDecimal("subtotal"), rs.getBigDecimal("discount"), rs.getString("coupon_code"),
+                rs.getString("promotion_name"), rs.getBigDecimal("promotion_discount"),
                 rs.getBigDecimal("shipping"), taxes, rs.getBigDecimal("tax"), rs.getBigDecimal("total"),
                 rs.getString("currency"), rs.getTimestamp("created_at").toInstant(),
                 paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant(),

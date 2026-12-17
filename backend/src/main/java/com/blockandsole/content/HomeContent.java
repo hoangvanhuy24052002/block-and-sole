@@ -6,8 +6,10 @@ import com.blockandsole.catalog.ImageView;
 import java.util.List;
 
 /**
- * Homepage data. Campaign sections are edited in admin (Phase 10); product rails come from the live
- * catalogue. Best sellers (real orders, Phase 5), rewards (Phase 12) and newsletter (Phase 15) join later.
+ * Homepage data. {@code sections} is the page in order: campaign blocks (HERO, EDITORIAL, BANNER) and the
+ * product rails (NEW_ARRIVALS, CATEGORIES, TRENDING, UPCOMING, BRANDS, SALE), whose products are in the lists
+ * below; a rail's {@code headline} is its title and {@code body} its intro. Rewards (Phase 12) and newsletter
+ * (Phase 15) join later.
  */
 public record HomeContent(List<Section> sections, List<ProductCard> newArrivals, List<ProductCard> trending,
                           List<ProductCard> upcoming, List<ProductCard> sale, List<CategoryTile> categories,

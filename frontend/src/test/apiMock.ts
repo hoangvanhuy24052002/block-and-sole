@@ -10,6 +10,8 @@ export const SITE = {
   country: 'CA',
   currency: 'CAD',
   deliveryNote: 'Standard delivery in 3–7 business days.',
+  returnWindowDays: 30,
+  social: [],
 };
 
 export const IMAGE: ImageView = {
@@ -51,7 +53,11 @@ export const NAVIGATION: Navigation = {
 };
 
 export const HOME: HomeContent = {
-  sections: [{ key: 'home-hero', type: 'HERO', headline: 'Step into what’s next.', ctaLabel: 'Shop new', ctaHref: '/new-arrivals' }],
+  sections: [
+    { key: 'home-hero', type: 'HERO', headline: 'Step into what’s next.', ctaLabel: 'Shop new', ctaHref: '/new-arrivals' },
+    { key: 'rail-new-arrivals', type: 'NEW_ARRIVALS', headline: 'New arrivals' },
+    { key: 'rail-brands', type: 'BRANDS', headline: 'Featured brands' },
+  ],
   newArrivals: [card()],
   trending: [],
   upcoming: [],

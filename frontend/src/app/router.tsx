@@ -60,6 +60,16 @@ const AdminCustomerDetail = lazy(() => import('@/pages/admin/CustomersPage').the
 const AdminStaffPage = lazy(() => import('@/pages/admin/StaffPage').then((m) => ({ default: m.StaffPage })));
 const AdminStaffMember = lazy(() => import('@/pages/admin/StaffPage').then((m) => ({ default: m.StaffMemberPage })));
 const AdminAuditPage = lazy(() => import('@/pages/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
+const offers = () => import('@/pages/admin/OffersPage');
+const AdminCouponsPage = lazy(() => offers().then((m) => ({ default: m.CouponsPage })));
+const AdminPromotionsPage = lazy(() => offers().then((m) => ({ default: m.PromotionsPage })));
+const AdminCouponEditor = lazy(() => offers().then((m) => ({ default: m.CouponEditorPage })));
+const AdminPromotionEditor = lazy(() => offers().then((m) => ({ default: m.PromotionEditorPage })));
+const AdminHomepagePage = lazy(() => import('@/pages/admin/HomepagePage').then((m) => ({ default: m.HomepagePage })));
+const AdminHelpContentPage = lazy(() => import('@/pages/admin/HelpContentPage').then((m) => ({ default: m.HelpContentPage })));
+const AdminSettingsPage = lazy(() => import('@/pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const FaqPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.FaqPage })));
+const PolicyPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.PolicyPage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
@@ -117,6 +127,15 @@ export const routes: RouteObject[] = [
           { path: 'purchase-orders/:id', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrderEditor /></RequirePermission> },
           { path: 'suppliers', element: <RequirePermission permission="supplier.manage"><AdminSuppliersPage /></RequirePermission> },
           { path: 'locations', element: <RequirePermission permission="warehouse.manage"><AdminLocationsPage /></RequirePermission> },
+          { path: 'coupons', element: <RequirePermission permission="pricing.manage"><AdminCouponsPage /></RequirePermission> },
+          { path: 'coupons/new', element: <RequirePermission permission="pricing.manage"><AdminCouponEditor /></RequirePermission> },
+          { path: 'coupons/:id', element: <RequirePermission permission="pricing.manage"><AdminCouponEditor /></RequirePermission> },
+          { path: 'promotions', element: <RequirePermission permission="pricing.manage"><AdminPromotionsPage /></RequirePermission> },
+          { path: 'promotions/new', element: <RequirePermission permission="pricing.manage"><AdminPromotionEditor /></RequirePermission> },
+          { path: 'promotions/:id', element: <RequirePermission permission="pricing.manage"><AdminPromotionEditor /></RequirePermission> },
+          { path: 'homepage', element: <RequirePermission permission="content.manage"><AdminHomepagePage /></RequirePermission> },
+          { path: 'help-content', element: <RequirePermission permission="content.manage"><AdminHelpContentPage /></RequirePermission> },
+          { path: 'settings', element: <RequirePermission permission="settings.manage"><AdminSettingsPage /></RequirePermission> },
           { path: 'audit', element: <RequirePermission permission="audit.view"><AdminAuditPage /></RequirePermission> },
           { path: '*', element: <NotFoundPage /> },
         ],
@@ -150,6 +169,8 @@ export const routes: RouteObject[] = [
           { path: 'checkout', element: <CheckoutPage /> },
           { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
           { path: 'track-order', element: <TrackOrderPage /> },
+          { path: 'help/faq', element: <FaqPage /> },
+          { path: 'help/:slug', element: <PolicyPage /> },
           { path: 'sign-in', element: <SignInPage /> },
           { path: 'sign-in/two-step', element: <TwoStepPage /> },
           { path: 'register', element: <RegisterPage /> },

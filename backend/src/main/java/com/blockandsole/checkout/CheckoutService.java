@@ -23,6 +23,7 @@ import com.blockandsole.payment.PaymentProviderException;
 import com.blockandsole.payment.PaymentService;
 import com.blockandsole.pricing.CouponService;
 import com.blockandsole.pricing.PriceCalculator;
+import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Delivery;
 import com.blockandsole.pricing.PriceCalculator.Quote;
 import com.blockandsole.pricing.PricingService;
@@ -85,7 +86,9 @@ public class CheckoutService {
         return new OptionsView(provider.configured(), rates.standard(), rates.freeThreshold(), rates.express(), stores);
     }
 
-    private record Prepared(CheckoutBag bag, Quote quote, Delivery delivery, String taxProvince, String postalCode) {
+    /** {@code coupon}: the bag's code, or null when it gives nothing because a promotion saves more. */
+    private record Prepared(CheckoutBag bag, Quote quote, Delivery delivery, String taxProvince, String postalCode,
+                            CouponRule coupon) {
     }
 
     /** Validates the request against the bag and prices it. Nothing is written. */
@@ -132,21 +135,29 @@ public class CheckoutService {
             }
             taxProvince = province;
         }
-        Quote quote = pricing.quote(bag.lines().stream().map(CheckoutLine::pricing).toList(), bag.coupon(), delivery,
-                taxProvince);
+        var pricingLines = bag.lines().stream().map(CheckoutLine::pricing).toList();
+        boolean member = bag.userId() != null;
+        CouponRule coupon = bag.coupon();
+        Quote quote = pricing.quote(pricingLines, coupon, delivery, taxProvince, member);
+        if (quote.couponProblem() != null && "BETTER_OFFER".equals(quote.couponProblem().code())) {
+            // The promotion saves more with this delivery choice: the order goes ahead without the code.
+            coupon = null;
+            quote = pricing.quote(pricingLines, null, delivery, taxProvince, member);
+        }
         if (quote.couponProblem() != null) {
             throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
         }
-        return new Prepared(bag, quote, delivery, taxProvince, postal);
+        return new Prepared(bag, quote, delivery, taxProvince, postal, coupon);
     }
 
     public QuoteView quote(CartOwner owner, QuoteRequest r) {
         Prepared p = prepare(owner, r);
         Quote q = p.quote();
-        return new QuoteView(q.subtotal(), q.discount(), p.bag().coupon() == null ? null : p.bag().coupon().code(),
+        return new QuoteView(q.subtotal(), q.discount(), p.coupon() == null ? null : p.coupon().code(),
                 q.shipping(), q.shippingDiscount(),
                 q.taxes().stream().map(t -> new TaxLine(t.type(), t.rate(), t.amount())).toList(), q.tax(), q.total(),
-                p.taxProvince());
+                p.taxProvince(), q.promotion() == null ? null : q.promotion().name(),
+                q.promotion() == null ? null : q.promotion().discount(), q.couponDiscount());
     }
 
     /**
@@ -186,9 +197,11 @@ public class CheckoutService {
                 p.delivery().name(), pickup ? null : a.line1().trim(), pickup || blank(a.line2()) ? null : a.line2().trim(),
                 pickup ? null : a.city().trim(), pickup ? null : p.taxProvince(), pickup ? null : p.postalCode(),
                 pickup ? r.storeId() : null, p.taxProvince(), q.subtotal(), q.discount(), q.shipping(), q.tax(), q.total(),
-                p.bag().coupon() == null ? null : p.bag().coupon().id(),
-                p.bag().coupon() == null ? null : p.bag().coupon().code(), lines,
-                q.taxes().stream().map(t -> new NewTax(t.type(), t.rate(), t.amount())).toList());
+                p.coupon() == null ? null : p.coupon().id(),
+                p.coupon() == null ? null : p.coupon().code(), lines,
+                q.taxes().stream().map(t -> new NewTax(t.type(), t.rate(), t.amount())).toList(),
+                q.promotion() == null ? null : q.promotion().id(), q.promotion() == null ? null : q.promotion().name(),
+                q.promotion() == null ? java.math.BigDecimal.ZERO.setScale(2) : q.promotion().discount());
         Placed placed;
         try {
             placed = orders.place(order);

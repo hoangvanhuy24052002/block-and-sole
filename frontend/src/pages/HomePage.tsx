@@ -46,64 +46,75 @@ export function HomePage() {
   }
 
   const { sections, newArrivals, trending, upcoming, sale, categories, featuredBrands } = home.data;
-  const hero = sections.find((s) => s.type === 'HERO');
-  const editorials = sections.filter((s) => s.type === 'EDITORIAL');
+  const hasHero = sections.some((s) => s.type === 'HERO');
+  // Editorials alternate photo side: the second, fourth… put the photo on the right.
+  const editorials = sections.filter((s) => s.type === 'EDITORIAL').map((s) => s.key);
+
+  const render = (section: HomeSection) => {
+    const viewAll = t('home.viewAll');
+    switch (section.type) {
+      case 'HERO':
+        return <Hero key={section.key} section={section} />;
+      case 'EDITORIAL':
+        return <Editorial key={section.key} section={section} flip={editorials.indexOf(section.key) % 2 === 1} />;
+      case 'BANNER':
+        return <Banner key={section.key} section={section} />;
+      case 'NEW_ARRIVALS':
+        return <ProductRail key={section.key} id="new-arrivals" title={section.headline} intro={section.body} products={newArrivals} viewAllHref="/new-arrivals" viewAllLabel={viewAll} />;
+      case 'TRENDING':
+        return <ProductRail key={section.key} id="trending" title={section.headline} intro={section.body} products={trending} />;
+      case 'SALE':
+        return <ProductRail key={section.key} id="sale" title={section.headline} intro={section.body} products={sale} viewAllHref="/sale" viewAllLabel={viewAll} />;
+      case 'UPCOMING':
+        return upcoming.length > 0 && (
+          <div key={section.key} className="on-dark bg-ink text-paper">
+            <ProductRail id="releases" title={section.headline} intro={section.body} products={upcoming} viewAllHref="/releases" viewAllLabel={viewAll} />
+          </div>
+        );
+      case 'CATEGORIES':
+        return categories.length > 0 && (
+          <section key={section.key} aria-labelledby="shop-by-category" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
+            <h2 id="shop-by-category" className="mb-6 text-2xl md:text-3xl">{section.headline}</h2>
+            {section.body && <p className="-mt-4 mb-6 text-steel">{section.body}</p>}
+            <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+              {categories.map((c) => (
+                <li key={c.path}>
+                  <Link to={`/${c.path}`} className="group flex flex-col gap-2">
+                    <span className="block aspect-square overflow-hidden bg-offwhite">
+                      <ProductImage image={c.image} alt="" sizes="(min-width: 1024px) 15vw, (min-width: 768px) 31vw, 46vw" className="transition-transform duration-300 group-hover:scale-105" />
+                    </span>
+                    <span className="text-sm font-semibold uppercase tracking-wide group-hover:underline">{c.name}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      case 'BRANDS':
+        return featuredBrands.length > 0 && (
+          <section key={section.key} aria-labelledby="featured-brands" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
+            <div className="mb-6 flex items-end justify-between">
+              <h2 id="featured-brands" className="text-2xl md:text-3xl">{section.headline}</h2>
+              <Link to="/brands" className="text-sm font-semibold underline underline-offset-4">{t('nav.allBrands')}</Link>
+            </div>
+            <ul className="grid grid-cols-2 gap-px bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-5">
+              {featuredBrands.map((b) => (
+                <li key={b.slug} className="bg-paper">
+                  <Link to={`/brands/${b.slug}`} className="font-wide flex h-24 items-center justify-center px-3 text-center text-sm hover:bg-curb md:h-28 md:text-base">
+                    {b.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+    }
+  };
 
   return (
     <>
-      {hero && <Hero section={hero} />}
-
-      <ProductRail id="new-arrivals" title={t('home.newArrivals')} products={newArrivals} viewAllHref="/new-arrivals" viewAllLabel={t('home.viewAll')} />
-
-      {categories.length > 0 && (
-        <section aria-labelledby="shop-by-category" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
-          <h2 id="shop-by-category" className="mb-6 text-2xl md:text-3xl">{t('home.shopByCategory')}</h2>
-          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            {categories.map((c) => (
-              <li key={c.path}>
-                <Link to={`/${c.path}`} className="group flex flex-col gap-2">
-                  <span className="block aspect-square overflow-hidden bg-offwhite">
-                    <ProductImage image={c.image} alt="" sizes="(min-width: 1024px) 15vw, (min-width: 768px) 31vw, 46vw" className="transition-transform duration-300 group-hover:scale-105" />
-                  </span>
-                  <span className="text-sm font-semibold uppercase tracking-wide group-hover:underline">{c.name}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {editorials[0] && <Editorial section={editorials[0]} flip={false} />}
-
-      <ProductRail id="trending" title={t('home.trending')} intro={t('home.trendingIntro')} products={trending} />
-
-      {upcoming.length > 0 && (
-        <div className="on-dark bg-ink text-paper">
-          <ProductRail id="releases" title={t('home.upcoming')} products={upcoming} viewAllHref="/releases" viewAllLabel={t('home.viewAll')} />
-        </div>
-      )}
-
-      {featuredBrands.length > 0 && (
-        <section aria-labelledby="featured-brands" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
-          <div className="mb-6 flex items-end justify-between">
-            <h2 id="featured-brands" className="text-2xl md:text-3xl">{t('home.featuredBrands')}</h2>
-            <Link to="/brands" className="text-sm font-semibold underline underline-offset-4">{t('nav.allBrands')}</Link>
-          </div>
-          <ul className="grid grid-cols-2 gap-px bg-line ring-1 ring-line sm:grid-cols-3 lg:grid-cols-5">
-            {featuredBrands.map((b) => (
-              <li key={b.slug} className="bg-paper">
-                <Link to={`/brands/${b.slug}`} className="font-wide flex h-24 items-center justify-center px-3 text-center text-sm hover:bg-curb md:h-28 md:text-base">
-                  {b.name}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {editorials[1] && <Editorial section={editorials[1]} flip />}
-
-      <ProductRail id="sale" title={t('home.specialOffers')} products={sale} viewAllHref="/sale" viewAllLabel={t('home.viewAll')} />
+      {!hasHero && <h1 className="sr-only">{t('home.title')}</h1>}
+      {sections.map(render)}
       <RecentlyViewed />
     </>
   );
@@ -160,6 +171,23 @@ function Editorial({ section, flip }: { section: HomeSection; flip: boolean }) {
             <Link to={section.ctaHref} className={cn(buttonClasses('primary', 'md'), 'self-start')}>{section.ctaLabel}</Link>
           )}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/** A full-width strip for a short campaign message, such as a weekend offer. */
+function Banner({ section }: { section: HomeSection }) {
+  return (
+    <section aria-labelledby={`banner-${section.key}`} className="bg-curb">
+      <div className="mx-auto flex max-w-[90rem] flex-col gap-4 px-4 py-8 sm:px-8 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 id={`banner-${section.key}`} className="font-wide text-2xl text-ink md:text-3xl">{section.headline}</h2>
+          {section.body && <p className="mt-1 max-w-2xl text-ink">{section.body}</p>}
+        </div>
+        {section.ctaLabel && section.ctaHref && (
+          <Link to={section.ctaHref} className={cn(buttonClasses('primary', 'md'), 'self-start md:self-center')}>{section.ctaLabel}</Link>
+        )}
       </div>
     </section>
   );

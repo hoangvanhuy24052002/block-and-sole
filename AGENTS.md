@@ -43,7 +43,7 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Errors: throw `ApiException(ErrorCode, message)`. `GlobalExceptionHandler` returns RFC 9457 Problem Details with `code`, `requestId` and `errors[]`. Add new codes to `ErrorCode`; never rename one.
 - Security is closed by default: a new endpoint is unreachable until `SecurityConfig` (or method security) opens it. Check permissions, not roles.
 - Money is `BigDecimal` / `NUMERIC(12,2)`. Time is `Instant` / `TIMESTAMPTZ`, UTC. Inject `java.time.Clock`; never call `Instant.now()` in business logic.
-- Every cache name goes in `CacheNames` **and** `CacheConfig.CACHE_TTLS`. Caches are transaction-aware (evict after commit). Redis failures fall through to PostgreSQL.
+- Every cache name goes in `CacheNames` and gets a `CacheDefinition(name, ttl, type)` bean next to the code that uses it. Caches are transaction-aware (evict after commit). Redis failures fall through to PostgreSQL.
 - Migrations: `V<n>__<what>.sql`. Never edit an applied migration. Add tables in the phase that needs them. Constraints (FK, unique, check) live in the schema.
 - Do not call Stripe or send email inside a DB transaction. Email: `OutboxService.enqueueEmail` inside the transaction (needs one); `OutboxSender` delivers it.
 - The signed-in user: `CurrentUser.id()`. Guard controllers with `@PreAuthorize("hasAuthority('<permission>')")`; permission codes are in `V4__accounts.sql`. Look up owned rows by id **and** user id so another user's id is a 404.

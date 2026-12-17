@@ -301,3 +301,25 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 ## D65. Admin menu: Sales and People (Phase 9)
 - New groups: Sales (Orders, Pickup queue) first, then Catalogue, Inventory, People (Customers, Staff), System. The admin opens the first page a person may use, so administrators and order managers land on Orders and store staff on the pickup queue.
 - The order page is open to `order.view` or `pickup.manage`; the server decides which orders each person may see.
+
+## D66. Automatic promotions and coupons together (Phase 10a)
+- Pricing order stays as in spec section 9: sale price, then at most one automatic promotion, then one code, then delivery, then tax. Among running promotions the bag gets the one that saves the most (item discount plus delivery discount).
+- A code that is not stackable is never combined with a promotion: the customer gets whichever saves more, and a tie goes to the code. When the promotion wins, the code stays in the bag with the message `BETTER_OFFER`, and checkout goes ahead with the promotion only. A stackable code applies to what the promotion left of each line.
+- A code's minimum spend is judged on the subtotal after sale prices, before the promotion. Promotions have no usage limits. Discounts are spread over lines by value, with the leftover cent on the last line. Orders store the promotion's id, name and discount; a promotion used by an order cannot be deleted.
+
+## D67. Coupon and promotion admin (Phase 10a)
+- Both share one rule editor (type, value, buy X get Y, minimum spend, dates, members only, include releases, targets). Targets are products, brands or categories, each either "only these" or "never these"; none means the whole store.
+- Status is worked out from the dates, the active flag and (codes) the total limit: live, scheduled, paused, ended, used up. A "scheduled campaign" is a dated promotion plus dated homepage sections; there is no separate campaign object.
+- An offer that was ever used by a checkout or an order cannot be deleted (409 `IN_USE`); untick Active to pause it. "Paid orders" and "customers saved" count paid orders only. Needs `pricing.manage`.
+
+## D68. Homepage sections (Phase 10a)
+- The homepage is the ordered list of `content_section` rows. Admins add a hero (at most one), editorials and banners. The product lists (new arrivals, categories, trending, upcoming, brands, sale) are rows too: they can be renamed, given an intro, scheduled, hidden or moved, but not deleted, and still hide themselves when empty. Their titles moved from the translation files into the database.
+- Each section has an optional start and end; the home cache lasts one minute so scheduled sections appear on time. Button links must be store paths (`/sale`); campaign photos need alt text, a source and a licence. Needs `content.manage`.
+
+## D69. Plain-text content (Phase 10a)
+- Homepage text, FAQ answers, footer labels and policy pages are plain text; `<` and `>` are refused, and the storefront renders text only, so admin content can never inject markup. Policy pages use two conventions: a line starting with "## " is a heading and "- " is a list item. Footer links are store paths or https addresses.
+
+## D70. Settings screen and policy pages (Phase 10a, closes D54)
+- Settings has fixed groups (store, delivery, returns, stock, social). Each key has a kind (text, email, phone, https link, money, whole number, read-only) checked on the server; a save is all or nothing, with errors on the fields and a version check per key. Country, currency and time zone are read-only.
+- Service status shows only states: Stripe configured and test or live mode, webhook secret present, mail host present with failures in the last week and messages waiting over an hour, image storage. Keys never reach the browser.
+- Policy pages are edited from Settings (`settings.manage`) because they are store policy; FAQ and footer are content (`content.manage`). A page shows "DRAFT: needs legal review" until someone ticks that a legal adviser reviewed it.

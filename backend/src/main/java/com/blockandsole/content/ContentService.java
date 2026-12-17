@@ -37,9 +37,11 @@ public class ContentService {
     private final ImageUrls images;
     private final StorageService storage;
     private final List<Integer> widths;
+    private final java.time.Clock clock;
 
     public ContentService(JdbcClient jdbc, ProductListService lists, NavigationService navigation, ImageUrls images,
-                          StorageService storage, StorageProperties properties) {
+                          StorageService storage, StorageProperties properties, java.time.Clock clock) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.lists = lists;
         this.navigation = navigation;
@@ -51,10 +53,17 @@ public class ContentService {
     @Cacheable(CacheNames.HOME)
     @Transactional(readOnly = true)
     public HomeContent home() {
-        List<BrandLink> brands = navigation.navigation().featuredBrands();
-        return new HomeContent(sections(), rail("collection", "new", "sort", "newest"),
-                rail("sort", "recommended"), rail("collection", "coming-soon", "sort", "newest"),
-                rail("collection", "sale", "sort", "discount"), categoryTiles(), brands);
+        List<Section> sections = sections();
+        java.util.Set<String> shown = new java.util.HashSet<>();
+        sections.forEach(s -> shown.add(s.type()));
+        // Only the product lists that are on the page are loaded.
+        List<BrandLink> brands = shown.contains("BRANDS") ? navigation.navigation().featuredBrands() : List.of();
+        return new HomeContent(sections,
+                shown.contains("NEW_ARRIVALS") ? rail("collection", "new", "sort", "newest") : List.of(),
+                shown.contains("TRENDING") ? rail("sort", "recommended") : List.of(),
+                shown.contains("UPCOMING") ? rail("collection", "coming-soon", "sort", "newest") : List.of(),
+                shown.contains("SALE") ? rail("collection", "sale", "sort", "discount") : List.of(),
+                shown.contains("CATEGORIES") ? categoryTiles() : List.of(), brands);
     }
 
     private List<ProductCard> rail(String... keyValues) {
@@ -79,10 +88,11 @@ public class ContentService {
                         FROM content_section s
                         LEFT JOIN media_asset a1 ON a1.id = s.primary_asset_id
                         LEFT JOIN media_asset a2 ON a2.id = s.secondary_asset_id
-                        WHERE s.visible AND (s.starts_at IS NULL OR s.starts_at <= now())
-                          AND (s.ends_at IS NULL OR s.ends_at > now())
+                        WHERE s.visible AND (s.starts_at IS NULL OR s.starts_at <= :now)
+                          AND (s.ends_at IS NULL OR s.ends_at > :now)
                         ORDER BY s.position, s.id
                         """)
+                .param("now", java.sql.Timestamp.from(clock.instant()))
                 .query((rs, n) -> new Section(rs.getString("section_key"), rs.getString("section_type"),
                         rs.getString("eyebrow"), rs.getString("headline"), rs.getString("vertical_text"),
                         rs.getString("panel_title"), rs.getString("body"), rs.getString("cta_label"),
@@ -136,7 +146,8 @@ public class ContentService {
     static class Caches {
         @Bean
         static CacheDefinition homeCache() {
-            return new CacheDefinition(CacheNames.HOME, Duration.ofMinutes(2), HomeContent.class);
+            // Short: scheduled sections start and end on time within a minute.
+        return new CacheDefinition(CacheNames.HOME, Duration.ofMinutes(1), HomeContent.class);
         }
     }
 }

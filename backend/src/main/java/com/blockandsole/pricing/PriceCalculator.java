@@ -13,14 +13,17 @@ import java.util.Set;
  * Works out an order's totals in the order the spec sets (section 9). Pure arithmetic, no database:
  * <ol>
  *   <li>Active sale price (already in each line's unit price)</li>
- *   <li>Automatic promotion (Phase 10), then one coupon</li>
+ *   <li>Automatic promotion, then one coupon. At most one promotion applies: the one that saves the most.
+ *       A coupon not marked stackable is not combined with a promotion; the customer gets whichever of the
+ *       two saves more (D66).</li>
  *   <li>Rewards redemption (Phase 12)</li>
  *   <li>Shipping: standard is free at the threshold or more, after discounts</li>
  *   <li>Tax by destination, rounded half-up to the cent once per tax type on the order</li>
  *   <li>Gift card, as payment after tax (Phase 10)</li>
  * </ol>
- * The coupon discount is spread over the eligible lines in proportion to their value, leftover cents on
- * the last eligible line, so a later refund of one line is exact.
+ * Each discount is spread over the eligible lines in proportion to their value, leftover cents on the last
+ * eligible line, so a later refund of one line is exact. A coupon after a promotion works on what is left of
+ * each line after the promotion; its minimum spend is still judged on the subtotal after sale prices.
  */
 public final class PriceCalculator {
 
@@ -41,10 +44,19 @@ public final class PriceCalculator {
         }
     }
 
-    /** A coupon's rules, already checked for dates, limits and who may use it. */
+    /**
+     * A coupon's or automatic promotion's rules, already checked for dates, limits and who may use it. A
+     * promotion has no code; its {@code description} is the name shoppers see. {@code stackable}: a coupon that
+     * may be combined with a promotion.
+     */
     public record CouponRule(long id, String code, String description, String type, BigDecimal value,
                              Integer buyQuantity, Integer getQuantity, BigDecimal minSpend, boolean includeReleases,
-                             List<Target> targets) {
+                             List<Target> targets, boolean stackable) {
+
+        public CouponRule(long id, String code, String description, String type, BigDecimal value, Integer buyQuantity,
+                          Integer getQuantity, BigDecimal minSpend, boolean includeReleases, List<Target> targets) {
+            this(id, code, description, type, value, buyQuantity, getQuantity, minSpend, includeReleases, targets, false);
+        }
     }
 
     public record Target(String type, long id, boolean excluded) {
@@ -57,8 +69,17 @@ public final class PriceCalculator {
     public record ShippingRates(BigDecimal standard, BigDecimal freeThreshold, BigDecimal express, BigDecimal pickup) {
     }
 
+    /** {@code promotions}: the automatic promotions running now that this customer may get. */
     public record Input(List<Line> lines, CouponRule coupon, Delivery delivery, ShippingRates shipping,
-                        List<Tax> taxes) {
+                        List<Tax> taxes, List<CouponRule> promotions) {
+
+        public Input(List<Line> lines, CouponRule coupon, Delivery delivery, ShippingRates shipping, List<Tax> taxes) {
+            this(lines, coupon, delivery, shipping, taxes, List.of());
+        }
+    }
+
+    /** The promotion that applied. {@code discount} is its part of the order discount (zero for free delivery). */
+    public record AppliedPromotion(long id, String name, BigDecimal discount) {
     }
 
     /** Why a coupon gives nothing on this bag. {@code amount}: money still to spend, or items to add. */
@@ -78,50 +99,87 @@ public final class PriceCalculator {
      */
     public record Quote(List<PricedLine> lines, BigDecimal subtotal, BigDecimal discount, BigDecimal merchandise,
                         BigDecimal shipping, BigDecimal shippingDiscount, List<TaxLine> taxes, BigDecimal tax,
-                        BigDecimal total, CouponProblem couponProblem, BigDecimal freeShippingRemaining) {
+                        BigDecimal total, CouponProblem couponProblem, BigDecimal freeShippingRemaining,
+                        AppliedPromotion promotion, BigDecimal couponDiscount) {
+
+        /** What the customer saves on goods and delivery; used to choose between offers. */
+        BigDecimal savings() {
+            return discount.add(shippingDiscount);
+        }
+    }
+
+    /** One rule applied to the lines: a discount per line, free delivery, or why it gives nothing. */
+    private record Applied(BigDecimal[] discounts, boolean freeShipping, CouponProblem problem) {
     }
 
     public static Quote calculate(Input in) {
+        CouponRule coupon = in.coupon();
+        Quote best = evaluate(in, null, coupon);
+        Quote couponOnly = best;
+        for (CouponRule promotion : in.promotions()) {
+            boolean combine = coupon != null && coupon.stackable();
+            Quote q = evaluate(in, promotion, combine ? coupon : null);
+            if (q != null && q.savings().compareTo(best.savings()) > 0) {
+                best = q;
+            }
+        }
+        if (coupon != null && best != couponOnly && !coupon.stackable()) {
+            // The promotion won over a code that may not be combined with it: say why the code gives nothing.
+            CouponProblem why = couponOnly.couponProblem() != null ? couponOnly.couponProblem()
+                    : new CouponProblem("BETTER_OFFER", null);
+            best = withCouponProblem(best, why);
+        }
+        return best;
+    }
+
+    private static Quote withCouponProblem(Quote q, CouponProblem problem) {
+        return new Quote(q.lines(), q.subtotal(), q.discount(), q.merchandise(), q.shipping(), q.shippingDiscount(),
+                q.taxes(), q.tax(), q.total(), problem, q.freeShippingRemaining(), q.promotion(), q.couponDiscount());
+    }
+
+    /** Prices the order with one promotion (or none) and the coupon (or none). Null: the promotion does not apply. */
+    private static Quote evaluate(Input in, CouponRule promotion, CouponRule coupon) {
         List<Line> lines = in.lines();
         BigDecimal subtotal = lines.stream().map(Line::subtotal).reduce(ZERO, BigDecimal::add);
+        BigDecimal[] base = new BigDecimal[lines.size()];
+        for (int i = 0; i < lines.size(); i++) {
+            base[i] = lines.get(i).subtotal();
+        }
 
-        // 2. Coupon.
-        BigDecimal[] discounts = new BigDecimal[lines.size()];
-        java.util.Arrays.fill(discounts, ZERO);
-        CouponProblem problem = null;
+        // 2a. Automatic promotion.
+        BigDecimal[] promoDiscounts = zeros(lines.size());
         boolean freeShipping = false;
-        CouponRule coupon = in.coupon();
-        if (coupon != null) {
-            List<Integer> eligible = new ArrayList<>();
+        AppliedPromotion applied = null;
+        if (promotion != null) {
+            Applied a = apply(promotion, lines, base, subtotal);
+            if (a.problem() != null || lines.isEmpty()) {
+                return null;
+            }
+            promoDiscounts = a.discounts();
+            freeShipping = a.freeShipping();
+            BigDecimal amount = java.util.Arrays.stream(promoDiscounts).reduce(ZERO, BigDecimal::add);
+            applied = new AppliedPromotion(promotion.id(), promotion.description(), amount);
             for (int i = 0; i < lines.size(); i++) {
-                if (eligible(coupon, lines.get(i))) {
-                    eligible.add(i);
-                }
+                base[i] = base[i].subtract(promoDiscounts[i]);
             }
-            BigDecimal eligibleSubtotal = eligible.stream().map(i -> lines.get(i).subtotal()).reduce(ZERO, BigDecimal::add);
-            if (eligible.isEmpty()) {
-                problem = new CouponProblem("NOT_ELIGIBLE", null);
-            } else if (subtotal.compareTo(coupon.minSpend()) < 0) {
-                problem = new CouponProblem("MIN_SPEND", money(coupon.minSpend().subtract(subtotal)));
+        }
+
+        // 2b. One coupon, on what the promotion left.
+        BigDecimal[] couponDiscounts = zeros(lines.size());
+        CouponProblem problem = null;
+        if (coupon != null) {
+            Applied a = apply(coupon, lines, base, subtotal);
+            if (a.problem() != null) {
+                problem = a.problem();
             } else {
-                switch (coupon.type()) {
-                    case "PERCENT" -> allocate(discounts, lines, eligible,
-                            money(eligibleSubtotal.multiply(coupon.value()).divide(HUNDRED, EXACT)));
-                    case "FIXED" -> allocate(discounts, lines, eligible, coupon.value().min(eligibleSubtotal));
-                    case "FREE_SHIPPING" -> freeShipping = true;
-                    case "BUY_X_GET_Y" -> {
-                        BigDecimal free = buyXGetY(coupon, lines, eligible);
-                        if (free == null) {
-                            int units = eligible.stream().mapToInt(i -> lines.get(i).quantity()).sum();
-                            problem = new CouponProblem("NEEDS_MORE_ITEMS",
-                                    BigDecimal.valueOf(coupon.buyQuantity() + coupon.getQuantity() - units));
-                        } else {
-                            allocate(discounts, lines, eligible, free);
-                        }
-                    }
-                    default -> throw new IllegalArgumentException("Unknown coupon type " + coupon.type());
-                }
+                couponDiscounts = a.discounts();
+                freeShipping |= a.freeShipping();
             }
+        }
+        BigDecimal couponDiscount = java.util.Arrays.stream(couponDiscounts).reduce(ZERO, BigDecimal::add);
+        BigDecimal[] discounts = new BigDecimal[lines.size()];
+        for (int i = 0; i < lines.size(); i++) {
+            discounts[i] = promoDiscounts[i].add(couponDiscounts[i]);
         }
 
         List<PricedLine> priced = new ArrayList<>();
@@ -179,7 +237,53 @@ public final class PriceCalculator {
         }
         BigDecimal total = merchandise.add(shipping).add(tax);
         return new Quote(priced, subtotal, discount, merchandise, shipping, shippingDiscount, taxes, tax, total,
-                problem, remaining);
+                problem, remaining, applied, couponDiscount);
+    }
+
+    /**
+     * Applies one rule to {@code base} (what is left of each line so far). Minimum spend is judged on the
+     * subtotal after sale prices.
+     */
+    private static Applied apply(CouponRule rule, List<Line> lines, BigDecimal[] base, BigDecimal subtotal) {
+        BigDecimal[] discounts = zeros(lines.size());
+        List<Integer> eligible = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            if (eligible(rule, lines.get(i))) {
+                eligible.add(i);
+            }
+        }
+        if (eligible.isEmpty()) {
+            return new Applied(discounts, false, new CouponProblem("NOT_ELIGIBLE", null));
+        }
+        if (subtotal.compareTo(rule.minSpend()) < 0) {
+            return new Applied(discounts, false, new CouponProblem("MIN_SPEND", money(rule.minSpend().subtract(subtotal))));
+        }
+        BigDecimal eligibleBase = eligible.stream().map(i -> base[i]).reduce(ZERO, BigDecimal::add);
+        switch (rule.type()) {
+            case "PERCENT" -> allocate(discounts, base, eligible,
+                    money(eligibleBase.multiply(rule.value()).divide(HUNDRED, EXACT)));
+            case "FIXED" -> allocate(discounts, base, eligible, rule.value().min(eligibleBase));
+            case "FREE_SHIPPING" -> {
+                return new Applied(discounts, true, null);
+            }
+            case "BUY_X_GET_Y" -> {
+                BigDecimal free = buyXGetY(rule, lines, base, eligible);
+                if (free == null) {
+                    int units = eligible.stream().mapToInt(i -> lines.get(i).quantity()).sum();
+                    return new Applied(discounts, false, new CouponProblem("NEEDS_MORE_ITEMS",
+                            BigDecimal.valueOf(rule.buyQuantity() + rule.getQuantity() - units)));
+                }
+                allocate(discounts, base, eligible, free);
+            }
+            default -> throw new IllegalArgumentException("Unknown rule type " + rule.type());
+        }
+        return new Applied(discounts, false, null);
+    }
+
+    private static BigDecimal[] zeros(int n) {
+        BigDecimal[] a = new BigDecimal[n];
+        java.util.Arrays.fill(a, ZERO);
+        return a;
     }
 
     /** Releases are left out unless the coupon allows them; then excluded targets, then included ones. */
@@ -208,11 +312,13 @@ public final class PriceCalculator {
     }
 
     /** Every (buy + get) eligible units earn {@code get} cheapest units at {@code value}% off. Null: not enough. */
-    private static BigDecimal buyXGetY(CouponRule coupon, List<Line> lines, List<Integer> eligible) {
+    private static BigDecimal buyXGetY(CouponRule coupon, List<Line> lines, BigDecimal[] base, List<Integer> eligible) {
         List<BigDecimal> units = new ArrayList<>();
         for (int i : eligible) {
+            // What is left of one unit after any promotion (the sale price when there is none).
+            BigDecimal unit = base[i].divide(BigDecimal.valueOf(lines.get(i).quantity()), 2, RoundingMode.HALF_UP);
             for (int q = 0; q < lines.get(i).quantity(); q++) {
-                units.add(lines.get(i).unitPrice());
+                units.add(unit);
             }
         }
         int group = coupon.buyQuantity() + coupon.getQuantity();
@@ -226,8 +332,8 @@ public final class PriceCalculator {
     }
 
     /** Spreads {@code amount} over the eligible lines by value; cents left by rounding down go on the last. */
-    private static void allocate(BigDecimal[] discounts, List<Line> lines, List<Integer> eligible, BigDecimal amount) {
-        BigDecimal base = eligible.stream().map(i -> lines.get(i).subtotal()).reduce(ZERO, BigDecimal::add);
+    private static void allocate(BigDecimal[] discounts, BigDecimal[] weights, List<Integer> eligible, BigDecimal amount) {
+        BigDecimal base = eligible.stream().map(i -> weights[i]).reduce(ZERO, BigDecimal::add);
         if (base.signum() == 0 || amount.signum() == 0) {
             return;
         }
@@ -236,7 +342,7 @@ public final class PriceCalculator {
             int i = eligible.get(n);
             BigDecimal share = n == eligible.size() - 1
                     ? left
-                    : amount.multiply(lines.get(i).subtotal()).divide(base, 2, RoundingMode.DOWN);
+                    : amount.multiply(weights[i]).divide(base, 2, RoundingMode.DOWN);
             discounts[i] = share;
             left = left.subtract(share);
         }

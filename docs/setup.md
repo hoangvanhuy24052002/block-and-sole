@@ -67,7 +67,9 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 - Low stock: a size counts as low at or below `inventory.low-stock-threshold` units available (default 5). Change it with `docker compose exec postgres psql -U blockandsole -c "UPDATE setting SET value = '8' WHERE setting_key = 'inventory.low-stock-threshold'"` until the Settings screen arrives (Phase 10).
 
 ## Demo promo codes (local only)
-With the `dev` profile the backend also adds demo codes, unless they exist: `WELCOME10` (10% off, once per customer), `SAVE20` ($20 off from $100), `FREESHIP` (free standard delivery), `PAIRUP` (second pair half price) and `MEMBER15` (15% off, signed-in members only). Try them in the bag. Coupons get an admin screen in Phase 10.
+With the `dev` profile the backend also adds demo codes, unless they exist: `WELCOME10` (10% off, once per customer), `SAVE20` ($20 off from $100), `FREESHIP` (free standard delivery), `PAIRUP` (second pair half price) and `MEMBER15` (15% off, signed-in members only). Try them in the bag. Administrators manage them under Marketing → Coupons, with automatic promotions under Marketing → Promotions.
+
+Policy pages (`/help/shipping`, `/help/returns`, `/help/privacy`, `/help/terms`) start as drafts that say "needs legal review". Edit them in Admin → Settings → Policy pages and tick "reviewed" once a legal adviser has approved the text. The Settings screen also shows whether Stripe, its webhook and email are set up; their keys stay in `.env`.
 
 ## Stripe test payments (local only)
 Checkout takes payment through Stripe in **test mode**. Without keys the store works and checkout says payment is unavailable.

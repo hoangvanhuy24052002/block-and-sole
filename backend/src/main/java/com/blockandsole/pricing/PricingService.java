@@ -39,18 +39,24 @@ public class PricingService {
     private final JdbcClient jdbc;
     private final SettingService settings;
     private final Clock clock;
+    private final PromotionService promotions;
 
-    PricingService(JdbcClient jdbc, SettingService settings, Clock clock) {
+    PricingService(JdbcClient jdbc, SettingService settings, Clock clock, PromotionService promotions) {
         this.jdbc = jdbc;
         this.settings = settings;
         this.clock = clock;
+        this.promotions = promotions;
     }
 
-    /** Prices lines. {@code province} null: no tax yet (the bag before a destination is chosen). */
+    /**
+     * Prices lines with the automatic promotions running now. {@code province} null: no tax yet (the bag before
+     * a destination is chosen). {@code member}: a signed-in customer, who also gets members-only promotions.
+     */
     @Transactional(readOnly = true)
-    public Quote quote(List<Line> lines, CouponRule coupon, Delivery delivery, String province) {
+    public Quote quote(List<Line> lines, CouponRule coupon, Delivery delivery, String province, boolean member) {
         List<Tax> taxes = province == null ? List.of() : taxes(province);
-        return PriceCalculator.calculate(new PriceCalculator.Input(lines, coupon, delivery, shippingRates(), taxes));
+        List<CouponRule> running = lines.isEmpty() ? List.of() : promotions.running(member);
+        return PriceCalculator.calculate(new PriceCalculator.Input(lines, coupon, delivery, shippingRates(), taxes, running));
     }
 
     @Transactional(readOnly = true)
