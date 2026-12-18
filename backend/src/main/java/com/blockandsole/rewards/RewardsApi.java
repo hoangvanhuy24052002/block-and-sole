@@ -27,7 +27,7 @@ public final class RewardsApi {
     /** The program as the storefront explains it. Points go in steps of {@code redeemPoints} worth {@code redeemValue}. */
     public record ProgramView(List<LevelView> levels, int redeemPoints, BigDecimal redeemValue, int redeemMaxPercent,
                               int signupBonus, int birthdayBonus, int reviewBonus, int reviewMonthlyLimit,
-                              int expiryMonths) {
+                              int expiryMonths, int earlyReleaseMinutes) {
     }
 
     /**

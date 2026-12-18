@@ -76,13 +76,18 @@ public class OrderService {
     private final ShipmentService shipments;
     private final GiftCardService giftCards;
     private final RewardsService rewards;
+    private final com.blockandsole.release.ReleaseService releases;
+    private final com.blockandsole.release.DrawService draws;
 
     /** The customer may cancel until the order is packed (spec section 11). */
     static final Set<String> CANCELLABLE = Set.of("AWAITING_PAYMENT", "CONFIRMED", "PROCESSING");
 
     OrderService(JdbcClient jdbc, StockService stock, CouponService coupons, OutboxService outbox, MailSettings mail,
                  CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments,
-                 GiftCardService giftCards, RewardsService rewards) {
+                 GiftCardService giftCards, RewardsService rewards, com.blockandsole.release.ReleaseService releases,
+                 com.blockandsole.release.DrawService draws) {
+        this.releases = releases;
+        this.draws = draws;
         this.giftCards = giftCards;
         this.rewards = rewards;
         this.jdbc = jdbc;
@@ -161,8 +166,18 @@ public class OrderService {
         }
         history(id, "ORDER", null, "AWAITING_PAYMENT", "Order placed");
         history(id, "PAYMENT", null, "PENDING", null);
+        // Release rules again, under a lock on each release: opening time, members only, purchase limit (D83).
+        releases.claim(id, o.userId(), o.email(), com.blockandsole.release.ReleaseService.addressKey(o.line1(), o.postalCode()),
+                o.lines().stream().map(l -> new com.blockandsole.release.ReleaseService.Bought(l.variantId(), l.quantity())).toList());
+        // A draw winner's held pair moves into this order; only the rest is reserved now (D89).
+        Map<Long, Integer> held = new java.util.HashMap<>(
+                draws.takeHolds(id, number, o.userId(), now.plus(StockService.RESERVATION_TTL)));
         for (NewLine l : o.lines()) {
-            stock.reserve(l.variantId(), l.quantity(), number);
+            int fromHold = Math.min(l.quantity(), held.getOrDefault(l.variantId(), 0));
+            held.merge(l.variantId(), -fromHold, Integer::sum);
+            if (l.quantity() > fromHold) {
+                stock.reserve(l.variantId(), l.quantity() - fromHold, number);
+            }
         }
         if (o.couponId() != null) {
             coupons.claim(o.couponId(), new CouponCustomer(o.userId(), o.email()), number);
@@ -179,6 +194,7 @@ public class OrderService {
             // The gift card pays it all: no card payment, so the order is confirmed now (D71).
             OrderRow order = lock(id);
             stock.consume(number);
+            draws.orderPaid(id);
             coupons.redeem(number);
             movePayment(order, "PAID", "Paid in full by gift card");
             moveOrder(order, "CONFIRMED", "Paid in full by gift card");
@@ -245,12 +261,14 @@ public class OrderService {
         if (stock.activeUnits(order.number()) < ordered) {
             // Part of the 15-minute hold lapsed just before the payment arrived: settle it like a late payment.
             stock.release(order.number());
+            draws.orderReleased(order.id());
             coupons.release(order.number());
             moveOrder(order, "EXPIRED", "Stock hold lapsed before payment arrived");
             movePayment(order, "PAID", "Payment arrived after the stock hold lapsed");
             return PaidOutcome.LATE;
         }
         stock.consume(order.number());
+        draws.orderPaid(order.id());
         coupons.redeem(order.number());
         movePayment(order, "PAID", null);
         moveOrder(order, "CONFIRMED", "Payment received");
@@ -345,6 +363,7 @@ public class OrderService {
                 OrderRow order = lock(id);
                 moveOrder(order, "EXPIRED", "Not paid within 15 minutes");
                 stock.release(order.number());
+                draws.orderReleased(id);
                 coupons.release(order.number());
                 giftCards.release(id, "Order " + order.number() + " expired unpaid");
                 rewards.release(id, "Given back: order " + order.number() + " expired unpaid");
@@ -410,6 +429,7 @@ public class OrderService {
         BigDecimal back = remaining(order.id());
         if ("AWAITING_PAYMENT".equals(order.status())) {
             stock.release(order.number());
+            draws.orderReleased(order.id());
             coupons.release(order.number());
             giftCards.release(order.id(), "Order " + order.number() + " cancelled before payment");
             rewards.release(order.id(), "Given back: order " + order.number() + " cancelled");

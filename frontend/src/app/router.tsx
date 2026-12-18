@@ -3,11 +3,12 @@ import { createBrowserRouter, Outlet, type RouteObject } from 'react-router';
 import { StorefrontLayout } from '@/layouts/StorefrontLayout';
 import { HomePage } from '@/pages/HomePage';
 import { BrandListPage, CategoryListPage } from '@/pages/ProductListPage';
-import { NewArrivalsPage, ReleasesPage, SalePage, SearchPage, UnderHundredPage } from '@/pages/CataloguePages';
+import { NewArrivalsPage, SalePage, SearchPage, UnderHundredPage } from '@/pages/CataloguePages';
 import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
 
 // Loaded on first visit to keep the first download small.
 const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
+const ReleasesPage = lazy(() => import('@/pages/ReleasesPage').then((m) => ({ default: m.ReleasesPage })));
 const BrandsPage = lazy(() => import('@/pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
 const BagPage = lazy(() => import('@/pages/BagPage').then((m) => ({ default: m.BagPage })));
 const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
@@ -29,6 +30,7 @@ const ProfilePage = lazy(() => account().then((m) => ({ default: m.ProfilePage }
 const AddressesPage = lazy(() => account().then((m) => ({ default: m.AddressesPage })));
 const SecurityPage = lazy(() => account().then((m) => ({ default: m.SecurityPage })));
 const WishlistPage = lazy(() => account().then((m) => ({ default: m.WishlistPage })));
+const RemindersPage = lazy(() => account().then((m) => ({ default: m.RemindersPage })));
 const orders = () => import('@/pages/account/OrderPages');
 const OrdersPage = lazy(() => orders().then((m) => ({ default: m.OrdersPage })));
 const OrderPage = lazy(() => orders().then((m) => ({ default: m.OrderPage })));
@@ -49,6 +51,7 @@ const AdminBrandsPage = lazy(() => import('@/pages/admin/BrandsPage').then((m) =
 const AdminCategoriesPage = lazy(() => import('@/pages/admin/CategoriesPage').then((m) => ({ default: m.CategoriesPage })));
 const AdminReviewsPage = lazy(() =>
   import('@/pages/admin/ReviewsModerationPage').then((m) => ({ default: m.ReviewsModerationPage })));
+const AdminReleasesPage = lazy(() => import('@/pages/admin/ReleasesAdminPage').then((m) => ({ default: m.ReleasesAdminPage })));
 const AdminProductsPage = lazy(() => import('@/pages/admin/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const AdminProductEditor = lazy(() => import('@/pages/admin/ProductEditorPage').then((m) => ({ default: m.ProductEditorPage })));
 const AdminImageIssuesPage = lazy(() => import('@/pages/admin/ImageIssuesPage').then((m) => ({ default: m.ImageIssuesPage })));
@@ -137,6 +140,7 @@ export const routes: RouteObject[] = [
           { path: 'staff', element: <RequirePermission permission="staff.manage"><AdminStaffPage /></RequirePermission> },
           { path: 'staff/:id', element: <RequirePermission permission="staff.manage"><AdminStaffMember /></RequirePermission> },
           { path: 'products', element: <RequirePermission permission="product.manage"><AdminProductsPage /></RequirePermission> },
+          { path: 'releases', element: <RequirePermission permission="product.manage"><AdminReleasesPage /></RequirePermission> },
           { path: 'products/new', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
           { path: 'products/:id', element: <RequirePermission permission="product.manage"><AdminProductEditor /></RequirePermission> },
           { path: 'image-issues', element: <RequirePermission permission="product.manage"><AdminImageIssuesPage /></RequirePermission> },
@@ -218,6 +222,7 @@ export const routes: RouteObject[] = [
               { path: 'addresses', element: <AddressesPage /> },
               { path: 'security', element: <SecurityPage /> },
               { path: 'wishlist', element: <WishlistPage /> },
+              { path: 'reminders', element: <RemindersPage /> },
               { path: 'orders', element: <OrdersPage /> },
               { path: 'orders/:orderNumber', element: <OrderPage /> },
               { path: 'orders/:orderNumber/return', element: <RequestReturnPage /> },

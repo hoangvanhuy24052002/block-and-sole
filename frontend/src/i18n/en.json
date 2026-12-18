@@ -377,7 +377,8 @@
       "reviews": "Reviews",
       "admin": "Admin",
       "returns": "Returns",
-      "rewards": "Rewards"
+      "rewards": "Rewards",
+      "reminders": "Reminders"
     },
     "profile": {
       "title": "Profile",
@@ -555,7 +556,11 @@
       "unavailable": "No longer available. Remove it from your bag.",
       "soldOut": "Sold out. Save it for later or remove it.",
       "notEnough_one": "Only {{count}} left. Lower the quantity to continue.",
-      "notEnough_other": "Only {{count}} left. Lower the quantity to continue."
+      "notEnough_other": "Only {{count}} left. Lower the quantity to continue.",
+      "notReleased": "Not released yet. It stays in your bag until it opens.",
+      "membersOnly": "Members only: sign in with a confirmed email to buy this release.",
+      "overLimit": "Over the release limit per customer. Lower the quantity or remove it.",
+      "drawOnly": "Sold by draw. Only winners can buy it until the draw closes. Remove it from your bag."
     },
     "errors": {
       "outOfStock": "There aren’t enough left in this size.",
@@ -1051,7 +1056,9 @@
       "offers": "Member offers",
       "freeStandard": "Free standard delivery on every order",
       "freeExpress": "Free standard and express delivery on every order",
-      "earlySales": "Early access to sales"
+      "earlySales": "Early access to sales",
+      "earlyReleases_one": "Buy releases {{count}} minute before everyone else",
+      "earlyReleases_other": "Buy releases {{count}} minutes before everyone else"
     },
     "how": {
       "title": "How it works",
@@ -1114,5 +1121,108 @@
       "removed": "Points removed from your bag.",
       "reduced": "Your bag can take {{points}} of the {{requested}} points you chose."
     }
+  },
+  "releases": {
+    "title": "Release calendar",
+    "intro": "Every upcoming drop in one place: date, time, price and how to buy. Set a reminder and we will email you when it opens.",
+    "next": "Next release",
+    "viewRelease": "View release",
+    "view": "View",
+    "viewLabel": "Show releases",
+    "views": {
+      "upcoming": "Upcoming",
+      "past": "Released"
+    },
+    "count_one": "{{count}} release",
+    "count_other": "{{count}} releases",
+    "emptyUpcoming": "No releases scheduled right now",
+    "emptyPast": "No recent releases",
+    "emptyBody": "New dates are added as they are confirmed. Check back soon.",
+    "shopNew": "Shop new arrivals",
+    "membersOnlyShort": "Members only",
+    "status": {
+      "UPCOMING": "Upcoming",
+      "AVAILABLE": "Available",
+      "SOLD_OUT": "Sold out",
+      "DELAYED": "Delayed",
+      "CANCELLED": "Cancelled"
+    },
+    "panelTitle": "Release",
+    "cancelledBody": "This release has been cancelled. It will not go on sale.",
+    "delayedBody": "This release is delayed. A new date will be announced; set a reminder to hear first.",
+    "dropsOn": "Drops",
+    "droppedOn": "Released",
+    "limit_one": "Limit {{count}} pair per customer",
+    "limit_other": "Limit {{count}} pairs per customer",
+    "membersOnly": "Members only: sign in with a confirmed email address to buy.",
+    "elite": "Elite",
+    "earlyFrom": "Elite Collectors can buy from {{time}}",
+    "bought_one": "You have {{count}} pair from this release.",
+    "bought_other": "You have {{count}} pairs from this release.",
+    "confirmEmail": "Confirm your email address to buy this release. Check your inbox for the link.",
+    "signInToBuy": "Sign in to buy",
+    "limitReached": "You have reached the limit for this release.",
+    "notifyMe": "Notify me",
+    "reminderOn": "Reminder set",
+    "reminderSet": "We will email you when it opens.",
+    "reminderOff": "Reminder removed.",
+    "restockButton": "Email me when it is back",
+    "restockOn": "Back-in-stock email set",
+    "restockSet": "We will email you when this size is back.",
+    "units": {
+      "days": "Days",
+      "hours": "Hrs",
+      "minutes": "Min",
+      "seconds": "Sec"
+    },
+    "countdownShort": "Drops in {{days}}d {{hours}}h {{minutes}}m",
+    "drawBadge": "Draw",
+    "drawEntriesFrom": "Entries open {{time}}",
+    "draw": {
+      "panelTitle": "Release draw",
+      "steps": {
+        "enter": "Enter",
+        "draw": "Draw",
+        "pay": "Pay in 24 h"
+      },
+      "entriesOpen": "Entries open",
+      "entriesClose": "Entries close and the draw runs",
+      "yourEntry": "You are entered in size {{size}}. We will email you the result.",
+      "signInToEnter": "Sign in to enter",
+      "customersOnly": "Draws are for customer accounts.",
+      "confirmEmail": "Confirm your email address to enter. Check your inbox for the link.",
+      "enter": "Enter the draw",
+      "enterWith": "Enter the draw in size {{size}}",
+      "changeTo": "Change my entry to size {{size}}",
+      "withdraw": "Withdraw my entry",
+      "entered": "You are in the draw for size {{size}}.",
+      "changed": "Your entry is now for size {{size}}.",
+      "withdrawn": "Your entry was withdrawn.",
+      "drawing": "Entries are closed. The draw is running: we will email you the result.",
+      "resultsOut": "Entries are closed and the results are out.",
+      "won": "You won",
+      "offered": "A pair is yours",
+      "heldUntil": "We are holding size {{size}} for you in your bag until",
+      "goToBag": "Go to your bag",
+      "waitlist": "You are number {{position}} on the waitlist for size {{size}}. If a winner does not pay within 24 hours, the pair goes to the next person, and we will email you if it is you.",
+      "result": {
+        "ENTERED": "You are entered.",
+        "PURCHASED": "You bought your pair from this draw.",
+        "EXPIRED": "The 24 hours to pay for your pair ran out, so it went to the waitlist.",
+        "NOT_SELECTED": "Your entry was not selected this time. Thanks for taking part."
+      },
+      "rules": "Draw rules"
+    }
+  },
+  "reminders": {
+    "title": "Reminders",
+    "intro": "Release and back-in-stock emails you asked for. Each is sent once.",
+    "emptyTitle": "No reminders",
+    "emptyBody": "Tap Notify me on an upcoming release or a sold-out size and it will show here.",
+    "browse": "See the release calendar",
+    "kindRelease": "Release reminder",
+    "kindRestock": "Back in stock",
+    "removeLabel": "Remove reminder for {{name}}",
+    "removed": "Reminder removed."
   }
 }

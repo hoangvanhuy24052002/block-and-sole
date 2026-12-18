@@ -57,6 +57,8 @@ test('a member collects points, an administrator adds some, and points come off 
     await admin.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Customers', exact: true }).click();
     await admin.getByLabel('Search by name or email').fill(email);
     await admin.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(admin).toHaveURL(/q=/);
+    await expect(admin.getByRole('link', { name: 'Robin Member' })).toHaveCount(1);
     await admin.getByRole('link', { name: 'Robin Member' }).click();
     await expect(admin.getByRole('heading', { level: 2, name: 'Rewards' })).toBeVisible();
     await admin.getByRole('button', { name: 'Adjust points' }).click();

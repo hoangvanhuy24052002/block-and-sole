@@ -16,6 +16,7 @@ import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Delivery;
 import com.blockandsole.pricing.PriceCalculator.Quote;
 import com.blockandsole.pricing.PricingService;
+import com.blockandsole.release.ReleaseService;
 import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.rewards.RewardsService.Member;
 import com.blockandsole.shared.error.ApiException;
@@ -62,10 +63,12 @@ public class CartService {
     private final PricingService pricing;
     private final CouponService coupons;
     private final RewardsService rewards;
+    private final ReleaseService releases;
 
     CartService(JdbcClient jdbc, ImageUrls images, Clock clock, PricingService pricing, CouponService coupons,
-                RewardsService rewards) {
+                RewardsService rewards, ReleaseService releases) {
         this.rewards = rewards;
+        this.releases = releases;
         this.jdbc = jdbc;
         this.images = images;
         this.clock = clock;
@@ -92,7 +95,7 @@ public class CartService {
         }
     }
 
-    private record Sku(long variantId, long productId, String status, boolean listed, boolean active,
+    private record Sku(long variantId, long productId, long colourwayId, String status, boolean listed, boolean active,
                        BigDecimal price, int available) {
         boolean buyable() {
             return listed && active && "ACTIVE".equals(status);
@@ -113,9 +116,12 @@ public class CartService {
 
     @Transactional
     public CartView add(CartOwner owner, AddItemRequest request) {
-        Sku sku = sku(request.sku());
+        // A release opens on the server clock: open anything due before looking at the product (D81).
+        releases.openDue();
+        Sku sku = sku(request.sku(), owner.userId());
         if ("COMING_SOON".equals(sku.status()) && sku.listed() && sku.active()) {
-            throw new ApiException(ErrorCode.CONFLICT, "This style is not released yet.");
+            releases.checkBag(sku.colourwayId(), sku.variantId(), owner.userId(), request.quantityOrOne());
+            throw new ApiException(ErrorCode.RELEASE_CLOSED, "This style is not released yet.");
         }
         if (!sku.buyable()) {
             throw ApiException.notFound("Product");
@@ -124,6 +130,8 @@ public class CartService {
         Optional<Line> existing = lineForVariant(cartId, sku.variantId());
         int quantity = existing.map(Line::quantity).orElse(0) + request.quantityOrOne();
         checkQuantity(quantity, existing.map(Line::quantity).orElse(0), sku.available());
+        releases.checkBag(sku.colourwayId(), sku.variantId(), owner.userId(),
+                colourwayQuantity(cartId, sku.colourwayId(), existing.map(Line::id).orElse(-1L)) + quantity);
         if (existing.isPresent()) {
             jdbc.sql("""
                             UPDATE cart_item SET quantity = :q, saved_for_later = FALSE, price_seen = :price, updated_at = now()
@@ -151,7 +159,7 @@ public class CartService {
         int quantity = request.quantity() != null ? request.quantity() : line.quantity();
 
         if (request.sku() != null && !request.sku().isBlank()) {
-            Sku target = sku(request.sku());
+            Sku target = sku(request.sku(), owner.userId());
             long productId = jdbc.sql("""
                             SELECT c.product_id FROM product_variant v JOIN colourway c ON c.id = v.colourway_id WHERE v.id = :v
                             """).param("v", variantId).query(Long.class).single();
@@ -164,6 +172,10 @@ public class CartService {
                     // The new size is already in the bag: combine the two lines.
                     int combined = other.get().quantity() + quantity;
                     checkQuantity(combined, other.get().quantity(), target.available());
+                    if (!saved || !other.get().savedForLater()) {
+                        releases.checkBag(target.colourwayId(), target.variantId(), owner.userId(), colourwayQuantity(cartId,
+                                target.colourwayId(), List.of(line.id(), other.get().id())) + combined);
+                    }
                     jdbc.sql("DELETE FROM cart_item WHERE id = :id").param("id", line.id()).update();
                     jdbc.sql("""
                                     UPDATE cart_item SET quantity = :q, saved_for_later = :saved, price_seen = :price,
@@ -179,11 +191,21 @@ public class CartService {
             } else {
                 checkQuantity(quantity, line.quantity(), target.available());
             }
+            if (!saved) {
+                releases.checkBag(target.colourwayId(), target.variantId(), owner.userId(),
+                        colourwayQuantity(cartId, target.colourwayId(), List.of(line.id())) + quantity);
+            }
             updateLine(line.id(), variantId, quantity, saved, target.price());
         } else {
-            Sku current = skuById(variantId);
+            Sku current = skuById(variantId, owner.userId());
             if (request.quantity() != null) {
                 checkQuantity(quantity, line.quantity(), current.buyable() ? current.available() : 0);
+            }
+            boolean grows = (request.quantity() != null && quantity > line.quantity())
+                    || (line.savedForLater() && !saved);
+            if (grows && !saved) {
+                releases.checkBag(current.colourwayId(), current.variantId(), owner.userId(),
+                        colourwayQuantity(cartId, current.colourwayId(), List.of(line.id())) + quantity);
             }
             updateLine(line.id(), variantId, quantity, saved,
                     current.price() != null ? current.price() : priceSeen(line.id()));
@@ -389,7 +411,7 @@ public class CartService {
             Optional<Line> mine = lineForVariant(userCart, g.variantId());
             if (mine.isPresent()) {
                 int total = mine.get().quantity() + g.quantity();
-                int available = skuById(g.variantId()).available();
+                int available = skuById(g.variantId(), null).available();
                 int quantity = Math.min(Math.min(total, MAX_QUANTITY),
                         Math.max(available, Math.max(mine.get().quantity(), g.quantity())));
                 capped |= quantity < total;
@@ -439,7 +461,7 @@ public class CartService {
                                c.style_code, c.name AS colourway_name, c.currency AS colour_currency,
                                p.slug, p.name, p.status, b.name AS brand_name,
                                cl.id AS listed_id, cl.price, cl.regular_price, cl.discount_percent,
-                               COALESCE(va.available, 0) AS available, %s
+                               COALESCE(va.available, 0) + %s AS available, %s
                         FROM cart_item ci
                         JOIN product_variant v ON v.id = ci.variant_id
                         JOIN colourway c ON c.id = v.colourway_id
@@ -450,10 +472,12 @@ public class CartService {
                         LEFT JOIN variant_online_availability va ON va.variant_id = v.id
                         WHERE ci.cart_id = :cart
                         ORDER BY ci.created_at DESC, ci.id DESC
-                        """.formatted(ImageUrls.columns("i", "img")))
+                        """.formatted(ReleaseService.heldUnitsSql("(SELECT ct.user_id FROM cart ct WHERE ct.id = ci.cart_id)", "v.id"),
+                                ImageUrls.columns("i", "img")))
                 .param("cart", cartId)
                 .query((rs, n) -> line(rs))
                 .list();
+        lines = withReleaseStates(cartId, lines);
         List<CartLine> bag = new ArrayList<>();
         List<CartLine> saved = new ArrayList<>();
         int count = 0;
@@ -479,6 +503,53 @@ public class CartService {
                 summary.quote().shippingDiscount(), summary.quote().freeShippingRemaining(),
                 summary.quote().subtotal().subtract(summary.quote().discount()).add(summary.quote().shipping()),
                 promotion(summary.quote()), summary.quote().couponDiscount(), summary.reward());
+    }
+
+    /**
+     * Release lines that cannot be bought now say why (NOT_RELEASED, MEMBERS_ONLY, OVER_LIMIT) and keep the bag
+     * from checkout; a cancelled release shows as unavailable (D81, D83).
+     */
+    private List<CartLine> withReleaseStates(long cartId, List<CartLine> lines) {
+        record Row(long lineId, long colourwayId, long variantId, int quantity) {
+        }
+        List<Row> rows = jdbc.sql("""
+                        SELECT ci.id, v.colourway_id, v.id AS variant_id, ci.quantity FROM cart_item ci
+                        JOIN product_variant v ON v.id = ci.variant_id
+                        JOIN product_release r ON r.colourway_id = v.colourway_id
+                        WHERE ci.cart_id = :c AND NOT ci.saved_for_later
+                        """)
+                .param("c", cartId)
+                .query((rs, n) -> new Row(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getInt(4)))
+                .list();
+        if (rows.isEmpty()) {
+            return lines;
+        }
+        Map<Long, String> problems = releases.bagProblems(rows.stream()
+                .map(r -> new ReleaseService.BagLine(r.colourwayId(), r.variantId(), r.quantity())).toList(), customer(cartId).userId());
+        Map<Long, String> byLine = new java.util.HashMap<>();
+        rows.forEach(r -> {
+            if (problems.containsKey(r.colourwayId())) {
+                byLine.put(r.lineId(), problems.get(r.colourwayId()));
+            }
+        });
+        return lines.stream().map(l -> byLine.containsKey(l.id())
+                && ("AVAILABLE".equals(l.state()) || "NOT_ENOUGH_STOCK".equals(l.state()))
+                ? l.withState(byLine.get(l.id())) : l).toList();
+    }
+
+    /** Units in the bag (not saved for later) of one colourway, all sizes, leaving out some lines. */
+    private int colourwayQuantity(long cartId, long colourwayId, long exceptLineId) {
+        return colourwayQuantity(cartId, colourwayId, List.of(exceptLineId));
+    }
+
+    private int colourwayQuantity(long cartId, long colourwayId, List<Long> exceptLineIds) {
+        return jdbc.sql("""
+                        SELECT COALESCE(SUM(ci.quantity), 0) FROM cart_item ci
+                        JOIN product_variant v ON v.id = ci.variant_id
+                        WHERE ci.cart_id = :c AND v.colourway_id = :cw AND NOT ci.saved_for_later AND ci.id NOT IN (:except)
+                        """)
+                .param("c", cartId).param("cw", colourwayId).param("except", exceptLineIds)
+                .query(Integer.class).single();
     }
 
     private static CartApi.PromotionView promotion(Quote q) {
@@ -545,10 +616,12 @@ public class CartService {
 
     /** Bag lines that have a price now (the same ones the subtotal counts), ready for the pricing engine. */
     private List<PriceCalculator.Line> pricingLines(long cartId) {
-        record Raw(long id, long productId, long brandId, String taxCategory, java.math.BigDecimal price, int quantity) {
+        record Raw(long id, long productId, long brandId, String taxCategory, java.math.BigDecimal price, int quantity,
+                   boolean release) {
         }
         List<Raw> raw = jdbc.sql("""
-                        SELECT ci.id, p.id AS product_id, p.brand_id, p.tax_category, cl.price, ci.quantity
+                        SELECT ci.id, p.id AS product_id, p.brand_id, p.tax_category, cl.price, ci.quantity,
+                               EXISTS (SELECT 1 FROM product_release r WHERE r.colourway_id = c.id) AS release
                         FROM cart_item ci
                         JOIN product_variant v ON v.id = ci.variant_id
                         JOIN colourway c ON c.id = v.colourway_id
@@ -556,17 +629,18 @@ public class CartService {
                         JOIN colourway_listing cl ON cl.id = c.id
                         LEFT JOIN variant_online_availability va ON va.variant_id = v.id
                         WHERE ci.cart_id = :cart AND NOT ci.saved_for_later AND p.status = 'ACTIVE' AND v.active
-                          AND COALESCE(va.available, 0) > 0
+                          AND COALESCE(va.available, 0) + %s > 0
                         ORDER BY ci.created_at DESC, ci.id DESC
-                        """)
+                        """.formatted(ReleaseService.heldUnitsSql("(SELECT ct.user_id FROM cart ct WHERE ct.id = ci.cart_id)", "v.id")))
                 .param("cart", cartId)
                 .query((rs, n) -> new Raw(rs.getLong("id"), rs.getLong("product_id"), rs.getLong("brand_id"),
-                        rs.getString("tax_category"), rs.getBigDecimal("price"), rs.getInt("quantity")))
+                        rs.getString("tax_category"), rs.getBigDecimal("price"), rs.getInt("quantity"),
+                        rs.getBoolean("release")))
                 .list();
         Map<Long, Set<Long>> categories = pricing.categoryIds(raw.stream().map(Raw::productId).distinct().toList());
-        // Releases (Phase 13) are not in the catalogue yet, so no line is a release.
+        // A colourway with a release record is a release: offers leave it out unless they include releases (D37).
         return raw.stream().map(r -> new PriceCalculator.Line(r.id(), r.productId(), r.brandId(),
-                categories.getOrDefault(r.productId(), Set.of()), r.taxCategory(), false, r.price(), r.quantity()))
+                categories.getOrDefault(r.productId(), Set.of()), r.taxCategory(), r.release(), r.price(), r.quantity()))
                 .toList();
     }
 
@@ -628,26 +702,27 @@ public class CartService {
         return id;
     }
 
-    private Sku sku(String sku) {
-        return skuWhere("v.sku = :key", sku).orElseThrow(() -> ApiException.notFound("Product"));
+    /** A size by SKU; {@code userId} adds back a pair that customer holds in a draw (D88). */
+    private Sku sku(String sku, Long userId) {
+        return skuWhere("v.sku = :key", sku, userId).orElseThrow(() -> ApiException.notFound("Product"));
     }
 
-    private Sku skuById(long variantId) {
-        return skuWhere("v.id = :key", variantId).orElseThrow();
+    private Sku skuById(long variantId, Long userId) {
+        return skuWhere("v.id = :key", variantId, userId).orElseThrow();
     }
 
-    private Optional<Sku> skuWhere(String where, Object key) {
+    private Optional<Sku> skuWhere(String where, Object key, Long userId) {
         return jdbc.sql("""
-                        SELECT v.id, c.product_id, p.status, cl.id IS NOT NULL AS listed, v.active AND c.active AS active,
-                               cl.price, GREATEST(COALESCE(va.available, 0), 0) AS available
+                        SELECT v.id, c.product_id, c.id AS colourway_id, p.status, cl.id IS NOT NULL AS listed, v.active AND c.active AS active,
+                               cl.price, GREATEST(COALESCE(va.available, 0), 0) + %s AS available
                         FROM product_variant v
                         JOIN colourway c ON c.id = v.colourway_id
                         JOIN product p ON p.id = c.product_id
                         LEFT JOIN colourway_listing cl ON cl.id = c.id
                         LEFT JOIN variant_online_availability va ON va.variant_id = v.id
-                        WHERE\s""" + where)
-                .param("key", key)
-                .query((rs, n) -> new Sku(rs.getLong("id"), rs.getLong("product_id"), rs.getString("status"),
+                        WHERE\s""".formatted(ReleaseService.heldUnitsSql("CAST(:uid AS BIGINT)", "v.id")) + where)
+                .param("key", key).param("uid", userId, java.sql.Types.BIGINT)
+                .query((rs, n) -> new Sku(rs.getLong("id"), rs.getLong("product_id"), rs.getLong("colourway_id"), rs.getString("status"),
                         rs.getBoolean("listed"), rs.getBoolean("active"), rs.getBigDecimal("price"),
                         rs.getInt("available")))
                 .optional();

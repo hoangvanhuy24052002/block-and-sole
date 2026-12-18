@@ -23,6 +23,7 @@ const PROGRAM: ProgramView = {
   ],
   redeemPoints: 1000, redeemValue: 5, redeemMaxPercent: 50, signupBonus: 500, birthdayBonus: 1000, reviewBonus: 100,
   reviewMonthlyLimit: 5, expiryMonths: 12,
+  earlyReleaseMinutes: 30,
 };
 
 const MINE: RewardsView = {

@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/Badge';
 import { cn } from '@/lib/cn';
+import { CountdownText } from '@/features/releases/Countdown';
 import type { ProductCard as Card } from '../types';
 import { Price } from './Price';
 import { ProductImage } from './ProductImage';
@@ -57,6 +58,11 @@ export function ProductCard({ product, sizes = CARD_SIZES, priority = false, hig
           {product.colourCount > 1 ? t('catalog.colours', { count: product.colourCount }) : product.colourway}
         </p>
         <Price price={product.price} regularPrice={product.regularPrice} discountPercent={product.discountPercent} />
+        {product.comingSoon && product.releaseAt && (
+          <p className="text-xs font-semibold">
+            <CountdownText to={product.releaseAt} />
+          </p>
+        )}
       </div>
     </article>
   );

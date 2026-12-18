@@ -380,6 +380,18 @@ erDiagram
 - `promotion.min_level`, `early_level`, `early_starts_at` (both or neither, early start before the start); `coupon.min_level`. Levels: STARTER, STREET, GOLD, ELITE.
 - Homepage section type REWARDS (section `rewards-invitation`); settings `rewards.*` (rates per level, level spend, step points and value, cap, bonuses, review limit, expiry months).
 
+## Releases and reminders (Phase 13a)
+- `product_release`: one per colourway (`colourway_id` unique), `release_at`, `state` SCHEDULED/DELAYED/CANCELLED, `purchase_limit` (1–10, default 1), `members_only` (default true), `early_minutes` (null = setting, 0–1440), `note` (≤ 300, plain text), `version`, `created_by`. Index on `release_at`.
+- `stock_alert`: `user_id` (cascade), `kind` RELEASE/RESTOCK, `colourway_id`, `variant_id` (only and always for RESTOCK), `sent_at`. Partial unique indexes: one waiting RELEASE per customer and colourway, one waiting RESTOCK per customer and size.
+- `release_purchase`: (`order_id`, `release_id`) key, `quantity`, `user_id`, `email_hash` and `address_hash` (SHA-256 hex, nothing readable), indexed for the limit count (D83).
+- Setting `rewards.elite-early-release-minutes` (30).
+
+## Draws (Phase 13b)
+- `product_release` gains `method` (FIRST_COME/DRAW), `entry_opens_at` (draws only, before `release_at`), `drawn_at` and `drawn_by` (set once by the draw run), `draw_closed_at` (holds and waitlist settled).
+- `draw_entry`: one per (`release_id`, `user_id`), `variant_id`, `status` ENTERED/WITHDRAWN/WON/WAITLIST/OFFERED/PURCHASED/EXPIRED/NOT_SELECTED, `draw_rank` (random place within the size; set once drawn), `pay_by` (set iff WON/OFFERED; the hold is stock reservation `DRAW-<id>`), `order_id` while an order pays for it, `version`.
+- `draw_event`: append-only audit trail (update trigger), `event`, `entry_id?`, `detail`, `actor_id?`.
+- `content_page` slug `draws` (rules, needs legal review) and footer link "Draw rules".
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -415,4 +427,6 @@ erDiagram
 | V15 `gift_cards_analytics` | Gift cards, append-only gift card ledger, gift card purchases, gift card part on orders and refunds, refund reason CANCELLED with backfill, report indexes, footer link |
 | V16 `returns_exchanges` | Returns, returned items and their history, exchange replacement orders held until the return arrives, cancelled units per order line, refund reasons RETURN and ITEM_CANCELLED, permission `returns.receive`, new returns policy draft |
 | V17 `rewards` | Points ledger (append-only) and balances, points on bags and orders, minimum level and early access on promotions and codes, REWARDS homepage section, rewards settings |
+| V18 `releases` | Colourway releases with limit, members-only switch and Elite window; release and restock reminders; release purchases for limits; Elite early release setting |
+| V19 `draws` | Draw method and entry window on releases; draw entries, append-only draw events; draw rules page and footer link |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

@@ -1,7 +1,8 @@
 import type { ImageView } from '@/features/catalog/types';
 
 /** Shapes of the bag API (backend: cart.CartApi). Prices are worked out by the server. */
-export type LineState = 'AVAILABLE' | 'NOT_ENOUGH_STOCK' | 'SOLD_OUT' | 'UNAVAILABLE';
+export type LineState = 'AVAILABLE' | 'NOT_ENOUGH_STOCK' | 'SOLD_OUT' | 'UNAVAILABLE'
+  | 'NOT_RELEASED' | 'MEMBERS_ONLY' | 'OVER_LIMIT' | 'DRAW_ONLY';
 
 export interface CartLine {
   id: number;

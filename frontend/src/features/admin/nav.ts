@@ -1,5 +1,5 @@
 import {
-  BadgePercent, BarChart3, Boxes, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
+  BadgePercent, BarChart3, Boxes, CalendarClock, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
   Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -9,7 +9,7 @@ import { hasPermission } from './access';
 export { canUseAdmin, hasPermission } from './access';
 
 export type AdminGroup = 'overview' | 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'reports' | 'system';
-export type AdminPage = 'dashboard' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
+export type AdminPage = 'dashboard' | 'releases' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
   | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'settings' | 'audit';
 
 export interface AdminNavItem {
@@ -31,6 +31,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'pickups', group: 'sales', path: '/admin/pickups', icon: Store, permission: 'pickup.manage' },
   { id: 'returns', group: 'sales', path: '/admin/returns', icon: RotateCcw, permission: ['returns.manage', 'returns.receive'] },
   { id: 'products', group: 'catalogue', path: '/admin/products', icon: Package, permission: 'product.manage' },
+  { id: 'releases', group: 'catalogue', path: '/admin/releases', icon: CalendarClock, permission: 'product.manage' },
   { id: 'imageIssues', group: 'catalogue', path: '/admin/image-issues', icon: ImageOff, permission: 'product.manage' },
   { id: 'brands', group: 'catalogue', path: '/admin/brands', icon: Tags, permission: 'product.manage' },
   { id: 'categories', group: 'catalogue', path: '/admin/categories', icon: FolderTree, permission: 'product.manage' },

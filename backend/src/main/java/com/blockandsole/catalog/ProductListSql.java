@@ -98,7 +98,9 @@ final class ProductListSql {
             and.add("p.status = 'ACTIVE' AND p.release_at > now() - INTERVAL '" + NEW_DAYS + " days'");
         }
         if ("coming-soon".equals(f.collection())) {
-            and.add("p.status = 'COMING_SOON'");
+            // Coming-soon products and colourways with an upcoming release (D81).
+            and.add("(p.status = 'COMING_SOON' OR EXISTS (SELECT 1 FROM product_release r WHERE r.colourway_id = cw.id"
+                    + " AND r.state <> 'CANCELLED' AND (r.state = 'DELAYED' OR r.release_at > now())))");
         }
 
         // Size, width and stock are about the same SKU: "size 10 in stock" means that SKU has stock.

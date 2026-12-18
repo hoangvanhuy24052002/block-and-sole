@@ -34,6 +34,19 @@ class RewardsViews {
         this.audit = audit;
     }
 
+
+    /** Elite Collector early release access, in minutes (D84). */
+    private int earlyReleaseMinutes() {
+        return jdbc.sql("SELECT value FROM setting WHERE setting_key = 'rewards.elite-early-release-minutes'")
+                .query(String.class).optional().map(v -> {
+                    try {
+                        return Math.max(0, Integer.parseInt(v.trim()));
+                    } catch (NumberFormatException e) {
+                        return 0;
+                    }
+                }).orElse(0);
+    }
+
     @Transactional(readOnly = true)
     public ProgramView program() {
         Program p = rewards.program();
@@ -41,7 +54,7 @@ class RewardsViews {
                 .map(l -> new LevelView(l.name(), l.label(), p.spend().get(l), p.rate().get(l), l.freeStandard(), l.freeExpress()))
                 .toList();
         return new ProgramView(levels, p.redeemPoints(), p.redeemValue(), p.maxPercent(), p.signupBonus(), p.birthdayBonus(),
-                p.reviewBonus(), p.reviewMonthlyLimit(), p.expiryMonths());
+                p.reviewBonus(), p.reviewMonthlyLimit(), p.expiryMonths(), earlyReleaseMinutes());
     }
 
     @Transactional(readOnly = true)

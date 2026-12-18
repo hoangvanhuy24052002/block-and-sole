@@ -37,6 +37,13 @@ public final class CartApi {
                            String brand, String colourway, String styleCode, ImageView image, BigDecimal unitPrice,
                            BigDecimal regularPrice, int discountPercent, BigDecimal priceSeen, BigDecimal lineTotal,
                            int quantity, int maxQuantity, Integer remaining, String state, boolean savedForLater) {
+
+        /** The same line in another state (a release that cannot be bought now, D81). */
+        public CartLine withState(String newState) {
+            return new CartLine(id, sku, size, sizeSystem, width, slug, name, brand, colourway, styleCode, image, unitPrice,
+                    regularPrice, discountPercent, priceSeen, lineTotal, quantity, maxQuantity, remaining, newState,
+                    savedForLater);
+        }
     }
 
     /**

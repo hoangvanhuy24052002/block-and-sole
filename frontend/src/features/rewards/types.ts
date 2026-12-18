@@ -25,6 +25,8 @@ export interface ProgramView {
   reviewBonus: number;
   reviewMonthlyLimit: number;
   expiryMonths: number;
+  /** Elite Collector early buying window on first-come releases; 0 turns it off. */
+  earlyReleaseMinutes: number;
 }
 
 export interface SummaryView {

@@ -92,6 +92,14 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - To give a test account points, open it in the admin (Customers → the customer → Adjust points). Staff accounts, including the demo staff and admin, have no points.
 - Rates, level thresholds, the step value, bonuses and expiry are in Settings → Rewards. The expiry and birthday job runs every hour (`app.jobs.rewards-interval`).
 
+## Releases (local only)
+- Schedule a release in the admin under Catalogue → Releases: pick a colourway of a draft, coming-soon or live product, set the time (your time zone), pairs per customer, members only and the Elite minutes. A coming-soon product goes live by itself when its first release (or Elite window) opens; a draft product stays hidden until you publish it.
+- The release job runs every 15 seconds (`app.jobs.release-interval`): it opens due products and sends "Out now", early access and back-in-stock emails, which arrive in Mailpit (http://localhost:8025).
+- To try a release without waiting, move its time in the database, for example: `docker compose exec -T postgres psql -U blockandsole -d blockandsole -c "UPDATE product_release SET release_at = now() - interval '1 minute' WHERE id = 1"` (check the user and database names in `.env`).
+- The Elite early window default is in Settings → Rewards ("minutes to buy releases early"); 0 turns it off.
+- Draws: choose "Draw" when scheduling and set when entries open. Sign in as a customer with a confirmed email and enter from the product page. To skip the wait, open entries with `UPDATE product_release SET entry_opens_at = now() - interval '1 hour' WHERE id = 1`, then close them with `UPDATE product_release SET release_at = now() - interval '1 minute' WHERE id = 1`; the job draws within 15 seconds (or press "Run draw" in the release's draw panel). Winners find the pair in their bag and the emails arrive in Mailpit. To end a 24-hour hold early: `UPDATE draw_entry SET pay_by = now() WHERE id = …`.
+- The draw rules at /help/draws are a draft marked "needs legal review".
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

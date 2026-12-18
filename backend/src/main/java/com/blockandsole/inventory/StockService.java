@@ -68,6 +68,12 @@ public class StockService {
      */
     @Transactional
     public Reservation reserve(long variantId, int quantity, String reference) {
+        return reserve(variantId, quantity, reference, RESERVATION_TTL);
+    }
+
+    /** As {@link #reserve(long, int, String)}, held for {@code ttl} (draw winners: 24 hours and a margin, D88). */
+    @Transactional
+    public Reservation reserve(long variantId, int quantity, String reference, Duration ttl) {
         if (quantity < 1) {
             throw new IllegalArgumentException("quantity must be positive");
         }
@@ -92,7 +98,7 @@ public class StockService {
             if (left == null) {
                 continue;
             }
-            Instant expiresAt = clock.instant().plus(RESERVATION_TTL);
+            Instant expiresAt = clock.instant().plus(ttl);
             long id = jdbc.sql("""
                             INSERT INTO stock_reservation (variant_id, location_id, quantity, reference, expires_at)
                             VALUES (:v, :l, :q, :ref, :exp) RETURNING id
@@ -107,6 +113,20 @@ public class StockService {
             return new Reservation(id, variantId, locationId, quantity, expiresAt);
         }
         throw new ApiException(ErrorCode.OUT_OF_STOCK, "There is not enough stock left for this size.");
+    }
+
+    /**
+     * Moves a held pair from one reference to another (a draw hold to the order that pays for it), with a new
+     * expiry. Returns the units moved; 0 when nothing active is held under {@code from}.
+     */
+    @Transactional
+    public int transfer(String from, String to, Instant expiresAt) {
+        return jdbc.sql("""
+                        UPDATE stock_reservation SET reference = :to, expires_at = :exp, updated_at = now()
+                        WHERE reference = :from AND status = 'ACTIVE' RETURNING quantity
+                        """)
+                .param("to", to).param("exp", Timestamp.from(expiresAt)).param("from", from)
+                .query(Integer.class).list().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Units still held (ACTIVE) for a checkout reference. */

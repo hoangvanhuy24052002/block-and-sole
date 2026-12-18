@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslation } from 'react-i18next';
-import { CircleAlert, Heart, MailWarning, MapPin, Plus, ShieldCheck, X } from 'lucide-react';
+import { Bell, CircleAlert, Heart, MailWarning, MapPin, Plus, ShieldCheck, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/buttonStyles';
@@ -23,6 +23,10 @@ import { ProductImage } from '@/features/catalog/components/ProductImage';
 import { useMoveToBag, useRemoveFromWishlist, useWishlist } from '@/features/wishlist/queries';
 import { bagErrorMessage } from '@/features/cart/errors';
 import type { WishlistItem } from '@/features/wishlist/types';
+import { ReleaseStatusBadge } from '@/features/releases/ReleasePanel';
+import { formatReleaseTime } from '@/features/releases/format';
+import { useForgetReminder, useReminders } from '@/features/releases/queries';
+import type { Reminder } from '@/features/releases/types';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import {
   useAddresses,
@@ -70,7 +74,10 @@ function AccountFrame() {
     ...(user?.permissions.includes('returns.request') ? [{ to: '/account/returns', label: t('account.nav.returns'), end: false }] : []),
     { to: '/account/addresses', label: t('account.nav.addresses'), end: false },
     ...(user?.permissions.includes('wishlist.manage')
-      ? [{ to: '/account/wishlist', label: t('account.nav.wishlist'), end: false }]
+      ? [
+          { to: '/account/wishlist', label: t('account.nav.wishlist'), end: false },
+          { to: '/account/reminders', label: t('account.nav.reminders'), end: false },
+        ]
       : []),
     ...(user?.permissions.includes('review.write') ? [{ to: '/account/reviews', label: t('account.nav.reviews'), end: false }] : []),
     { to: '/account/security', label: t('account.nav.security'), end: false },
@@ -408,6 +415,77 @@ function WishlistCard({ item }: { item: WishlistItem }) {
         aria-label={t('wishlist.removeLabel', { name: title })}
         onClick={() => remove.mutate(item.id, {
           onSuccess: () => toast.info(t('wishlist.removed')),
+          onError: (error) => toast.error(errorMessage(t, error)),
+        })}>
+        <X className="size-4" aria-hidden="true" />
+      </Button>
+    </li>
+  );
+}
+
+// ------------------------------------------------------------------ reminders
+
+/** Release and restock reminders ("Notify me"), each sent once by email. */
+export function RemindersPage() {
+  const { t } = useTranslation();
+  const reminders = useReminders();
+  return (
+    <section>
+      <SectionHeader title={t('reminders.title')} intro={t('reminders.intro')} />
+      {reminders.isPending ? (
+        <div aria-busy="true" className="flex flex-col gap-3">
+          {[0, 1].map((i) => <Skeleton key={i} className="h-28" />)}
+        </div>
+      ) : reminders.isError ? (
+        <LoadError error={reminders.error} onRetry={() => void reminders.refetch()} />
+      ) : reminders.data.items.length === 0 ? (
+        <EmptyState
+          className="rounded-card border border-line"
+          icon={<Bell className="size-8" aria-hidden="true" />}
+          title={t('reminders.emptyTitle')}
+          body={t('reminders.emptyBody')}
+          action={<Link to="/releases" className={buttonClasses('primary')}>{t('reminders.browse')}</Link>}
+        />
+      ) : (
+        <ul className="flex flex-col divide-y divide-line rounded-card border border-line">
+          {reminders.data.items.map((r) => <ReminderRow key={r.id} reminder={r} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ReminderRow({ reminder: r }: { reminder: Reminder }) {
+  const { t } = useTranslation();
+  const forget = useForgetReminder();
+  const title = `${r.brand} ${r.productName}`;
+  const href = r.slug ? `/products/${r.slug}?colour=${encodeURIComponent(r.styleCode)}` : null;
+  return (
+    <li className="flex items-center gap-4 p-4">
+      <div className="size-20 shrink-0 bg-offwhite">
+        {r.image ? <ProductImage image={r.image} sizes="5rem" alt="" /> : null}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p className="text-xs font-bold uppercase tracking-wider text-steel">
+          {r.kind === 'RELEASE' ? t('reminders.kindRelease') : t('reminders.kindRestock')}
+        </p>
+        <h3 className="font-semibold">
+          {href ? <Link to={href} className="underline-offset-4 hover:underline">{title}</Link> : title}
+        </h3>
+        <p className="text-sm text-steel">
+          {r.colourway}{r.size ? ` · ${t('wishlist.size', { size: r.size })}` : ''}
+        </p>
+        {r.kind === 'RELEASE' && r.releaseAt && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            {r.status && <ReleaseStatusBadge status={r.status} />}
+            {r.status !== 'DELAYED' && <time dateTime={r.releaseAt}>{formatReleaseTime(r.releaseAt)}</time>}
+          </p>
+        )}
+      </div>
+      <Button variant="ghost" size="sm" loading={forget.isPending}
+        aria-label={t('reminders.removeLabel', { name: title })}
+        onClick={() => forget.mutate(r.id, {
+          onSuccess: () => toast.info(t('reminders.removed')),
           onError: (error) => toast.error(errorMessage(t, error)),
         })}>
         <X className="size-4" aria-hidden="true" />

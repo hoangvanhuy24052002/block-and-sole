@@ -87,6 +87,8 @@ public class ProductListService {
                        cw.name AS colourway_name, cw.style_code, cw.price, cw.regular_price, cw.discount_percent,
                        cw.currency, cw.available,
                        (SELECT count(*) FROM colourway_listing c2 WHERE c2.product_id = p.id) AS colour_count,
+                       (SELECT r.release_at FROM product_release r WHERE r.colourway_id = cw.id
+                          AND r.state <> 'CANCELLED' AND (r.state = 'DELAYED' OR r.release_at > now())) AS colour_release_at,
                        %s, %s
                 FROM d
                 JOIN product p ON p.id = d.product_id
@@ -118,12 +120,16 @@ public class ProductListService {
     private ProductCard card(ResultSet rs) throws SQLException {
         String status = rs.getString("status");
         Instant releaseAt = rs.getTimestamp("release_at") == null ? null : rs.getTimestamp("release_at").toInstant();
+        // A colourway with an upcoming release shows its own date (D81).
+        Instant colourRelease = rs.getTimestamp("colour_release_at") == null ? null
+                : rs.getTimestamp("colour_release_at").toInstant();
         boolean isNew = "ACTIVE".equals(status) && releaseAt != null
                 && releaseAt.isAfter(Instant.now().minusSeconds(60L * 86400));
         return new ProductCard(rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
                 rs.getString("colourway_name"), rs.getString("style_code"), rs.getInt("colour_count"),
                 rs.getBigDecimal("price"), rs.getBigDecimal("regular_price"), rs.getInt("discount_percent"),
-                rs.getString("currency"), rs.getInt("available") == 0, "COMING_SOON".equals(status), isNew, releaseAt,
+                rs.getString("currency"), rs.getInt("available") == 0, "COMING_SOON".equals(status) || colourRelease != null, isNew,
+                colourRelease != null ? colourRelease : releaseAt,
                 images.read(rs, "img"), images.read(rs, "hover"));
     }
 

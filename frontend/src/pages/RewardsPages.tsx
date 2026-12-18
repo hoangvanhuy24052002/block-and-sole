@@ -30,6 +30,9 @@ function LevelBenefits({ level, program }: { level: LevelView; program: ProgramV
   if (level.freeExpress) items.push(t('rewards.benefit.freeExpress'));
   else if (level.freeStandard) items.push(t('rewards.benefit.freeStandard'));
   if (level.code === 'GOLD' || level.code === 'ELITE') items.push(t('rewards.benefit.earlySales'));
+  if (level.code === 'ELITE' && program.earlyReleaseMinutes > 0) {
+    items.push(t('rewards.benefit.earlyReleases', { count: program.earlyReleaseMinutes }));
+  }
   return (
     <ul className="flex list-disc flex-col gap-1 pl-5 text-sm">
       {items.map((item) => <li key={item}>{item}</li>)}

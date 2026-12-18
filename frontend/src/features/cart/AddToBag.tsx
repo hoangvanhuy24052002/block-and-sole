@@ -14,18 +14,20 @@ const MAX_PER_SIZE = 10;
  * Quantity and the main button of the buying panel. It reads "Select size" until a size is chosen, then
  * "Add to bag" (spec section 2). Adding opens the bag drawer. On phones the row sticks to the bottom.
  */
-export function AddToBag({ sku, soldOut, remaining, onNeedSize }: {
+export function AddToBag({ sku, soldOut, remaining, limit, onNeedSize }: {
   sku: string | null;
   soldOut: boolean;
   /** Units left when few are left. */
   remaining?: number;
+  /** Most pairs this customer may still buy (a release's purchase limit). */
+  limit?: number;
   onNeedSize: () => void;
 }) {
   const { t } = useTranslation();
   const [quantity, setQuantity] = useState(1);
   const add = useAddToBag();
   const openDrawer = useBagDrawer((s) => s.open);
-  const max = Math.max(1, Math.min(MAX_PER_SIZE, remaining ?? MAX_PER_SIZE));
+  const max = Math.max(1, Math.min(MAX_PER_SIZE, remaining ?? MAX_PER_SIZE, limit ?? MAX_PER_SIZE));
   const value = Math.min(quantity, max);
 
   const navigate = useNavigate();

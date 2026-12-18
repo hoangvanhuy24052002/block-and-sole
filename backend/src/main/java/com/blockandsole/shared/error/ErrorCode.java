@@ -37,6 +37,12 @@ public enum ErrorCode {
     IN_USE(HttpStatus.CONFLICT),
     /** The product does not meet the publish rules; {@code errors} lists what is missing (field = add-a-shoe step). */
     PUBLISH_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
+    /** A release that is not on sale for this buyer now: not open yet, delayed or cancelled (D81). */
+    RELEASE_CLOSED(HttpStatus.CONFLICT),
+    /** More pairs of a release than one customer may buy (D83). */
+    PURCHASE_LIMIT(HttpStatus.CONFLICT),
+    /** A members-only release: needs a signed-in account with a confirmed email (D86). */
+    MEMBERS_ONLY(HttpStatus.FORBIDDEN),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

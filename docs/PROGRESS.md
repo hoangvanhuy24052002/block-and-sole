@@ -202,7 +202,20 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] `/rewards` program page for everyone; account "Rewards" page with level, points, 12-month spend, block grid progress, expiry, birthday reminder and history; homepage invitation; reviews say "Points given"
 - [x] Admin: Rewards panel on the customer page with latest activity and "Adjust points" (audited); Settings → Rewards; level and early access fields on promotions and codes; order page shows points used and earned
 - [x] Tests: backend 257 (10 new: 3 price calculator cases for steps, cap and level delivery; 7 integration tests for delivery earning and refund reversal, spending and cancel, expiry of an unpaid order, simultaneous spending, levels with delivery, member offers, early access and level codes, guest order linking, review and birthday bonuses, expiry, staff adjustments and who sees what); frontend 137 unit (5 new); Playwright 37 (1 new: program page, welcome bonus, admin adjustment, points in the bag, rewards page; axe clean, screenshots at 1440 and 360)
-- [ ] Phase 13: Releases, reminders, purchase limits, draws
+### Phase 13a: Releases, reminders, purchase limits ✅ (2026-12-18)
+- [x] Flyway V18: `product_release` (one per colourway: time, state, limit, members only, Elite minutes, note), `stock_alert` (release and restock reminders), `release_purchase` (limit counts by account, email hash and address hash), Elite early release setting
+- [x] Owner's choices (D81–D86): own record per colourway; signed-in Notify me for release and restock; limit per release across sizes by account, email and address; Elite early buying window (30 minutes by default); members-only switch per release; 13a then 13b
+- [x] The server clock opens sales: bag add and change, checkout and order placing refuse early purchases (`RELEASE_CLOSED`), members-only (`MEMBERS_ONLY`) and over-limit (`PURCHASE_LIMIT`, locked count at order placing); coming-soon products open themselves when due; coupons and promotions skip releases unless "Include releases"
+- [x] Pages: `/releases` calendar (next release panel with countdown blocks, month groups, Upcoming/Released), product page release panel with a server-corrected countdown and Notify me, card countdowns, `/account/reminders`, Elite benefit on the rewards pages, admin Catalogue → Releases (schedule, edit, delay, reschedule, cancel, delete; audited)
+- [x] Emails: Out now, Early access, Back in stock, delayed, new date, cancelled
+### Phase 13b: Draws ✅ (2026-12-18)
+- [x] Flyway V19: draw method and entry window on releases, `draw_entry`, append-only `draw_event`, draw rules page and footer link
+- [x] Owner's choices (D87–D91): winners pay through the normal bag within 24 hours; random waitlist from the same run, one 24-hour offer at a time; entries can be withdrawn or changed until the draw; left-over pairs sell first-come
+- [x] Entering (verified members, one entry per account, a size, rate limited), one locked draw run per release with `SecureRandom` per size (a second run changes nothing), held pairs put in the winner's bag and moved into the order at checkout, unpaid holds to the waitlist, closing into first-come; cancelling a release cancels its draw
+- [x] Product page draw panel (steps, countdown, enter, change size, withdraw, won with pay-by and "Go to your bag", waitlist place, not selected), calendar "Draw" badge, bag state "Sold by draw", rules at `/help/draws` flagged for legal review, Notify me emails when entries open
+- [x] Admin: first come or draw when scheduling, draw stage in the list, draw drawer with results per size, "Run draw" and the audit trail (no way to pick winners; audited `release.draw`)
+- [x] Emails: entered, size changed, won, waitlist place, waitlist offer, hold ended, draw closed, draw cancelled, draw open
+- [x] Tests: backend 270 (13 new: 8 release tests in 13a for the clock in bag and checkout, limits by address and under simultaneous checkouts, Elite windows, members only, offers, reminders and staff changes; 5 draw tests in 13b for entry rules, a draw run twice at the same moment, paying from the bag then first-come, lapsed holds down the waitlist and a cancelled checkout); frontend 152 unit (15 new); Playwright 39 (2 new: a members-only release with reminder, server-clock opening and limit; a draw with entry, automatic run, the winner's bag and the admin trail; axe clean, screenshots at 1440 and 360)
 - [ ] Phase 14: Store locator, support tickets, in-app notifications
 - [ ] Phase 15: Email campaigns, sales reports
 
@@ -211,14 +224,14 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Phase 17: Production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist
 
 ## Carried forward (open items from earlier phases)
-- [ ] Policy pages (shipping, returns, privacy, terms) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
+- [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
 - [ ] Homepage text and rail titles live in the database in English only; French content comes with Phase 16.
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
 - [ ] Old shop addresses after a brand or category slug change are not redirected: Phase 16 (D48).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
 - [ ] Account deletion (Phase 15) must anonymise accounts with points: the rewards ledger is append-only and keeps its link to the account (D79).
-- [ ] Main storefront bundle is ~551 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9, ~536 kB after 10a: footer and help content, ~541 kB after 10b: gift card routes and checkout field, ~546 kB after 11: return strings and routes, ~551 kB after 12: rewards strings, bag box and homepage section). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
+- [ ] Main storefront bundle is ~558 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9, ~536 kB after 10a: footer and help content, ~541 kB after 10b: gift card routes and checkout field, ~546 kB after 11: return strings and routes, ~551 kB after 12: rewards strings, bag box and homepage section, ~558 kB after 13: release and draw panels, calendar route strings). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
 - [ ] Direct signed uploads from the browser to Cloudinary (owner's choice in 7b: through the server for now; D51, D18).
 - [ ] Product images in the e2e journey are generated solid-colour PNGs; each run leaves one archived "E2E Shoe" product in the dev database (archived products are hidden from the shop and cannot be deleted once stocked).
 - [ ] Each Playwright fulfilment run leaves two test orders "BS-E…" (one delivered and partly refunded, one picked up), a customer "Riley Tester" and a disabled staff member "Sam Recruit" in the dev database; its refund tasks are marked failed so nothing reaches Stripe.
@@ -228,4 +241,6 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Gift card purchases with a real Stripe test payment are covered by backend tests with the fake provider only; try one by hand once Stripe test keys are in `.env` (setup.md).
 - [ ] Each Playwright returns run leaves one delivered test order "BS-R…" with a completed return and exchange, its free exchange order (confirmed, not shipped), a customer and a test administrator in the dev database; its refund task is marked failed so nothing reaches Stripe.
 - [ ] Return labels: customers mail returns at their own cost (D74); prepaid labels would need a carrier account (Phase 14 or later). Refused items are not sent back automatically: staff arrange that with the customer.
+- [ ] A draw winner who pays late (after their order expired and the hold passed on) is handled by the late-payment rules: the pair is held again if stock allows, otherwise refunded (D88).
+- [ ] Each Playwright release or draw run leaves its test customer and test administrator in the dev database; release and draw rows on the test colourway are removed.
 - [ ] Account extras from spec section 8: notification preferences, download my data, delete account (Phase 16, D30).

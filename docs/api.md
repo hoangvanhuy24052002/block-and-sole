@@ -410,11 +410,51 @@ Levels STARTER, STREET, GOLD, ELITE. `ActivityView {id, kind (EARN, EARN_REVERSA
 
 | Endpoint | Notes |
 |---|---|
-| `GET /api/v1/rewards/program` | Public, cached 5 minutes. `{levels: [{code, name, spend, pointsPerDollar, freeStandard, freeExpress}], redeemPoints, redeemValue, redeemMaxPercent, signupBonus, birthdayBonus, reviewBonus, reviewMonthlyLimit, expiryMonths}` |
+| `GET /api/v1/rewards/program` | Public, cached 5 minutes. `{levels: [{code, name, spend, pointsPerDollar, freeStandard, freeExpress}], redeemPoints, redeemValue, redeemMaxPercent, signupBonus, birthdayBonus, reviewBonus, reviewMonthlyLimit, expiryMonths, earlyReleaseMinutes}` |
 | `GET /api/v1/account/rewards?pageSize` | Needs `rewards.use`. `{summary, history: {items, page, pageSize, total}}` |
 | `GET /api/v1/account/rewards/history?page&pageSize` | Needs `rewards.use`. A page of history, newest first |
 
 The bag adds `reward {level, balance, requested, points, discount, maxPoints, stepPoints, stepValue, freeShipping}` for members (absent for guests and staff); `discount` includes the points. The estimate and checkout quote add `rewardDiscount` (quote also `rewardPoints`) and `shippingPerk` (a level made delivery free). Orders (customer and admin) add `rewardPoints`, `rewardDiscount` and `pointsEarned` (after refunds; absent until delivered or collected). Reviews add `rewarded`. A code for a higher level has problem `LEVEL_REQUIRED`.
+
+### Releases and reminders (Phase 13a)
+
+Release status: UPCOMING, AVAILABLE, SOLD_OUT, DELAYED, CANCELLED (D81). Reasons a release cannot be bought: NOT_OPEN, DELAYED, CANCELLED, MEMBERS_ONLY, OVER_LIMIT, SOLD_OUT.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/releases?view=upcoming\|past&page&pageSize` (max 240) | Public, not cached. Upcoming and delayed releases by time; `past` = released in the last 90 days and cancelled ones. `{items: [{slug, productName, brand, colourway, styleCode, image, price, currency, releaseAt, status, membersOnly, purchaseLimit, note?}], page, pageSize, total}` |
+| `GET /api/v1/products/{slug}/release` | Public, `no-store`, personal when signed in. `{releases: [{styleCode, status, releaseAt, opensAt, earlyAccess, canBuy, reason?, membersOnly, purchaseLimit, bought, reminderSet, note?}], restockAlerts: [sku], serverTime}`; `opensAt` is the visitor's own opening (earlier for Elite Collectors, D84) |
+| `GET /api/v1/account/reminders` | Needs `wishlist.manage`. `{items: [{id, kind (RELEASE, RESTOCK), slug?, productName, brand, colourway, styleCode, sku?, size?, image?, releaseAt?, status?, createdAt}]}` (waiting ones only) |
+| `PUT` / `DELETE /api/v1/account/reminders/releases/{styleCode}` | Release reminder on or off (204). Only while upcoming or delayed (409); at most 100 waiting; 60 changes an hour |
+| `PUT` / `DELETE /api/v1/account/reminders/restock/{sku}` | Back-in-stock email for a sold-out size (409 if in stock) |
+| `DELETE /api/v1/account/reminders/{id}` | Removes one (404 if not yours) |
+
+Bag, checkout and order placing refuse releases with `RELEASE_CLOSED` (409, "This release opens …"), `MEMBERS_ONLY` (403) or `PURCHASE_LIMIT` (409). Bag lines can have state NOT_RELEASED, MEMBERS_ONLY or OVER_LIMIT (not ready for checkout). Product cards in the coming-soon collection use the colourway release time.
+
+### Draws (Phase 13b)
+
+Releases now have `method` (FIRST_COME, DRAW), `entryOpensAt?` and `drawPhase?` (NOT_OPEN, OPEN, DRAWING, RESULTS, CLOSED) in the calendar items and the product release panel; the panel also has `entry?`, the customer's own `{id, status (ENTERED, WON, WAITLIST, OFFERED, PURCHASED, EXPIRED, NOT_SELECTED), sku, size, payBy?, waitlistPosition?}`. A release reason can be DRAW (sold by draw until it closes). Bag lines can have state DRAW_ONLY.
+
+| Endpoint | Notes |
+|---|---|
+| `PUT /api/v1/releases/{styleCode}/entry` | Needs `wishlist.manage`. `{sku}` → the entry. Enters or changes the size while entries are open (409 `RELEASE_CLOSED` before or after), confirmed email (403 `MEMBERS_ONLY`), not at the limit (409 `PURCHASE_LIMIT`). Rate limit 20 an hour |
+| `DELETE /api/v1/releases/{styleCode}/entry` | Withdraws while entries are open (204; 404 with no entry) |
+
+### Admin: releases (Phase 13a): needs `product.manage`
+
+`AdminRelease {id, productId, productName, productStatus, brand, colourway, styleCode, image?, price, releaseAt, state (SCHEDULED, DELAYED, CANCELLED), status, purchaseLimit, membersOnly, earlyMinutes?, effectiveEarlyMinutes, note?, reminders, pairsOrdered, opened, version, method, entryOpensAt?, drawPhase?, drawnAt?, drawClosedAt?}`.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/releases?view=upcoming\|live\|cancelled\|all&q&page&pageSize` | A page of releases |
+| `GET /api/v1/admin/releases/colourways?q` | Colourways without a release (draft, coming soon or live products), for scheduling |
+| `GET /api/v1/admin/releases/{id}` | One release |
+| `POST /api/v1/admin/releases` | `{styleCode, releaseAt, purchaseLimit (1–10), membersOnly, earlyMinutes? (0–1440), method? (FIRST_COME, DRAW), entryOpensAt? (draws: at least 15 minutes before releaseAt)}` → 201. Time at least a minute ahead; a colourway with a release → field error `TAKEN` |
+| `PUT /api/v1/admin/releases/{id}` | `{releaseAt, purchaseLimit, membersOnly, earlyMinutes?, version, method?, entryOpensAt?}`. Times and method locked once opened (for a draw: once entries open); on a delayed release a new time reschedules it and emails reminders |
+| `POST …/{id}/delay`, `POST …/{id}/cancel` | `{note?, version}` (plain text, 300 characters). Delay only before opening; cancel cannot be undone. Both email waiting reminders |
+| `DELETE …/{id}?version=` | Only when no order used it as a release and nobody entered its draw (409 `IN_USE`) |
+| `GET …/{id}/draw` | Draws only. `{phase, entryOpensAt, closesAt, drawnAt?, drawnBy?, closedAt?, entries, sizes: [{sku, size, entries, won, offered, purchased, expired, waitlist, notSelected, available}], events: [{id, event, entryId?, entrant? (first name and initial), detail?, actor?, at}]}` (newest 300 events) |
+| `POST …/{id}/draw` | Runs a draw whose entries closed → `{ran, entries, winners, waitlisted}`; already run → `ran: false`, nothing changes; before the time → 409. Audited `release.draw` |
 
 ### Admin: customers (Phase 9): needs `customer.manage`
 

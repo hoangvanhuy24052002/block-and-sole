@@ -23,6 +23,8 @@ import { Breadcrumbs } from './ProductListPage';
 import { NotFoundPage } from './ErrorPages';
 import { WishlistButton } from '@/features/wishlist/WishlistButton';
 import { AddToBag } from '@/features/cart/AddToBag';
+import { NotifyButton, ReleasePanel } from '@/features/releases/ReleasePanel';
+import { useProductRelease } from '@/features/releases/queries';
 
 type DisplaySystem = 'US' | 'EU' | 'UK' | 'CM';
 const SHOE_SYSTEMS = new Set(['US_M', 'US_W', 'US_Y', 'US_C']);
@@ -42,6 +44,7 @@ function ProductView({ slug }: { slug: string }) {
   const [params, setParams] = useSearchParams();
   const product = useProduct(slug);
   const availability = useAvailability(slug);
+  const releaseView = useProductRelease(slug);
   const site = useSiteInfo();
   const [size, setSize] = useState<string | null>(null);
   const [width, setWidth] = useState<string | null>(null);
@@ -90,6 +93,13 @@ function ProductView({ slug }: { slug: string }) {
   }
 
   const p = product.data;
+  const release = releaseView.data?.releases.find((r) => r.styleCode === colour.styleCode);
+  // Server time minus this device's: countdowns follow the server clock that opens sales (D81).
+  const skewMs = releaseView.data ? new Date(releaseView.data.serverTime).getTime() - releaseView.dataUpdatedAt : 0;
+  const canBuy = release ? release.canBuy : !p.comingSoon;
+  const releaseWaiting = release && (release.status === 'UPCOMING' || release.status === 'DELAYED'
+    || release.status === 'CANCELLED' || (release.method === 'DRAW' && release.drawPhase !== 'CLOSED'));
+  const restockOn = selected ? (releaseView.data?.restockAlerts ?? []).includes(selected.sku) : false;
   const sizeLabel = (v: VariantView) => (isShoe ? convert(v, system, chart.data?.rows) : v.size);
 
   return (
@@ -105,7 +115,7 @@ function ProductView({ slug }: { slug: string }) {
             </Link>
             <h1 className="font-wide text-3xl md:text-4xl">{p.name}</h1>
             <Price price={colour.price} regularPrice={colour.regularPrice} discountPercent={colour.discountPercent} size="lg" />
-            {p.comingSoon && p.releaseAt && (
+            {!release && p.comingSoon && p.releaseAt && (
               <p className="rounded-control bg-ink px-3 py-2 text-sm font-semibold text-paper">
                 {t('product.releases', { date: formatRelease(p.releaseAt) })} · <Countdown to={p.releaseAt} />
               </p>
@@ -222,17 +232,39 @@ function ProductView({ slug }: { slug: string }) {
             </div>
           )}
 
-          {!p.comingSoon && variants.length > 0 && (
-            <AddToBag
-              key={selected?.sku ?? 'none'}
-              sku={selected?.sku ?? null}
-              soldOut={selectedStock?.state === 'SOLD_OUT'}
-              remaining={selectedStock?.state === 'LOW' ? selectedStock.remaining : undefined}
+          {release && (
+            <ReleasePanel
+              slug={p.slug}
+              release={release}
+              skewMs={skewMs}
+              onOpened={() => {
+                void releaseView.refetch();
+                void product.refetch();
+              }}
+              selected={selected ? { sku: selected.sku, label: sizeLabel(selected) } : undefined}
               onNeedSize={() => {
                 setNeedSize(true);
                 sizesRef.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
               }}
             />
+          )}
+
+          {canBuy && variants.length > 0 && (
+            <AddToBag
+              key={selected?.sku ?? 'none'}
+              sku={selected?.sku ?? null}
+              soldOut={selectedStock?.state === 'SOLD_OUT'}
+              remaining={selectedStock?.state === 'LOW' ? selectedStock.remaining : undefined}
+              limit={release ? Math.max(1, release.purchaseLimit - release.bought) : undefined}
+              onNeedSize={() => {
+                setNeedSize(true);
+                sizesRef.current?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+              }}
+            />
+          )}
+
+          {selected && selectedStock?.state === 'SOLD_OUT' && !releaseWaiting && (
+            <NotifyButton slug={p.slug} target={{ kind: 'restock', sku: selected.sku }} on={restockOn} />
           )}
 
           <WishlistButton slug={p.slug} styleCode={colour.styleCode} sku={selected?.sku ?? null} />

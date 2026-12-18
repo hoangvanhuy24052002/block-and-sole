@@ -173,6 +173,10 @@ function LineMessages({ line }: { line: CartLine }) {
   const messages: { text: string; tone: 'info' | 'warn' }[] = [];
   if (line.state === 'UNAVAILABLE') messages.push({ text: t('bag.state.unavailable'), tone: 'warn' });
   if (line.state === 'SOLD_OUT') messages.push({ text: t('bag.state.soldOut'), tone: 'warn' });
+  if (line.state === 'NOT_RELEASED') messages.push({ text: t('bag.state.notReleased'), tone: 'warn' });
+  if (line.state === 'MEMBERS_ONLY') messages.push({ text: t('bag.state.membersOnly'), tone: 'warn' });
+  if (line.state === 'OVER_LIMIT') messages.push({ text: t('bag.state.overLimit'), tone: 'warn' });
+  if (line.state === 'DRAW_ONLY') messages.push({ text: t('bag.state.drawOnly'), tone: 'warn' });
   if (line.state === 'NOT_ENOUGH_STOCK') messages.push({ text: t('bag.state.notEnough', { count: line.maxQuantity }), tone: 'warn' });
   if (line.state === 'AVAILABLE' && line.remaining !== undefined) messages.push({ text: t('bag.onlyLeft', { count: line.remaining }), tone: 'info' });
   if (line.unitPrice !== undefined && line.unitPrice !== line.priceSeen) {

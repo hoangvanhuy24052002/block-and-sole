@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 13)
+# Prompt for the next session (Phase 14)
 
 Copy everything below the line into the new session.
 
@@ -8,46 +8,23 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Before doing anything, read in this order:**
 1. `CLAUDE.md` (project rules)
-2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 13 is section 21 item 13: releases, reminders, purchase limits, draws; rules in section 17, homepage countdown in section 8, rate limits and tests in section 20)
+2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 14 is section 21 item 14: store locator, support tickets, in-app notifications; details in section 18, account pages in section 8, roles in section 9)
 3. `AGENTS.md` (commands and conventions)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list), `docs/DECISIONS.md` (D1–D80), `docs/api.md`, `docs/database.md`, `docs/setup.md`
-5. Before any frontend work, open the matching picture in `docs/references/`: `campaign.png` for the release calendar and release pages (the spec builds release pages with this feel), `product.png` for the product page with a countdown, notify me and draw entry, `admin.png` for the admin pages. Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list), `docs/DECISIONS.md` (D1–D91), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+5. Before any frontend work, open the matching picture in `docs/references/`: `storefront.png` for the store locator and help pages, `admin.png` for the support inbox. Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are:** Phases 1–12 are done. Phase 12 (rewards) may not be committed yet: check `git status` and `git log` first, and ask me before committing anything.
-- Phase 12 added (migration V17, D79–D80):
-  - Block & Sole Rewards: append-only points ledger (`loyalty_transaction`) with a locked balance row; points posted on DELIVERED/COLLECTED, reversed in proportion on refunds (`RewardsService.refunded`), given back on unpaid cancel or expiry. Levels by 12-month spend (Starter, Street Member, Gold Sole, Elite Collector); 1,000 points = $5 in whole steps, up to 50% of the items, before tax; bonuses for sign-up, birthday and reviews; expiry after 12 months without activity; staff adjustments with a reason.
-  - Level perks: free standard delivery (Street and up), free express (Elite); promotions and codes with a minimum level (`min_level`) and promotion early access for a level (`early_level`, `early_starts_at`). **Elite's "early release access" was left for this phase** and is shown nowhere yet (D80).
-  - Pages: `/rewards`, `/account/rewards` (block grid progress), homepage REWARDS section, bag rewards box, admin customer Rewards panel, Settings → Rewards.
-- What already exists for releases: products have `release_at` and status `COMING_SOON` (publishing needs a future release date, D49); `/releases` lists the "coming-soon" collection; the homepage UPCOMING rail; coupons and promotions exclude releases unless `includeReleases` (D37, "nothing is a release until Phase 13"); product pages keep sold-out sizes selectable so notify me can attach later (D20).
-- Test counts now: backend 257, frontend unit 137, Playwright 37. Playwright runs one spec at a time (`workers: 1`).
-- Next migration is **V18**; next decision number is **D81**.
+**Where we are:** Phases 1–13 are done (13 = 13a releases + 13b draws; committed only if I said so: check `git status` and `git log` first).
+- Phase 13a (V18, D81–D86): releases as their own record per colourway, sales opened by the server clock (bag, checkout and order placing refuse early purchases), purchase limits per release by account, email hash and address hash, members-only switch, Elite Collector early buying window, Notify me (release and restock emails, `/account/reminders`), `/releases` calendar, product page countdown panel, admin Catalogue → Releases.
+- Phase 13b (V19, D87–D91): draws. A release sells first-come or by draw; verified members enter once with a size until the release time; `DrawService.run` locks the release and orders each size with `SecureRandom` once (a second run changes nothing); winners get the pair in their bag, held 24 hours as reservation `DRAW-<entry>` that moves into the order; unpaid holds go to the waitlist one at a time (24 hours each); when no hold is left the draw closes and left-over pairs sell first-come. Append-only `draw_event` trail, admin draw drawer with "Run draw" (no way to pick winners), rules at `/help/draws` flagged for legal review, rate limit `release-draw`.
+- Test counts now: backend 270, frontend unit 152, Playwright 39. Playwright runs one spec at a time (`workers: 1`).
+- Next migration is **V20**; next decision number is **D92**.
 
-**Phase 13 to build: releases, reminders, purchase limits, draws** (spec section 17).
+**Phase 14 to build: store locator, support tickets, in-app notifications** (spec section 18).
+- Store locator: address, phone, hours, holiday hours, images, pickup, stock by store; search by city or postal code; directions link. Put the map behind an interface and keep the list usable without a map key (no map key in `.env` yet). Stores already exist as inventory locations (Phase 8) with pickup (Phase 9).
+- Customer support: contact form and tickets with category, priority, status, messages, attachments, internal notes and history; staff answer from an admin inbox (STAFF role: support tickets, spec section 9). FAQ already exists (Phase 10a). No pretend chatbot. Ticket replies by email through the outbox.
+- In-app notifications (optional in the spec): for example order updates, ticket replies, release and draw results (13a/13b emails could also appear in-app), with notification preferences in the account (spec section 8).
 
-What the spec already fixes:
-- Release calendar, countdown, release time, colourways, expected price, "Notify me".
-- Release status: Upcoming, Available, Sold Out, Delayed, Cancelled.
-- The server clock opens sales; the API must reject early purchases (bag, checkout and payment start).
-- Purchase limits per customer.
-- Draws for high-demand releases: verified members only, one entry per account, choose a size, equal odds for all entries in that size, `SecureRandom`, safe to run twice, winners have 24 hours to pay, then the waitlist. Admins see an audit trail but cannot pick winners. Publish the rules and flag them for legal review. Show no draw or queue in the UI until it works.
-- Rate limit on draws; Testcontainers test "draw run twice"; Playwright covers a draw.
-
-What touches existing code:
-- Catalogue and product page (countdown, notify me on upcoming products and sold-out sizes), `/releases` page, homepage UPCOMING rail.
-- Bag, checkout and `StockService` reservations (early purchase refusal, purchase limits, draw winners' reserved pairs and 24-hour payment window), order expiry.
-- Pricing: `includeReleases` on coupons and promotions starts to matter.
-- Rewards: Elite Collector's "early release access" (D80).
-- Emails through the outbox (reminder, draw entered, won, lost, waitlist offer).
-- Admin: release management (Marketing or Catalogue), draw run with audit trail.
-
-Ask me these before building (options and a recommended one for each):
-1. Is a release a product with a release date and status (reuse `COMING_SOON`), or its own record linking colourways (several colourways or dates per product)?
-2. "Notify me": email only, or also in-app later (Phase 14)? Signed-in only, or guests by email with confirmation? Reminders for release start only, or also for restocks of sold-out sizes?
-3. Purchase limits: per release (for example 1 pair per customer), per size, or set per product? Counted by account, email and address together?
-4. What does Elite "early release access" mean: buy before the release time (how long), or extra draw entry weight (the spec requires equal odds, so recommended: early buying window)?
-5. Draws: entry window and run time set by admins; must entrants have a saved address and card ahead of time, or pay within 24 hours by the normal checkout? Waitlist order: random or by entry time?
-6. Can guests buy releases after the release time, or members only?
-7. Split into 13a (releases, countdown, notify me, purchase limits, early purchase refusal) and 13b (draws), or one phase?
+Ask me before building (options and a recommended one for each), for example: map provider or list only for now; whether guests can open tickets (by email with a link) or only signed-in customers; attachments (images only? size limits? Cloudinary like product images?); categories and priorities; which events create in-app notifications, and whether notification preferences also cover emails; split into 14a and 14b or one phase.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -72,7 +49,9 @@ Ask me these before building (options and a recommended one for each):
 - The dev catalogue currently has **no ACTIVE products** (all draft or archived until I add product images). E2E specs that need a live product use `liveTestProduct()` / `retireTestProduct()` (in `e2e/helpers.ts`).
 - E2E helpers (`e2e/helpers.ts`, `e2e/admin-helpers.ts`): Mailpit links, `sql()`, TOTP codes, `resetRateLimits()`, `clearCatalogueCache()`, `createAdmin()` + `signInWithNewTwoStep()` (admins now land on the **Dashboard**). `fulfilment.spec.ts` writes paid test orders with SQL: order numbers must match `^BS-[0-9A-Z]{8}$`. Close toasts ("Dismiss notification") before `shoot()` so screenshots show the page.
 - Backend tests: `AuthTestSupport.signUp` / `signUpVerified`; `order/OrderTestSupport` places real paid orders (bag → checkout → fake webhook); `FakePaymentProvider` records refunds and can fail them. Outbox tests: other tests leave pending messages that fill `OutboxSender`'s batch, so push unrelated pending messages into the future before calling `sendDue()`.
-- Rewards (Phase 12): backend `rewards/RewardsTest` shows delivery through the admin shipment steps, simultaneous redemptions and the jobs (`birthdays()`, `expire()`); `e2e/rewards.spec.ts` adjusts points through the admin. Staff accounts have no points.
+- Draws (Phase 13b): backend `release/DrawTest` shows entry rules, two simultaneous runs, paying for a held pair from the bag, lapsed holds passing down the waitlist and a cancelled checkout giving the hold back; `e2e/draws.spec.ts` schedules a draw through the admin, opens and closes entries with SQL, waits for the "You won the draw" email and checks the bag and the admin trail. Its `clearRelease()` releases `DRAW-` reservations and deletes draw rows. In e2e, compute datetime-local values inside the browser (`page.evaluate`): this machine's zone ("BCDT", −07:00 all year) and Node's time zone data disagree by an hour.
+- Releases (Phase 13a): backend `release/ReleaseTest` shows the clock opening, limits by address, a parallel checkout race, Elite windows and reminder emails; `e2e/releases.spec.ts` schedules a release through the admin, sets a reminder, moves `product_release.release_at` with SQL, waits for the "Out now" email in Mailpit and checks the limit. Its `clearRelease()` removes release rows for the test colourway.
+- Rewards (Phase 12): backend `rewards/RewardsTest` shows delivery through the admin shipment steps, simultaneous redemptions and the jobs (`birthdays()`, `expire()`); `e2e/rewards.spec.ts` adjusts points through the admin (wait for the customer search URL before clicking a name: earlier runs leave customers with the same name). Staff accounts have no points.
 - Returns (Phase 11): `e2e/returns.spec.ts` writes a delivered order with SQL (order history needs a DELIVERED row: the return window counts from it). Backend: `returns/ReturnTest` shows how to deliver an order and run a return end to end.
 - Gotchas we hit:
   - Windows treats file names that differ only in case as the same file.
@@ -81,7 +60,7 @@ Ask me these before building (options and a recommended one for each):
   - Do not use the old import-sorting scratch script: it drops multi-line imports. Keep imports grouped by hand (react, router, i18n, packages, `@/components`, `@/features`, `@/lib`, relative).
   - Toasts are not rendered in route unit tests: read `useToasts.getState()` instead. Zustand stores keep state between unit tests: reset them in `beforeEach`.
   - Jackson leaves out null fields. MockMvc's `csrf()` helper hides the real CSRF cookie.
-  - The main JS bundle is ~551 kB (Vite warns); lazy-load new admin pages and keep admin strings in `src/i18n/admin.en.json` so it does not grow.
+  - The main JS bundle is ~558 kB (Vite warns); lazy-load new admin pages and keep admin strings in `src/i18n/admin.en.json` so it does not grow.
   - Audit writes (`AuditService.record`) must run inside a transaction; `entity_id` is at most 60 characters. Store-limited staff scope comes from `StaffScope`.
   - Caches: add the name to `CacheNames` and a `CacheDefinition(name, ttl, type)` bean; caches are transaction-aware (cleared after commit).
   - The backend test database is shared by all test classes: target store-wide data (promotions, settings, homepage sections) at unique products, or put it back after each test.

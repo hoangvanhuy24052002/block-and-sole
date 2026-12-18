@@ -106,6 +106,7 @@ final class SettingDefinitions {
             integer("rewards.bonus.review", "rewards", 0, 9999),
             integer("rewards.bonus.review-monthly-limit", "rewards", 0, 31),
             integer("rewards.expiry-months", "rewards", 1, 120),
+            integer("rewards.elite-early-release-minutes", "rewards", 0, 1440),
             url("social.instagram"),
             url("social.tiktok"),
             url("social.youtube"),

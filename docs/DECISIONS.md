@@ -395,3 +395,55 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 - Staff with `customer.manage` add or remove up to 10,000 points at a time with a reason (plain text, shown to the customer); never below 0; audited as `rewards.adjust`.
 - Storefront: `/rewards` explains the program to everyone; `/account/rewards` shows level, points, spend, the block grid (24 blocks to the top level, level starts marked), expiry, a birthday reminder and history. A REWARDS homepage section (admin can edit or hide it) invites shoppers; members go to their points.
 
+
+## D81. Releases: one record per colourway, opened by the server clock (Phase 13a)
+- Owner's choice: a release is its own record per colourway (`product_release`, one per colourway), not just the product's `release_at`. It holds the release time, a state staff set (SCHEDULED, DELAYED, CANCELLED), the purchase limit, the members-only switch, an optional Elite window and a note customers read. Colourways of one product can release on different dates. The expected price is the colourway's price (no separate field).
+- Customers see a status worked out at read time: Upcoming (scheduled, time not reached), Available (time reached, stock left), Sold Out (time reached, no stock), Delayed, Cancelled.
+- The API decides with the injected `Clock`: adding to the bag, changing a bag line, the checkout summary and placing the order (payment start) all refuse a release before its time (`RELEASE_CLOSED`, 409, "This release opens …"). Bag lines show NOT_RELEASED, MEMBERS_ONLY or OVER_LIMIT and block checkout until fixed. The product page counts down with the server's time (`serverTime`), so a wrong device clock never shows the wrong count, and refreshes itself at zero.
+- A COMING_SOON product opens automatically (status to ACTIVE) when its `release_at` passes or one of its scheduled releases (or the Elite window) opens: `ReleaseService.openDue()`, run by `ReleaseJob` every 15 seconds and before each bag add. Hand publishing (D49) still works.
+- The "coming-soon" collection (`/releases` list source, homepage UPCOMING rail) now also holds products with an upcoming or delayed colourway release; their cards show the colourway's release date and a short countdown.
+- D37 now applies: a colourway with a release record (any state) is a release for pricing, so coupons and promotions skip it unless "Include releases" is on.
+
+## D82. Notify me: signed-in customers, release and restock emails (Phase 13a)
+- Owner's choice: reminders for signed-in customers only (`wishlist.manage`, so not staff-only accounts); a visitor who taps Notify me signs in and comes back with the reminder set (`?notify=release|restock`). Email only for now (in-app later, Phase 14).
+- Two kinds (`stock_alert`): RELEASE per colourway (while upcoming or delayed) and RESTOCK per size (only while that size is sold out). One of each per customer and target, at most 100 waiting; rate limit 60 changes an hour. `/account/reminders` lists and removes them.
+- `ReleaseJob` sends due reminders through the outbox once each (`sent_at`, rows locked with SKIP LOCKED): "Out now" when the release opens for that customer (Elite members get "Early access" at their window), "Back in stock" when the size has stock again on a live product. Delay, new date and cancellation email everyone still waiting; a cancelled release's reminders are closed.
+
+## D83. Purchase limits per release (Phase 13a)
+- Owner's choice: the limit is set per release (1 to 10, default 1) and covers all sizes together. Paid and pending orders count (not cancelled or expired), matched by account, by email (SHA-256 of the lower-cased address) or by delivery address (SHA-256 of the normalised first line and postal code): a second account shipping to the same address is still refused. Nothing readable is stored for the address.
+- Checked in the bag (account and account email) and again when the order is placed (`ReleaseService.claim`, inside the order transaction): the release rows are locked in id order, the count is read again and `release_purchase` rows are written, so two checkouts at the same moment cannot both pass. Refusal: `PURCHASE_LIMIT` (409) "This release is limited to N pair(s) per customer, and you already have M."
+- Pickup orders count by account and email (the store address is not the customer's).
+
+## D84. Elite Collector early release access (Phase 13a, closes D80's deferral)
+- Owner's choice: an early buying window on releases, not extra draw weight (draws keep equal odds, 13b). Elite members can buy a set number of minutes before the release time: store setting `rewards.elite-early-release-minutes` (default 30, 0 turns it off), overridden per release (`early_minutes`, 0 to 1,440). The level is read from Rewards at each check, so it is enforced by the server like the release time.
+- Shown on the product page (Elite tag and "Elite Collectors can buy from …") and in the Elite Collector benefits on the rewards pages.
+
+## D85. Members-only releases (Phase 13a)
+- Owner's choice: a per-release switch, on by default. Members-only releases need a signed-in account with a confirmed email to add to the bag and to check out (`MEMBERS_ONLY`, 403). Guests see "Sign in to buy"; unconfirmed members are asked to confirm their email.
+
+## D86. Release management (Phase 13a)
+- Admin → Catalogue → Releases (`product.manage`): list by Upcoming, Released, Cancelled or All with search; schedule a release for a colourway of a draft, coming-soon or live product that has none; edit the time (not once sales or the Elite window opened), limit, members-only and Elite minutes; delay (before opening), reschedule (save a new time on a delayed release), cancel (cannot be undone) with a note customers read; delete only before anyone ordered it as a release. Every change is audited (`release.create`, `release.update`, `release.reschedule`, `release.delay`, `release.cancel`, `release.delete`) and uses the row version.
+- The list shows how many reminders wait and how many pairs were ordered. Draws came in 13b (D87–D91).
+
+## D87. Draws: entries, one random draw, equal odds (Phase 13b)
+- A release sells first come (13a) or by draw (`product_release.method` FIRST_COME or DRAW). A draw has an entry window: `entry_opens_at` (at least 15 minutes before) until the release time. Staff set both; the method and times lock once entries open.
+- Entering: a signed-in customer account (`wishlist.manage`, so not staff) with a confirmed email, not already at the purchase limit, picks one size. One entry per account and release (`draw_entry` unique), changeable or withdrawn until entries close; withdrawing keeps the row and entering again reuses it. Rate limit `release-draw`, 20 changes an hour per account. Emails: entered, size changed.
+- The draw runs once at the release time (`ReleaseJob`, every 15 s) or when staff press "Run draw" after it. It locks the release row: a second run, at the same moment or later, sees `drawn_at` and changes nothing (Testcontainers test "draw run twice"). For each size the entries are put in a uniformly random order with `Collections.shuffle(..., SecureRandom)`: every entry for that size has the same chance, and no level, entry time or staff choice changes it. The first places get a pair while that size has stock; the rest form the waitlist in the same order. No early window for draws (D84 applies only to first-come).
+- While a draw runs (entries open, then until it closes) nothing of that colourway sells first-come: bag, checkout and order placing refuse it (`RELEASE_CLOSED`, bag state `DRAW_ONLY`; a size with every pair held reads `OUT_OF_STOCK`) except a winner's own held pair.
+
+## D88. Winners pay through the bag within 24 hours (Phase 13b)
+- Owner's choice: winning puts the held pair in the winner's bag and they check out as usual (other items can join the order). The pair is held with a stock reservation `DRAW-<entry>` for 24 hours (`pay_by`, plus an hour of margin so the draw job, not the general expiry, settles it). Bag and checkout count that held pair as available to its owner only.
+- Placing the order moves the hold into the order's own reservation (`StockService.transfer`), so the pair is never held twice; payment marks the entry PURCHASED. An order cancelled or expired unpaid gives the hold back for the rest of the 24 hours. Late payments follow the existing late-payment rules.
+
+## D89. Waitlist and closing (Phase 13b)
+- Owner's choices: one offer at a time, 24 hours each, in the draw's random order; pairs left after the waitlist sell first-come (purchase limit still applies). Entries can be withdrawn or change size until the draw runs.
+- The draw job settles open draws every 15 s: holds past `pay_by` with no order waiting for payment become EXPIRED (emailed, reservation released); free pairs of a size go to the next waitlist entries (OFFERED, emailed, held 24 hours); when no hold is left, everyone still waiting is NOT_SELECTED (emailed), `draw_closed_at` is set and the colourway sells first-come. Restock emails wait until the draw closes.
+- Cancelling a release cancels its draw: holds are released, open entries become NOT_SELECTED and are emailed; orders already placed are not changed. A release with entries cannot be deleted.
+
+## D90. Draw reminders and rules (Phase 13b)
+- "Notify me" on a draw emails when entries open ("Draw open"), once, instead of at the release time.
+- The rules are published at `/help/draws` ("Release draw rules", footer HELP link "Draw rules"), an original draft flagged "needs legal review" like the other policy pages.
+
+## D91. Draw audit trail for staff (Phase 13b)
+- `draw_event` is append-only (an update trigger refuses changes): ENTERED, CHANGED, WITHDRAWN, DRAWN, WON, WAITLISTED, OFFERED, PURCHASED, EXPIRED, NOT_SELECTED, CLOSED with time, detail and the staff member for a manual run. A manual run is also audited as `release.draw`.
+- Admin → Releases shows the method and draw stage; the draw drawer lists entries and results per size and the trail (entrants as first name and initial). There is no control to choose, add or remove a winner.
