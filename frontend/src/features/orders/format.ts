@@ -1,5 +1,5 @@
 import type { BadgeTone } from '@/components/ui/Badge';
-import type { OrderStatus } from './types';
+import type { OrderDetail, OrderStatus } from './types';
 
 export function formatDate(iso: string, withTime = false) {
   return new Intl.DateTimeFormat('en-CA', withTime
@@ -12,4 +12,10 @@ export function statusTone(status: OrderStatus): BadgeTone {
   if (status === 'CANCELLED' || status === 'EXPIRED') return 'sale';
   if (status === 'SHIPPED' || status === 'OUT_FOR_DELIVERY' || status === 'READY_FOR_PICKUP') return 'accent';
   return 'neutral';
+}
+
+/** Whether to offer Return or exchange; the server decides the rest (window, units left, gift cards). */
+export function mayReturn(order: OrderDetail) {
+  return (order.status === 'DELIVERED' || order.status === 'COLLECTED') && !order.exchangeFor
+    && (order.paymentStatus === 'PAID' || order.paymentStatus === 'PARTIALLY_REFUNDED');
 }

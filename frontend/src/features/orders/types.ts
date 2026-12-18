@@ -30,12 +30,15 @@ export interface Shipment {
 
 export interface OrderDetail extends Omit<CheckoutOrderView, 'items' | 'status'> {
   status: OrderStatus;
-  items: Array<CheckoutOrderView['items'][number] & { productSlug?: string }>;
+  items: Array<CheckoutOrderView['items'][number] & { productSlug?: string; cancelledQuantity: number }>;
   cancelledAt?: string;
   cancellable: boolean;
   invoiceAvailable: boolean;
   history: HistoryEntry[];
   shipments: Shipment[];
+  /** The return this free order replaces sizes for (an exchange); it ships once the return arrives. */
+  exchangeFor?: string;
+  heldForReturn: boolean;
 }
 
 export interface OrderSummary {

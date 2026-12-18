@@ -15,10 +15,10 @@ const ORDER: OrderDetail = {
   orderNumber: 'BS-7K2M9QXA', status: 'SHIPPED', paymentStatus: 'PAID', email: 'sam@example.com', firstName: 'Sam',
   deliveryMethod: 'STANDARD', address: ['1 King St W', 'Toronto, ON M5H 1A1'],
   items: [{ sku: 'S-9', name: 'Test Runner', brand: 'Northline', colourway: 'Black/White', size: '9', quantity: 1,
-    unitPrice: 120, discount: 0, lineTotal: 120, productSlug: 'test-runner' }],
+    unitPrice: 120, discount: 0, lineTotal: 120, productSlug: 'test-runner', cancelledQuantity: 0 }],
   subtotal: 120, discount: 0, shipping: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, giftCardAmount: 0,
   currency: 'CAD', createdAt: '2026-12-10T17:00:00Z', paidAt: '2026-12-10T17:02:00Z', expiresAt: '2026-12-10T17:15:00Z',
-  cancellable: false, invoiceAvailable: true,
+  cancellable: false, invoiceAvailable: true, heldForReturn: false,
   history: [
     { field: 'ORDER', status: 'CONFIRMED', at: '2026-12-10T17:02:00Z' },
     { field: 'ORDER', status: 'SHIPPED', at: '2026-12-11T15:00:00Z', note: 'Canada Post' },

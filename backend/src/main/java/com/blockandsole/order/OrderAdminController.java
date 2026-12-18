@@ -112,6 +112,11 @@ class OrderAdminController {
         return orders.cancel(number, body);
     }
 
+    @PostMapping("/{number}/cancel-items")
+    OrderView cancelItems(@PathVariable String number, @Valid @RequestBody OrderAdminApi.CancelItemsInput body) {
+        return orders.cancelItems(number, body);
+    }
+
     @PostMapping("/{number}/refunds")
     ResponseEntity<OrderView> refund(@PathVariable String number, @Valid @RequestBody RefundInput body) {
         return ResponseEntity.status(HttpStatus.CREATED).body(orders.refund(number, body));

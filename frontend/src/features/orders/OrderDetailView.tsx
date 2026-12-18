@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Check, ExternalLink, FileDown, Package, Star } from 'lucide-react';
@@ -27,11 +27,13 @@ const RANK: Record<OrderStatus, number> = {
  * One order as its owner sees it: progress, shipments with tracking links, items, totals, timeline, and
  * the invoice and cancel actions. Used by the account and by guest order tracking.
  */
-export function OrderDetailView({ order, onCancel, cancelling, onInvoice }: {
+export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraActions }: {
   order: OrderDetail;
   onCancel: () => Promise<unknown>;
   cancelling: boolean;
   onInvoice: () => Promise<unknown>;
+  /** More buttons for the header, such as Return or exchange. */
+  extraActions?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [confirming, setConfirming] = useState(false);
@@ -81,11 +83,18 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice }: {
               {t('orders.invoice')}
             </Button>
           )}
+          {extraActions}
           {order.cancellable && (
             <Button variant="secondary" onClick={() => setConfirming(true)}>{t('orders.cancel')}</Button>
           )}
         </div>
       </header>
+
+      {order.exchangeFor && (
+        <p role="status" className="rounded-card border border-line p-4 text-sm">
+          {t(order.heldForReturn ? 'orders.exchangeHeld' : 'orders.exchangeFor', { number: order.exchangeFor })}
+        </p>
+      )}
 
       {ended ? (
         <p role="status" className="rounded-card border border-line p-4 text-sm">
@@ -160,6 +169,9 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice }: {
                       : <>{item.brand} {item.name}</>}
                   </p>
                   <p className="text-steel">{item.colourway} · {t('bag.size', { size: item.size })} · {t('orders.qty', { count: item.quantity })}</p>
+                  {item.cancelledQuantity > 0 && (
+                    <p className="font-semibold text-brick">{t('orders.unitsCancelled', { count: item.cancelledQuantity })}</p>
+                  )}
                   {item.productSlug && ['DELIVERED', 'COLLECTED'].includes(order.status) && (
                     <Link to={`/products/${item.productSlug}#reviews`}
                       className="mt-1 inline-flex items-center gap-1 font-semibold underline underline-offset-4">

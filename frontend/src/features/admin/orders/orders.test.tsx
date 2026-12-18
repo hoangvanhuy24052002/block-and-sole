@@ -13,7 +13,7 @@ import type { AdminOrder, OrderItem } from './types';
 
 const ITEM: OrderItem = {
   id: 1, sku: 'NOR-1-9', productName: 'Ridge Runner', brandName: 'Northline', colourway: 'Black', sizeLabel: 'US M 9',
-  quantity: 2, shipped: 0, unitPrice: 100, discount: 0, lineTotal: 200,
+  quantity: 2, shipped: 0, cancelledQuantity: 0, unitPrice: 100, discount: 0, lineTotal: 200,
 };
 
 const ORDER: AdminOrder = {
@@ -24,7 +24,8 @@ const ORDER: AdminOrder = {
   subtotal: 300, discount: 0, shipping: 0, taxes: [{ type: 'HST', rate: 0.13, amount: 39 }], tax: 39, total: 339,
   giftCardAmount: 0, refundedTotal: 0, refundable: 339, currency: 'CAD', createdAt: '2026-12-10T15:00:00Z', paidAt: '2026-12-10T15:01:00Z',
   shipments: [], refunds: [], notes: [], history: [{ field: 'ORDER', toStatus: 'CONFIRMED', at: '2026-12-10T15:01:00Z' }],
-  actions: { start: false, pack: false, ship: true, shipmentStatus: false, ready: false, collect: false, cancel: true, refund: true, note: true },
+  actions: { start: false, pack: false, ship: true, shipmentStatus: false, ready: false, collect: false, cancel: true, cancelItems: false, refund: true, note: true },
+  heldForReturn: false,
 };
 
 const MANAGER = signedIn({ firstName: 'Dana', lastName: 'Manager', mfa: 'VERIFIED',

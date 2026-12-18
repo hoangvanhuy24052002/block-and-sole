@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeft, CircleDollarSign, Download, ExternalLink, FileText, MapPin, PackageCheck, PackageOpen, Store, Truck, UserCheck,
-  XCircle,
+  ArrowLeft, CircleDollarSign, Download, ExternalLink, FileText, ListX, MapPin, PackageCheck, PackageOpen, RotateCcw, Store, Truck,
+  UserCheck, XCircle,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { buttonClasses } from '@/components/ui/buttonStyles';
 import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/States';
@@ -23,7 +24,7 @@ import { formatMoney } from '@/features/admin/products/options';
 import { useSession } from '@/features/auth/queries';
 import { apiDownload } from '@/lib/api';
 
-type DialogKind = 'ship' | 'refund' | 'cancel' | 'collect' | null;
+type DialogKind = 'ship' | 'refund' | 'cancel' | 'cancelItems' | 'collect' | null;
 
 /** One order for staff: what to do next at the top, the items and boxes, then customer, notes and timeline. */
 export function OrderDetailPage() {
@@ -60,6 +61,7 @@ function OrderView({ order }: { order: AdminOrder }) {
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [error, setError] = useState<string | null>(null);
   const canInvoice = hasPermission(session?.user, 'order.view');
+  const canReturns = hasPermission(session?.user, 'returns.manage');
   const a = order.actions;
 
   const run = async (step: OrderAction, done: string) => {
@@ -95,6 +97,11 @@ function OrderView({ order }: { order: AdminOrder }) {
               <Button variant="secondary" icon={<Download className="size-4" aria-hidden="true" />}
                 onClick={() => void download('invoice')}>{t('admin.orders.invoice')}</Button>
             )}
+            {canReturns && (
+              <Link to={`/admin/returns?q=${order.orderNumber}`} className={buttonClasses('secondary')}>
+                <RotateCcw className="size-4" aria-hidden="true" />{t('admin.orders.returnsLink')}
+              </Link>
+            )}
           </>
         }
       />
@@ -110,7 +117,15 @@ function OrderView({ order }: { order: AdminOrder }) {
           </span>
         </div>
         <FormAlert message={error} />
-        <NextStep order={order} />
+        {order.exchangeFor && (
+          <p className="text-sm">
+            {t(order.heldForReturn ? 'admin.orders.exchangeHeld' : 'admin.orders.exchangeFor')}{' '}
+            {canReturns
+              ? <Link to={`/admin/returns/${order.exchangeFor}`} className="font-mono font-semibold underline underline-offset-4">{order.exchangeFor}</Link>
+              : <span className="font-mono font-semibold">{order.exchangeFor}</span>}
+          </p>
+        )}
+        {!order.heldForReturn && <NextStep order={order} />}
         {Object.values(a).some(Boolean) && (
           <div className="flex flex-wrap gap-3">
             {a.start && (
@@ -138,6 +153,11 @@ function OrderView({ order }: { order: AdminOrder }) {
             {a.refund && (
               <Button variant="secondary" icon={<CircleDollarSign className="size-4" aria-hidden="true" />} onClick={() => setDialog('refund')}>
                 {t('admin.orders.refund')}
+              </Button>
+            )}
+            {a.cancelItems && (
+              <Button variant="ghost" icon={<ListX className="size-4" aria-hidden="true" />} onClick={() => setDialog('cancelItems')}>
+                {t('admin.orders.cancelItems')}
               </Button>
             )}
             {a.cancel && (
@@ -169,6 +189,7 @@ function OrderView({ order }: { order: AdminOrder }) {
       {dialog === 'ship' && <ShipDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === 'refund' && <RefundDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === 'cancel' && <CancelDialog order={order} onClose={() => setDialog(null)} />}
+      {dialog === 'cancelItems' && <CancelItemsDialog order={order} onClose={() => setDialog(null)} />}
       {dialog === 'collect' && <CollectDialog order={order} onClose={() => setDialog(null)} />}
     </>
   );
@@ -212,6 +233,9 @@ function ItemsPanel({ order }: { order: AdminOrder }) {
                 <td className="px-4 py-3">
                   <p className="font-semibold">{item.brandName} {item.productName}</p>
                   <p className="text-steel">{item.colourway} · {item.sizeLabel} · <span className="font-mono">{item.sku}</span></p>
+                  {item.cancelledQuantity > 0 && (
+                    <p className="font-semibold text-brick">{t('admin.orders.unitsCancelled', { count: item.cancelledQuantity })}</p>
+                  )}
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums">{item.quantity}</td>
                 {showShipped && <td className="px-3 py-3 text-right tabular-nums">{item.shipped}</td>}
@@ -460,12 +484,12 @@ function DialogButtons({ onClose, busy, submit, disabled = false, form }: {
 function ShipDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
   const { t } = useTranslation();
   const action = useOrderAction(order.orderNumber);
-  const open = order.items.filter((item) => item.quantity > item.shipped);
+  const open = order.items.filter((item) => item.quantity - item.cancelledQuantity > item.shipped);
   const [carrier, setCarrier] = useState<Carrier>('CANADA_POST');
   const [tracking, setTracking] = useState('');
   const [url, setUrl] = useState('');
   const [units, setUnits] = useState<Record<number, string>>(
-    Object.fromEntries(open.map((item) => [item.id, String(item.quantity - item.shipped)])));
+    Object.fromEntries(open.map((item) => [item.id, String(item.quantity - item.cancelledQuantity - item.shipped)])));
   const [errors, setErrors] = useState<{ tracking?: string; url?: string; items?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -475,7 +499,7 @@ function ShipDialog({ order, onClose }: { order: AdminOrder; onClose: () => void
     if (carrier === 'OTHER' && !/^https:\/\/\S+$/.test(url.trim())) next.url = t('admin.orders.urlRequired');
     else if (url.trim() && !/^https:\/\/\S+$/.test(url.trim())) next.url = t('admin.orders.urlInvalid');
     const items = open
-      .map((item) => ({ itemId: item.id, quantity: Number(units[item.id]) || 0, max: item.quantity - item.shipped }))
+      .map((item) => ({ itemId: item.id, quantity: Number(units[item.id]) || 0, max: item.quantity - item.cancelledQuantity - item.shipped }))
       .filter((line) => line.quantity !== 0);
     if (items.length === 0) next.items = t('admin.orders.chooseItems');
     else if (items.some((line) => !Number.isInteger(line.quantity) || line.quantity < 0 || line.quantity > line.max)) {
@@ -514,9 +538,9 @@ function ShipDialog({ order, onClose }: { order: AdminOrder; onClose: () => void
             <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
               <label htmlFor={`ship-${item.id}`} className="min-w-0">
                 <span className="block font-semibold">{item.productName}</span>
-                <span className="block text-steel">{item.sizeLabel} · {t('admin.orders.leftToShip', { count: item.quantity - item.shipped })}</span>
+                <span className="block text-steel">{item.sizeLabel} · {t('admin.orders.leftToShip', { count: item.quantity - item.cancelledQuantity - item.shipped })}</span>
               </label>
-              <input id={`ship-${item.id}`} type="number" inputMode="numeric" min={0} max={item.quantity - item.shipped}
+              <input id={`ship-${item.id}`} type="number" inputMode="numeric" min={0} max={item.quantity - item.cancelledQuantity - item.shipped}
                 value={units[item.id] ?? ''} onChange={(e) => setUnits({ ...units, [item.id]: e.target.value })}
                 className="h-11 w-20 shrink-0 rounded-control border border-line bg-paper px-3 hover:border-steel" />
             </div>
@@ -666,6 +690,65 @@ function CollectDialog({ order, onClose }: { order: AdminOrder; onClose: () => v
           {order.items.map((item) => <li key={item.id}>{item.quantity} × {item.productName} · {item.sizeLabel}</li>)}
         </ul>
         <Checkbox label={t('admin.orders.identityChecked')} checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+      </form>
+    </Dialog>
+  );
+}
+
+/** Cancel some units of an order not yet packed: they go back in stock and their share is refunded. */
+function CancelItemsDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
+  const { t } = useTranslation();
+  const action = useOrderAction(order.orderNumber);
+  const open = order.items.filter((item) => item.quantity - item.cancelledQuantity > 0);
+  const [units, setUnits] = useState<Record<number, string>>({});
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | undefined>();
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const submit = async () => {
+    const items = open
+      .map((item) => ({ itemId: item.id, quantity: Number(units[item.id]) || 0, max: item.quantity - item.cancelledQuantity }))
+      .filter((line) => line.quantity > 0);
+    if (items.length === 0 || items.some((line) => !Number.isInteger(line.quantity) || line.quantity > line.max)) {
+      setFormError(t('admin.orders.cancelItemsInvalid'));
+      return;
+    }
+    const text = reason.trim();
+    if (text.length < 5 || text.length > 300) {
+      setReasonError(t('admin.orders.cancelReasonInvalid'));
+      return;
+    }
+    setReasonError(undefined);
+    setFormError(null);
+    try {
+      await action.mutateAsync({ kind: 'cancelItems', items: items.map(({ itemId, quantity }) => ({ itemId, quantity })), reason: text });
+      toast.success(t('admin.orders.cancelItemsToast'));
+      onClose();
+    } catch (e) {
+      setFormError(orderErrorMessage(t, e));
+    }
+  };
+
+  return (
+    <Dialog open onClose={onClose} title={t('admin.orders.cancelItemsTitle')} description={t('admin.orders.cancelItemsIntro')}
+      footer={<DialogButtons onClose={onClose} busy={action.isPending} submit={t('admin.orders.confirmCancelItems')} form="cancel-items-form" />}>
+      <form id="cancel-items-form" noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+        <FormAlert message={formError} />
+        <ul className="grid gap-3">
+          {open.map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 text-sm">
+              <label htmlFor={`cancel-${item.id}`}>
+                <span className="block font-semibold">{item.brandName} {item.productName}</span>
+                <span className="block text-steel">{item.sizeLabel} · {t('admin.orders.unitsOpen', { count: item.quantity - item.cancelledQuantity })}</span>
+              </label>
+              <input id={`cancel-${item.id}`} type="number" inputMode="numeric" min={0} max={item.quantity - item.cancelledQuantity}
+                value={units[item.id] ?? ''} placeholder="0" onChange={(e) => setUnits({ ...units, [item.id]: e.target.value })}
+                className="h-11 w-20 rounded-control border border-line px-3 text-right" />
+            </li>
+          ))}
+        </ul>
+        <TextAreaField label={t('admin.orders.cancelReason')} required rows={3} maxLength={300} value={reason} error={reasonError}
+          hint={t('admin.orders.cancelReasonHint')} onChange={(e) => setReason(e.target.value)} />
       </form>
     </Dialog>
   );

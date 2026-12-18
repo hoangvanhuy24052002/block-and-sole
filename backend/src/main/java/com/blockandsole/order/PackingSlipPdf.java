@@ -71,16 +71,19 @@ class PackingSlipPdf {
             w.down(16);
             int units = 0;
             for (Item item : o.items()) {
+                if (item.quantity() == item.cancelledQuantity()) {
+                    continue;
+                }
                 w.ensure(40);
                 w.text(w.regular, 9, cols[0], w.fit(item.sku(), 115, 9));
                 w.text(w.regular, 9, cols[1], w.fit(item.brandName() + " " + item.productName(), 250, 9));
                 w.text(w.regular, 9, cols[2], item.sizeLabel());
-                w.text(w.regular, 9, cols[3], String.valueOf(item.quantity()));
+                w.text(w.regular, 9, cols[3], String.valueOf(item.quantity() - item.cancelledQuantity()));
                 w.textRight(w.regular, 9, item.shipped() > 0 ? item.shipped() + " sent earlier" : "[   ]");
                 w.down(12);
                 w.text(w.regular, 8, cols[1], w.fit(item.colourway(), 250, 8));
                 w.down(18);
-                units += item.quantity();
+                units += item.quantity() - item.cancelledQuantity();
             }
             w.rule();
             w.down(18);

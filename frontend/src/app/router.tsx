@@ -33,6 +33,10 @@ const orders = () => import('@/pages/account/OrderPages');
 const OrdersPage = lazy(() => orders().then((m) => ({ default: m.OrdersPage })));
 const OrderPage = lazy(() => orders().then((m) => ({ default: m.OrderPage })));
 const MyReviewsPage = lazy(() => orders().then((m) => ({ default: m.MyReviewsPage })));
+const returns = () => import('@/pages/account/ReturnPages');
+const ReturnsPage = lazy(() => returns().then((m) => ({ default: m.ReturnsPage })));
+const AccountReturnPage = lazy(() => returns().then((m) => ({ default: m.AccountReturnPage })));
+const RequestReturnPage = lazy(() => returns().then((m) => ({ default: m.RequestReturnPage })));
 // Admin (Phase 7): its own layout and chunks, never part of the storefront bundle.
 const admin = () => import('@/pages/admin/AdminLayout');
 const AdminLayout = lazy(() => admin().then((m) => ({ default: m.AdminLayout })));
@@ -65,6 +69,9 @@ const AdminCouponsPage = lazy(() => offers().then((m) => ({ default: m.CouponsPa
 const AdminPromotionsPage = lazy(() => offers().then((m) => ({ default: m.PromotionsPage })));
 const AdminCouponEditor = lazy(() => offers().then((m) => ({ default: m.CouponEditorPage })));
 const AdminPromotionEditor = lazy(() => offers().then((m) => ({ default: m.PromotionEditorPage })));
+const adminReturns = () => import('@/pages/admin/ReturnsPage');
+const AdminReturnsPage = lazy(() => adminReturns().then((m) => ({ default: m.ReturnsPage })));
+const AdminReturnDetail = lazy(() => adminReturns().then((m) => ({ default: m.ReturnDetailPage })));
 const AdminDashboardPage = lazy(() => import('@/pages/admin/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const AdminAnalyticsPage = lazy(() => import('@/pages/admin/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
 const AdminGiftCardsPage = lazy(() => import('@/pages/admin/GiftCardsPage').then((m) => ({ default: m.GiftCardsPage })));
@@ -89,6 +96,9 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
       },
     ]
   : [];
+
+/** Returns: managers see all; store staff see drop-off returns for their store (the server checks which). */
+const RETURNS_PAGE = ['returns.manage', 'returns.receive'] as const;
 
 /** Order managers open any order; store staff open their store's pickup orders (the server checks which). */
 const ORDER_PAGE = ['order.view', 'pickup.manage'] as const;
@@ -116,6 +126,8 @@ export const routes: RouteObject[] = [
           { path: 'analytics', element: <RequirePermission permission="analytics.view"><AdminAnalyticsPage /></RequirePermission> },
           { path: 'orders', element: <RequirePermission permission="order.view"><AdminOrdersPage /></RequirePermission> },
           { path: 'orders/:number', element: <RequirePermission permission={ORDER_PAGE}><AdminOrderDetail /></RequirePermission> },
+          { path: 'returns', element: <RequirePermission permission={RETURNS_PAGE}><AdminReturnsPage /></RequirePermission> },
+          { path: 'returns/:number', element: <RequirePermission permission={RETURNS_PAGE}><AdminReturnDetail /></RequirePermission> },
           { path: 'pickups', element: <RequirePermission permission="pickup.manage"><AdminPickupsPage /></RequirePermission> },
           { path: 'customers', element: <RequirePermission permission="customer.manage"><AdminCustomersPage /></RequirePermission> },
           { path: 'customers/:id', element: <RequirePermission permission="customer.manage"><AdminCustomerDetail /></RequirePermission> },
@@ -204,6 +216,9 @@ export const routes: RouteObject[] = [
               { path: 'wishlist', element: <WishlistPage /> },
               { path: 'orders', element: <OrdersPage /> },
               { path: 'orders/:orderNumber', element: <OrderPage /> },
+              { path: 'orders/:orderNumber/return', element: <RequestReturnPage /> },
+              { path: 'returns', element: <ReturnsPage /> },
+              { path: 'returns/:returnNumber', element: <AccountReturnPage /> },
               { path: 'reviews', element: <MyReviewsPage /> },
             ],
           },

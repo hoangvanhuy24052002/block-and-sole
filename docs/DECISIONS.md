@@ -346,3 +346,34 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 - Administrators land on the Dashboard: a new Overview group comes first in the menu. A Reports group (Analytics) sits before System. Both need `analytics.view` (administrators only). Everyone else still lands on the first page they may use (order managers on Orders, store staff on the pickup queue).
 - Gift cards sit in Marketing next to Coupons and Promotions and need `pricing.manage`.
 - The sales chart is plain SVG (D46): one series, so one colour, rounded bar tops, a tooltip on hover and a "Show table" view for screen readers and keyboard users.
+
+## D74. Returns and exchanges: owner's choices (Phase 11)
+- Items come back by mail at the customer's cost, or free at any Block & Sole store; online orders can be returned in store. The mail address is the business address in Settings (`store.address`); when it is empty the customer is asked to reply to the approval email.
+- The delivery charge (with its tax) is refunded only when the reason is ours (arrived damaged or faulty, wrong item sent), once per order, and only with a refund that accepts at least one item. Never for a change of mind, even if everything comes back.
+- No restocking fee. Window: `returns.window-days` (30) from the first DELIVERED or COLLECTED step in the order history; items unworn. Gift cards are final sale (D71). Guests use Track order (order number and email, the same "track-ip" limit, D41).
+- Exchanges: the same shoe in the same colourway, another size only, so the price never changes and there is no payment step. Anything else is a return and a new purchase.
+- The refund goes out after inspection. Staff may refund less than an item's paid amount with a note the customer reads, or refuse an item (no refund) with a note.
+- Returns and exchanges shipped as one phase (not split into 11a and 11b).
+
+## D75. Return record, steps and refund amounts (Phase 11)
+- A return is its own record (`return_request`, number `RT-` + 8 characters) with its own status and history, never the order status: REQUESTED → APPROVED or REJECTED; APPROVED → RECEIVED or REJECTED; RECEIVED → COMPLETED. A refund return ends at COMPLETED when refunded; an exchange ends at COMPLETED when received. Each step is a row in `return_status_history`, and approve/reject/receive/refund are audited (`return.*`).
+- A unit can be in only one open or finished return (rejected ones free it); the request locks the order row so two requests at once cannot take the same units. Exchange replacement orders cannot be returned online.
+- Paid amount per item (`RefundMath`): the line total after discounts, plus its share of each tax (taxes the item was exempt from by province and date are left out), rounded half up per line; the delivery share is the delivery charge plus its share of each tax. A refund never goes above what is left to refund on the order. Staff see each item's maximum and a suggestion lowered to what is left.
+- Refunds go through the same order refund code as staff refunds (`OrderService.issueRefund`: card first, then gift card, REFUND outbox task, `refund_item` lines) with reason RETURN, so reports and invoices count them like any refund.
+- Inspection per item: SELLABLE goes back on hand at the receiving location with a stock movement `RETURNED` (reference = return number); NOT_SELLABLE is refunded but adds no sellable stock; REFUSED is not refunded and needs a note.
+- Emails through the outbox: request received, approved (with mail or store instructions), rejected (with the reason), refunded, exchange complete.
+- The returns package reads order tables directly for its views; every write to orders, refunds and stock goes through `OrderService`, `StockService` or `StockLedger`.
+
+## D76. Exchanges as a free replacement order (Phase 11)
+- Approving an exchange places a linked order (`customer_order.exchange_return_id`) for the new sizes at $0: same customer and address, standard delivery (pickup orders keep their store), CONFIRMED and PAID ("No charge: exchange RT-…"). Its stock is sold at once (reserved and consumed), so the new size is set aside; if a size sold out meanwhile, approval fails with that message.
+- The replacement order is `held_for_return` until the returned pair arrives: it is not in the pick queue and cannot be started. On receipt, accepted pairs release it; refused pairs cancel their replacement units (put back in stock), and if all are refused the replacement order is cancelled. Rejecting an approved exchange cancels the replacement order.
+- Customers cannot cancel a replacement order, and staff cancel it only through the return. Replacement orders are left out of sales figures (orders, units, average order, new customers, top products, the chart) so a $0 order does not count as a sale.
+
+## D77. Partial cancellation of single items (Phase 11, closes D41's deferral)
+- Staff with `order.manage` can cancel some units of an order that is CONFIRMED or PROCESSING (not yet packed) and has more than one unit open: `POST /admin/orders/{number}/cancel-items` with units per line and a reason the customer sees. Cancelling every unit left cancels the whole order instead.
+- The units go back in stock (only units that were sold and not already put back, read from the stock movement history, so nothing is restocked twice), `order_item.cancelled_quantity` goes up, and their paid share is refunded (reason ITEM_CANCELLED). The packing slip, units to ship and the customer's order page leave cancelled units out. Customers still cancel only whole orders (D41).
+
+## D78. Store staff receive drop-off returns; dashboard counts returns (Phase 11, updates D72)
+- New permission `returns.receive` (STAFF, ORDER_MANAGER, ADMIN). Store staff see returns brought to a store (method STORE) that are approved, or that were received at their own store, and receive them only at their assigned store. Approving, rejecting and refunding stay with `returns.manage` and `refund.issue`. Another store's return, or a mailed one, answers 404 to store staff.
+- Customer returns: another customer's return or order answers 404, never 403.
+- Dashboard work row: "Returns in progress" (requested, approved or received) replaces "Refunds in the period", which stays in the refunds report (now with "Returned items" and "Cancelled items" reasons). A new "Returns and exchanges" report gives, per reason, returns, exchanges, units, rejected and refunded, with the return rate (units returned ÷ units sold in the period).

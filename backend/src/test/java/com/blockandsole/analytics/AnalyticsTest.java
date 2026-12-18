@@ -98,7 +98,8 @@ class AnalyticsTest {
                 .content("{\"amount\":56.50,\"reason\":\"GOODWILL\"}")).andExpect(status().isCreated());
         JsonNode refunded = dashboard();
         assertThat(kpi(after, "sales", "netSales").subtract(kpi(refunded, "sales", "netSales"))).isEqualByComparingTo("50.00");
-        assertThat(kpi(refunded, "work", "refunds").subtract(kpi(after, "work", "refunds"))).isEqualByComparingTo("56.50");
+        assertThat(report("refunds").get("totals").get("amount").decimalValue()).isGreaterThanOrEqualTo(new BigDecimal("56.50"));
+        assertThat(refunded.get("work").toString()).contains("returnsOpen");
         assertThat(kpi(refunded, "sales", "orders")).isEqualByComparingTo(kpi(after, "sales", "orders"));
 
         JsonNode sales = report("sales");
@@ -112,6 +113,7 @@ class AnalyticsTest {
         assertThat(report("sizes").get("totals").get("units").asLong()).isGreaterThanOrEqualTo(2);
         assertThat(report("inventory").get("columns").toString()).contains("Turnover");
         assertThat(report("gift-cards").get("rows")).hasSize(5);
+        assertThat(report("returns").get("notes").toString()).contains("Return rate");
     }
 
     @Test
@@ -151,7 +153,7 @@ class AnalyticsTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.chart.bucket").value("MONTH"))
                 .andExpect(jsonPath("$.chart.points.length()").value(12));
         admin.perform(get("/api/v1/admin/analytics/nope")).andExpect(status().isNotFound());
-        admin.perform(get("/api/v1/admin/analytics")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(10));
+        admin.perform(get("/api/v1/admin/analytics")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(11));
 
         Browser orderManager = new Browser(mvc);
         AuthTestSupport.signInStaff(orderManager, jdbc, AuthTestSupport.newEmail(), "ORDER_MANAGER");

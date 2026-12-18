@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronRight, Package, Star } from 'lucide-react';
+import { ChevronRight, Package, RotateCcw, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/buttonStyles';
@@ -10,7 +10,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
 import { formatPrice } from '@/features/catalog/format';
 import { OrderDetailView } from '@/features/orders/OrderDetailView';
-import { formatDate, statusTone } from '@/features/orders/format';
+import { formatDate, mayReturn, statusTone } from '@/features/orders/format';
 import { downloadAccountInvoice, useCancelOrder, useOrder, useOrders } from '@/features/orders/queries';
 import { useMyReviews } from '@/features/reviews/queries';
 import { Stars } from '@/features/reviews/Stars';
@@ -93,7 +93,12 @@ export function OrderPage() {
     <div className="flex flex-col gap-4">
       <Link to="/account/orders" className="text-sm font-semibold underline underline-offset-4">{t('orders.back')}</Link>
       <OrderDetailView order={order.data} onCancel={() => cancel.mutateAsync()} cancelling={cancel.isPending}
-        onInvoice={() => downloadAccountInvoice(orderNumber)} />
+        onInvoice={() => downloadAccountInvoice(orderNumber)}
+        extraActions={mayReturn(order.data) && (
+          <Link to={`/account/orders/${orderNumber}/return`} className={buttonClasses('secondary')}>
+            <RotateCcw aria-hidden="true" className="size-4" />{t('returns.start')}
+          </Link>
+        )} />
     </div>
   );
 }

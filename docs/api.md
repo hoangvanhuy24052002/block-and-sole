@@ -362,17 +362,45 @@ Store staff (`pickup.manage` without `order.view`) see and act on pickup orders 
 |---|---|---|
 | `GET /api/v1/admin/orders?q&status&payment&delivery&storeId&from&to&page&pageSize` | either | `q` matches number, email or name; `delivery` is SHIP or PICKUP; dates are store-time days, inclusive; work statuses list oldest first. Rows: number, statuses, delivery, customer, item count, total, `refundedTotal`, pickup store |
 | `GET /api/v1/admin/orders/queue` | either | `{toPick, picking, toShip, readyForPickup, shipped}` |
-| `GET /api/v1/admin/orders/{number}` | either | Customer, address or pickup store, items with units `shipped`, totals and taxes, `refundedTotal`, `refundable`, shipments with their items, refunds, notes, history, `actions` |
+| `GET /api/v1/admin/orders/{number}` | either | Customer, address or pickup store, items with units `shipped` and `cancelledQuantity`, totals and taxes, `refundedTotal`, `refundable`, shipments with their items, refunds, notes, history, `actions` (adds `cancelItems`), `exchangeFor?` (return number of an exchange replacement order), `heldForReturn` (held orders cannot be started) |
 | `POST …/{number}/start`, `…/pack` | `order.manage`, or `pickup.manage` for own-store pickups | CONFIRMED → PROCESSING → PACKED |
 | `POST …/{number}/shipments` | `order.manage` | 201. `{carrier: CANADA_POST\|PUROLATOR\|UPS\|FEDEX\|DHL\|OTHER, trackingNumber, trackingUrl?, items: [{itemId, quantity}]}`; packed shipped orders only; at most the units not yet shipped; OTHER needs an https `trackingUrl`. SHIPPED once every unit is in a box. Emails the customer |
 | `POST …/{number}/shipments/{id}/status` | `order.manage` | `{status: OUT_FOR_DELIVERY\|DELIVERED}`; DELIVERED once every box is delivered (emails the customer) |
 | `POST …/{number}/ready` | as start | Packed pickup → READY_FOR_PICKUP; emails the customer |
 | `POST …/{number}/collect` | as start | `{identityChecked: true}` (false → 400) → COLLECTED |
-| `POST …/{number}/cancel` | `order.manage` | `{reason}` (5–300 characters, sent to the customer); a paid order is refunded what is left |
+| `POST …/{number}/cancel` | `order.manage` | `{reason}` (5–300 characters, sent to the customer); a paid order is refunded what is left. Exchange replacement orders → 409 (cancelled through their return) |
+| `POST …/{number}/cancel-items` | `order.manage` | `{items: [{itemId, quantity}], reason}` (Phase 11, D77): CONFIRMED or PROCESSING only; units go back in stock and their paid share is refunded (reason ITEM_CANCELLED); all remaining units → the whole order is cancelled; emails the customer |
 | `POST …/{number}/refunds` | `refund.issue` | 201. `{amount, reason: PRICE_ADJUSTMENT\|DAMAGED\|LATE_DELIVERY\|MISSING_ITEM\|GOODWILL\|OTHER, note?, items?: [{itemId, quantity}]}`; more than `refundable` → 400 on `amount`; sent to Stripe by the outbox; stock unchanged |
 | `POST …/{number}/notes` | as start | 201. `{body}` (up to 1000 characters), staff only |
 | `GET …/{number}/packing-slip` | either | PDF without prices |
 | `GET …/{number}/invoice` | `order.view` | PDF, with refunds |
+
+### Returns (Phase 11): customers need `returns.request`; guests use the tracking endpoints
+
+Another account's order or return → 404. Amounts are the server's (D75). Request body `NewReturn {type: RETURN|EXCHANGE, method: MAIL|STORE, reason: TOO_SMALL|TOO_BIG|CHANGED_MIND|NOT_AS_DESCRIBED|DAMAGED|WRONG_ITEM|OTHER, comment? (≤ 500), items: [{orderItemId, quantity, exchangeSku?}] (1–20)}`; an exchange needs `exchangeSku` (same colourway, another size, in stock).
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/account/orders/{orderNumber}/return-options` | `{orderNumber, eligible, notEligibleReason?, deliveredAt?, deadline?, windowDays, items: [{orderItemId, name, brand, colourway, size, quantity, returnable, paidPerUnit, exchangeSizes: [{sku, size, available}]}], returns: [ReturnSummary]}` |
+| `POST /api/v1/account/orders/{orderNumber}/returns` | 201 `ReturnView`. Not eligible (not delivered, window ended, fully refunded, exchange order) → 409 `ORDER_STATE`; more units than left, unknown item or size, or a size sold out → 400 with field errors. Emails the customer |
+| `GET /api/v1/account/returns?page&pageSize` | `{items: [{returnNumber, orderNumber, type, status, units, refundAmount?, createdAt}], page, pageSize, total}`, newest first |
+| `GET /api/v1/account/returns/{returnNumber}` | `ReturnView {returnNumber, orderNumber, type, method, reason, comment?, status, decisionNote?, items: [{id, name, brand, colourway, size, quantity, exchangeSize?, condition?, inspectionNote?, refundAmount?, refundNote?}], refundAmount?, deliveryRefunded, replacementOrderNumber?, returnAddress?, createdAt, history: [{status, note?, at}]}` |
+| `POST /api/v1/orders/track/return-options` | Public. `{orderNumber, email}` → the same options; shares the tracking limit (10 per 10 minutes per address) |
+| `POST /api/v1/orders/track/returns` | Public. `{orderNumber, email, request: NewReturn}` → 201 `ReturnView` |
+
+### Admin: returns (Phase 11): needs `returns.manage` or `returns.receive`
+
+Store staff (`returns.receive` without `returns.manage`) see store drop-off returns that are approved or were received at their store; others → 404 (D78). Every step returns the updated return, writes history and an audit entry; a wrong step → 409 `ORDER_STATE`.
+
+| Endpoint | Permission | Notes |
+|---|---|---|
+| `GET /api/v1/admin/returns?status&q&page&pageSize` | either | `q` matches return or order number, email or name. Rows: `{returnNumber, orderNumber, type, method, status, reason, customerName, email, guest, units, refundAmount?, createdAt}` |
+| `GET /api/v1/admin/returns/counts` | either | `{requested, approved, received, completed, rejected}` |
+| `GET /api/v1/admin/returns/{number}` | either | Items with `maxRefund`, `suggestedRefund`, condition and notes; `deliveryRefund`, `orderRefundable`, replacement order and its status, `receivedAt`, `assignedStore`, `locations`, history, `actions {approve, reject, receive, refund}` |
+| `POST …/{number}/approve` | `returns.manage` | REQUESTED → APPROVED; an exchange places the held /usr/bin/bash replacement order (409 `OUT_OF_STOCK` if a size sold out). Emails the instructions |
+| `POST …/{number}/reject` | `returns.manage` | `{reason}` (5–300, sent to the customer); REQUESTED or APPROVED; cancels an exchange's replacement order |
+| `POST …/{number}/receive` | `returns.manage`, or `returns.receive` at own store | `{locationId?, items: [{returnItemId, condition: SELLABLE|NOT_SELLABLE|REFUSED, note?}]}`; every item once; REFUSED needs a note; SELLABLE adds stock (movement RETURNED). An exchange completes here |
+| `POST …/{number}/refund` | `refund.issue` | `{items: [{returnItemId, amount, note?}]}`, every item: at most `maxRefund`, 0 for refused, a note when less; delivery added when the reason is ours; total ≤ what is left on the order. RECEIVED → COMPLETED; emails the customer |
 
 ### Admin: customers (Phase 9): needs `customer.manage`
 
@@ -460,7 +488,7 @@ Checkout: `QuoteRequest` and `CheckoutRequest` accept `giftCardCode`; the quote 
 | Endpoint | Notes |
 |---|---|
 | `GET /api/v1/admin/dashboard?from&to` | Dates YYYY-MM-DD in the store time zone (default last 30 days, at most 731 days; `from` after `to` → 400). `{range {from, to, previousFrom, previousTo, timeZone}, sales [Kpi], work [Kpi], chart {bucket (DAY, WEEK, MONTH), points [{start, netSales, orders}]}, topProducts, lowStock, lowStockThreshold}`; `Kpi {key, kind (MONEY, COUNT), value?, previous?}` (D72) |
-| `GET /api/v1/admin/analytics` | Report menu `[{key, title, grouped}]`: sales, products, brands, categories, sizes, customers, discounts, refunds, inventory, gift-cards |
+| `GET /api/v1/admin/analytics` | Report menu `[{key, title, grouped}]`: sales, products, brands, categories, sizes, customers, discounts, refunds, returns, inventory, gift-cards. The dashboard work row has `returnsOpen` instead of `refunds` (D78) |
 | `GET /api/v1/admin/analytics/{key}?from&to&groupBy` | `{key, title, range, groupBy?, columns [{key, label, kind (TEXT, DATE, COUNT, MONEY, PERCENT, DECIMAL)}], rows, totals, notes}`; `groupBy` (sales only): day, week, month, year; unknown key → 404 |
 | `GET /api/v1/admin/analytics/{key}.csv?…` | The same table as `text/csv` (BOM, formula guard), file `{key}-{from}-to-{to}.csv` |
 

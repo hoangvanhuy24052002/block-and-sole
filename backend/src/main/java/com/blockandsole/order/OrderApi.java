@@ -38,9 +38,13 @@ public final class OrderApi {
                          String currency, String email, Instant expiresAt, String providerRef, BigDecimal amountDue) {
     }
 
-    /** {@code productSlug} links back to the product (and its reviews); null once the product is gone. */
+    /**
+     * {@code productSlug} links back to the product (and its reviews); null once the product is gone.
+     * {@code cancelledQuantity}: units of the line cancelled before packing (Phase 11).
+     */
     public record ItemView(String sku, String name, String brand, String colourway, String size, int quantity,
-                           BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal, String productSlug) {
+                           BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal, String productSlug,
+                           int cancelledQuantity) {
     }
 
     /** One change on the order timeline. {@code field} is ORDER or PAYMENT. */
@@ -61,6 +65,8 @@ public final class OrderApi {
     /**
      * An order as its owner sees it. {@code address} is empty for pickup; {@code pickupStore} is set instead.
      * {@code cancellable}: the customer may still cancel (until packed). {@code invoiceAvailable}: it was paid.
+     * {@code exchangeFor}: the return number when this order is the free replacement of an exchange;
+     * {@code heldForReturn}: that replacement waits until the returned pair arrives.
      */
     public record OrderView(String orderNumber, String status, String paymentStatus, String email, String firstName,
                             String deliveryMethod, List<String> address, String pickupStore, List<ItemView> items,
@@ -69,6 +75,7 @@ public final class OrderApi {
                             List<TaxView> taxes, BigDecimal tax, BigDecimal total, String giftCardLast4,
                             BigDecimal giftCardAmount, String currency, Instant createdAt,
                             Instant paidAt, Instant expiresAt, Instant cancelledAt, boolean cancellable,
-                            boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments) {
+                            boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments,
+                            String exchangeFor, boolean heldForReturn) {
     }
 }

@@ -87,14 +87,14 @@ public class DashboardService {
     Totals totals(Period p) {
         return jdbc.sql("""
                         WITH paid AS (SELECT id, subtotal, discount, status FROM customer_order
-                                      WHERE paid_at >= :s AND paid_at < :e)
+                                      WHERE paid_at >= :s AND paid_at < :e AND exchange_return_id IS NULL)
                         SELECT (SELECT COALESCE(sum(subtotal - discount), 0) FROM paid)
                                - (SELECT COALESCE(sum(merch), 0) FROM (%s) rs) AS net_sales,
                                (SELECT count(*) FROM paid WHERE status <> 'CANCELLED') AS orders,
                                (SELECT COALESCE(sum(subtotal - discount), 0) FROM paid WHERE status <> 'CANCELLED') AS kept,
                                (SELECT COALESCE(sum(oi.quantity), 0) FROM order_item oi JOIN paid ON paid.id = oi.order_id
                                 WHERE paid.status <> 'CANCELLED') AS units,
-                               (SELECT count(*) FROM (SELECT min(paid_at) AS first FROM customer_order WHERE paid_at IS NOT NULL
+                               (SELECT count(*) FROM (SELECT min(paid_at) AS first FROM customer_order WHERE paid_at IS NOT NULL AND exchange_return_id IS NULL
                                                       GROUP BY lower(email)) f
                                 WHERE f.first >= :s AND f.first < :e) AS new_customers,
                                (SELECT COALESCE(sum(amount), 0) FROM refund WHERE created_at >= :s AND created_at < :e) AS refunds,
@@ -117,22 +117,24 @@ public class DashboardService {
                 new Kpi("averageOrder", MONEY, now.averageOrder(), before.averageOrder()),
                 new Kpi("units", COUNT, BigDecimal.valueOf(now.units()), BigDecimal.valueOf(before.units())),
                 new Kpi("newCustomers", COUNT, BigDecimal.valueOf(now.newCustomers()), BigDecimal.valueOf(before.newCustomers())));
-        record Work(long toFulfil, long pickups) {
+        record Work(long toFulfil, long pickups, long returns) {
         }
         Work work = jdbc.sql("""
                         SELECT count(*) FILTER (WHERE delivery_method <> 'PICKUP' AND status IN ('CONFIRMED', 'PROCESSING', 'PACKED')) AS to_fulfil,
                                count(*) FILTER (WHERE delivery_method = 'PICKUP'
-                                                AND status IN ('CONFIRMED', 'PROCESSING', 'PACKED', 'READY_FOR_PICKUP')) AS pickups
+                                                AND status IN ('CONFIRMED', 'PROCESSING', 'PACKED', 'READY_FOR_PICKUP')) AS pickups,
+                               (SELECT count(*) FROM return_request WHERE status IN ('REQUESTED', 'APPROVED', 'RECEIVED')) AS returns
                         FROM customer_order WHERE status IN ('CONFIRMED', 'PROCESSING', 'PACKED', 'READY_FOR_PICKUP')
+                          AND NOT held_for_return
                         """)
-                .query((rs, n) -> new Work(rs.getLong("to_fulfil"), rs.getLong("pickups"))).single();
+                .query((rs, n) -> new Work(rs.getLong("to_fulfil"), rs.getLong("pickups"), rs.getLong("returns"))).single();
         Alerts alerts = inventory.alerts();
         List<Kpi> workCards = List.of(
                 new Kpi("toFulfil", COUNT, BigDecimal.valueOf(work.toFulfil()), null),
                 new Kpi("pickupsWaiting", COUNT, BigDecimal.valueOf(work.pickups()), null),
+                new Kpi("returnsOpen", COUNT, BigDecimal.valueOf(work.returns()), null),
                 new Kpi("lowStock", COUNT, BigDecimal.valueOf(alerts.low()), null),
-                new Kpi("outOfStock", COUNT, BigDecimal.valueOf(alerts.out()), null),
-                new Kpi("refunds", MONEY, now.refunds(), before.refunds()));
+                new Kpi("outOfStock", COUNT, BigDecimal.valueOf(alerts.out()), null));
         return new Dashboard(p.range(), sales, workCards, chart(p), topProducts(p), lowStock(alerts.threshold()),
                 alerts.threshold());
     }
@@ -167,7 +169,7 @@ public class DashboardService {
                         SELECT b, sum(merch) AS merch, sum(counted) AS orders FROM (
                             SELECT date_trunc('%1$s', paid_at AT TIME ZONE :zone)::date AS b, subtotal - discount AS merch,
                                    CASE WHEN status <> 'CANCELLED' THEN 1 ELSE 0 END AS counted
-                            FROM customer_order WHERE paid_at >= :s AND paid_at < :e
+                            FROM customer_order WHERE paid_at >= :s AND paid_at < :e AND exchange_return_id IS NULL
                             UNION ALL
                             SELECT date_trunc('%1$s', at AT TIME ZONE :zone)::date, -COALESCE(merch, 0), 0 FROM (%2$s) rs
                         ) x GROUP BY b
@@ -213,7 +215,7 @@ public class DashboardService {
                         JOIN product p ON p.id = c.product_id
                         JOIN brand b ON b.id = p.brand_id
                         %s
-                        WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED'
+                        WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED' AND o.exchange_return_id IS NULL
                         GROUP BY p.id, b.name, img.img_provider, img.img_key, img.img_url, img.img_width
                         ORDER BY units DESC, sales DESC, p.name LIMIT 5
                         """.formatted(PRODUCT_IMAGE))

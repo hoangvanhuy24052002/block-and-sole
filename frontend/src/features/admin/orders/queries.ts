@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api';
 import { query } from '../inventory/queries';
 import type { Paged } from '../types';
-import type { AdminOrder, OrderFilters, OrderQueue, OrderRow, RefundInput, ShipInput } from './types';
+import type { AdminOrder, LineQuantity, OrderFilters, OrderQueue, OrderRow, RefundInput, ShipInput } from './types';
 
 const ordersKey = ['admin', 'orders'] as const;
 
@@ -35,6 +35,7 @@ export type OrderAction =
   | { kind: 'ship'; input: ShipInput }
   | { kind: 'shipment'; shipmentId: number; status: 'OUT_FOR_DELIVERY' | 'DELIVERED' }
   | { kind: 'cancel'; reason: string }
+  | { kind: 'cancelItems'; items: LineQuantity[]; reason: string }
   | { kind: 'refund'; input: RefundInput }
   | { kind: 'note'; body: string };
 
@@ -53,6 +54,8 @@ export function useOrderAction(number: string) {
           return api<AdminOrder>(`${base}/collect`, { method: 'POST', body: { identityChecked: true } });
         case 'cancel':
           return api<AdminOrder>(`${base}/cancel`, { method: 'POST', body: { reason: action.reason } });
+        case 'cancelItems':
+          return api<AdminOrder>(`${base}/cancel-items`, { method: 'POST', body: { items: action.items, reason: action.reason } });
         case 'refund':
           return api<AdminOrder>(`${base}/refunds`, { method: 'POST', body: action.input });
         case 'note':
@@ -67,6 +70,7 @@ export function useOrderAction(number: string) {
       void client.invalidateQueries({ queryKey: [...ordersKey, 'queue'] });
       void client.invalidateQueries({ queryKey: ['admin', 'audit'] });
       void client.invalidateQueries({ queryKey: ['admin', 'customers'] });
+      void client.invalidateQueries({ queryKey: ['admin', 'returns'] });
     },
   });
 }

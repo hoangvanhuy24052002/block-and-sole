@@ -42,7 +42,8 @@ public final class OrderAdminApi {
     }
 
     public record Item(long id, String sku, String productName, String brandName, String colourway, String sizeLabel,
-                       int quantity, int shipped, BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal) {
+                       int quantity, int shipped, BigDecimal unitPrice, BigDecimal discount, BigDecimal lineTotal,
+                       int cancelledQuantity) {
     }
 
     public record ShipmentItem(long itemId, String sku, String productName, String sizeLabel, int quantity) {
@@ -67,7 +68,7 @@ public final class OrderAdminApi {
 
     /** What this staff member may do to the order now; the server checks again on every action. */
     public record Actions(boolean start, boolean pack, boolean ship, boolean shipmentStatus, boolean ready,
-                          boolean collect, boolean cancel, boolean refund, boolean note) {
+                          boolean collect, boolean cancel, boolean refund, boolean note, boolean cancelItems) {
     }
 
     public record OrderView(String orderNumber, String status, String paymentStatus, String deliveryMethod,
@@ -78,7 +79,7 @@ public final class OrderAdminApi {
                             BigDecimal giftCardAmount, BigDecimal refundedTotal,
                             BigDecimal refundable, String currency, Instant createdAt, Instant paidAt,
                             List<Shipment> shipments, List<Refund> refunds, List<Note> notes, List<Event> history,
-                            Actions actions) {
+                            Actions actions, String exchangeFor, boolean heldForReturn) {
     }
 
     // --- requests -------------------------------------------------------------------------------
@@ -115,6 +116,11 @@ public final class OrderAdminApi {
                     message = "Choose a reason.") String reason,
             @Size(max = 500) String note,
             List<@Valid LineQuantity> items) {
+    }
+
+    public record CancelItemsInput(
+            @NotEmpty(message = "Choose at least one item to cancel.") List<@Valid LineQuantity> items,
+            @NotBlank(message = "Give the reason the customer will see.") @Size(min = 5, max = 300) String reason) {
     }
 
     public record NoteInput(@NotBlank(message = "Write the note.") @Size(max = 1000) String body) {

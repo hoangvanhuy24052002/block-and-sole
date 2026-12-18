@@ -3,7 +3,8 @@ export type OrderStatus = 'AWAITING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'PAC
 export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
 export type DeliveryMethod = 'STANDARD' | 'EXPRESS' | 'PICKUP';
 export type Carrier = 'CANADA_POST' | 'PUROLATOR' | 'UPS' | 'FEDEX' | 'DHL' | 'OTHER';
-export type RefundReason = 'PRICE_ADJUSTMENT' | 'DAMAGED' | 'LATE_DELIVERY' | 'MISSING_ITEM' | 'GOODWILL' | 'OTHER' | 'CANCELLED';
+export type RefundReason = 'PRICE_ADJUSTMENT' | 'DAMAGED' | 'LATE_DELIVERY' | 'MISSING_ITEM' | 'GOODWILL' | 'OTHER' | 'CANCELLED'
+  | 'RETURN' | 'ITEM_CANCELLED';
 
 export interface OrderRow {
   orderNumber: string;
@@ -37,6 +38,8 @@ export interface OrderItem {
   sizeLabel: string;
   quantity: number;
   shipped: number;
+  /** Units cancelled one by one (refunded and put back in stock). */
+  cancelledQuantity: number;
   unitPrice: number;
   discount: number;
   lineTotal: number;
@@ -91,6 +94,7 @@ export interface OrderActions {
   ready: boolean;
   collect: boolean;
   cancel: boolean;
+  cancelItems: boolean;
   refund: boolean;
   note: boolean;
 }
@@ -125,6 +129,10 @@ export interface AdminOrder {
   notes: Note[];
   history: OrderEvent[];
   actions: OrderActions;
+  /** Set on the free order that sends the new size of an exchange: the return it belongs to. */
+  exchangeFor?: string;
+  /** The exchange order waits until the returned pair arrives. */
+  heldForReturn: boolean;
 }
 
 export interface LineQuantity {

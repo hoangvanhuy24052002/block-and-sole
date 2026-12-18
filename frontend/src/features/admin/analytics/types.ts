@@ -10,7 +10,7 @@ export interface Range {
 export type KpiKind = 'MONEY' | 'COUNT';
 
 export type KpiKey = 'netSales' | 'orders' | 'averageOrder' | 'units' | 'newCustomers'
-  | 'toFulfil' | 'pickupsWaiting' | 'lowStock' | 'outOfStock' | 'refunds';
+  | 'toFulfil' | 'pickupsWaiting' | 'returnsOpen' | 'lowStock' | 'outOfStock';
 
 export interface Kpi {
   key: KpiKey;

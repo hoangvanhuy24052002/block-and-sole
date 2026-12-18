@@ -42,7 +42,7 @@ export function paymentTone(status: PaymentStatus): BadgeTone {
 
 /** Units of each item not yet in a box. */
 export function unitsLeft(items: readonly OrderItem[]): number {
-  return items.reduce((sum, item) => sum + item.quantity - item.shipped, 0);
+  return items.reduce((sum, item) => sum + item.quantity - item.cancelledQuantity - item.shipped, 0);
 }
 
 /**

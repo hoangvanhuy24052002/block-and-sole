@@ -134,31 +134,79 @@ public class StockService {
      */
     @Transactional
     public int restockSold(String reference) {
-        List<Reservation> sold = jdbc.sql("""
-                        SELECT id, variant_id, location_id, quantity, expires_at FROM stock_reservation
-                        WHERE reference = :ref AND status = 'CONSUMED' ORDER BY variant_id, location_id
-                        """)
-                .param("ref", reference)
-                .query((rs, n) -> new Reservation(rs.getLong("id"), rs.getLong("variant_id"), rs.getLong("location_id"),
-                        rs.getInt("quantity"), rs.getTimestamp("expires_at").toInstant()))
-                .list();
         int units = 0;
         boolean backInStock = false;
-        for (Reservation r : sold) {
-            int before = jdbc.sql("""
-                            UPDATE inventory SET on_hand = on_hand + :q, version = version + 1, updated_at = now()
-                            WHERE variant_id = :v AND location_id = :l RETURNING on_hand - reserved - :q
-                            """)
-                    .param("q", r.quantity()).param("v", r.variantId()).param("l", r.locationId())
-                    .query(Integer.class).single();
-            backInStock |= before <= 0;
-            movement(r.variantId(), r.locationId(), r.quantity(), 0, "CANCELLED", reference, null);
-            units += r.quantity();
+        for (SoldAt s : soldNotRestocked(reference, null)) {
+            backInStock |= putBack(s.variantId(), s.locationId(), s.units(), reference);
+            units += s.units();
         }
         if (backInStock) {
             cache.evictAll();
         }
         return units;
+    }
+
+    /**
+     * Some units of one sold size were cancelled before they shipped (single-item cancellation): they go back
+     * on hand where they were sold from. Units already put back for this reference are never put back twice,
+     * so a later whole-order cancel only restocks the rest. Returns units put back.
+     */
+    @Transactional
+    public int restockSoldUnits(String reference, long variantId, int units) {
+        int left = units;
+        boolean backInStock = false;
+        for (SoldAt s : soldNotRestocked(reference, variantId)) {
+            if (left == 0) {
+                break;
+            }
+            int q = Math.min(left, s.units());
+            backInStock |= putBack(s.variantId(), s.locationId(), q, reference);
+            left -= q;
+        }
+        if (backInStock) {
+            cache.evictAll();
+        }
+        return units - left;
+    }
+
+    /** Units of a reference sold from each place, minus those already put back (movements CANCELLED). */
+    private record SoldAt(long variantId, long locationId, int units) {
+    }
+
+    private List<SoldAt> soldNotRestocked(String reference, Long variantId) {
+        return jdbc.sql("""
+                        SELECT r.variant_id, r.location_id, sum(r.quantity) - COALESCE((SELECT sum(m.on_hand_change)
+                               FROM stock_movement m WHERE m.reference = :ref AND m.reason = 'CANCELLED'
+                               AND m.variant_id = r.variant_id AND m.location_id = r.location_id), 0) AS units
+                        FROM stock_reservation r
+                        WHERE r.reference = :ref AND r.status = 'CONSUMED' AND (:v::BIGINT IS NULL OR r.variant_id = :v)
+                        GROUP BY r.variant_id, r.location_id ORDER BY r.variant_id, r.location_id
+                        """)
+                .param("ref", reference).param("v", variantId, java.sql.Types.BIGINT)
+                .query((rs, n) -> new SoldAt(rs.getLong("variant_id"), rs.getLong("location_id"), rs.getInt("units")))
+                .list().stream().filter(s -> s.units() > 0).toList();
+    }
+
+    /** Adds units back on hand; true when the size was sold out there before. */
+    private boolean putBack(long variantId, long locationId, int units, String reference) {
+        int before = jdbc.sql("""
+                        UPDATE inventory SET on_hand = on_hand + :q, version = version + 1, updated_at = now()
+                        WHERE variant_id = :v AND location_id = :l RETURNING on_hand - reserved - :q
+                        """)
+                .param("q", units).param("v", variantId).param("l", locationId)
+                .query(Integer.class).single();
+        movement(variantId, locationId, units, 0, "CANCELLED", reference, null);
+        return before <= 0;
+    }
+
+    /**
+     * Holds and sells units at once, for a free exchange replacement (Phase 11): the units leave what customers
+     * can buy now, exactly as a paid order's do. Throws {@link ErrorCode#OUT_OF_STOCK} when the size is gone.
+     */
+    @Transactional
+    public void sellNow(long variantId, int quantity, String reference) {
+        reserve(variantId, quantity, reference);
+        consume(reference);
     }
 
     /**

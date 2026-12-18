@@ -20,21 +20,20 @@ import type { Dashboard, Kpi, KpiKey } from '@/features/admin/analytics/types';
 
 const ICONS: Record<string, LucideIcon> = {
   netSales: CircleDollarSign, orders: ShoppingBag, averageOrder: Receipt, units: Box, newCustomers: UserPlus,
-  toFulfil: Truck, pickupsWaiting: Store, lowStock: AlertTriangle, outOfStock: PackageX, refunds: RotateCcw,
+  toFulfil: Truck, pickupsWaiting: Store, returnsOpen: RotateCcw, lowStock: AlertTriangle, outOfStock: PackageX,
 };
 const TONES: Record<string, string> = {
   netSales: 'bg-moss-soft', orders: 'bg-curb-soft', averageOrder: 'bg-offwhite', units: 'bg-offwhite', newCustomers: 'bg-moss-soft',
-  toFulfil: 'bg-curb-soft', pickupsWaiting: 'bg-offwhite', lowStock: 'bg-curb-soft', outOfStock: 'bg-brick-soft', refunds: 'bg-brick-soft',
+  toFulfil: 'bg-curb-soft', pickupsWaiting: 'bg-offwhite', returnsOpen: 'bg-offwhite', lowStock: 'bg-curb-soft', outOfStock: 'bg-brick-soft',
 };
 /** Where a work card leads, and the permission that page needs. */
 const LINKS: Record<string, [string, string]> = {
   toFulfil: ['/admin/orders', 'order.view'],
   pickupsWaiting: ['/admin/pickups', 'pickup.manage'],
+  returnsOpen: ['/admin/returns', 'returns.manage'],
   lowStock: ['/admin/stock?status=LOW', 'stock.view'],
   outOfStock: ['/admin/stock?status=OUT', 'stock.view'],
 };
-/** For these a rise is bad news, so the change is shown in the warning colour. */
-const LOWER_IS_BETTER = new Set(['refunds']);
 
 /** /admin/dashboard: where admins land. Sales for the chosen period against the one before, and the work waiting now. */
 export function DashboardPage() {
@@ -94,7 +93,7 @@ function KpiCard({ kpi, threshold }: { kpi: Kpi; threshold?: number }) {
   const { data: session } = useSession();
   const Icon = ICONS[kpi.key] ?? Box;
   const pct = change(kpi.value, kpi.previous);
-  const good = pct === undefined || pct === 0 ? undefined : (pct > 0) !== LOWER_IS_BETTER.has(kpi.key);
+  const good = pct === undefined || pct === 0 ? undefined : pct > 0;
   const value = kpi.value === undefined ? t('admin.dashboard.notAvailable')
     : kpi.kind === 'MONEY' ? formatMoney(kpi.value) : kpi.value.toLocaleString('en-CA');
   const link = LINKS[kpi.key];

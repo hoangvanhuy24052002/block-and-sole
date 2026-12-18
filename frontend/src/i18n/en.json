@@ -371,7 +371,8 @@
       "wishlist": "Wishlist",
       "orders": "Orders",
       "reviews": "Reviews",
-      "admin": "Admin"
+      "admin": "Admin",
+      "returns": "Returns"
     },
     "profile": {
       "title": "Profile",
@@ -751,7 +752,11 @@
     "cancelHelp": "You can cancel until the order is packed. This can't be undone.",
     "keep": "Keep order",
     "confirmCancel": "Cancel order",
-    "discount": "Discount"
+    "discount": "Discount",
+    "exchangeHeld": "This free order sends the new size for exchange {{number}}. It ships as soon as we receive the pair you sent back.",
+    "exchangeFor": "This free order sent the new size for exchange {{number}}.",
+    "unitsCancelled_one": "{{count}} cancelled and refunded",
+    "unitsCancelled_other": "{{count}} cancelled and refunded"
   },
   "track": {
     "title": "Track your order",
@@ -921,6 +926,96 @@
       "submit": "Check balance",
       "ending": "Gift card ending {{last4}}",
       "disabled": "This card is disabled. Contact us if you think this is a mistake."
+    }
+  },
+  "returns": {
+    "title": "Returns",
+    "intro": "Returns and exchanges you have asked for, with what happens next.",
+    "emptyTitle": "No returns yet",
+    "emptyBody": "To return or exchange something, open the order and choose Return or exchange.",
+    "pagination": "Return pages",
+    "notFound": "We couldn't open this return",
+    "back": "← All returns",
+    "backToOrder": "← Back to the order",
+    "start": "Return or exchange",
+    "requestTitle": "Return or exchange",
+    "onThisOrder": "Returns on this order",
+    "sent": "Return {{number}} sent. We emailed you a copy.",
+    "returnTitle": "Return {{number}}",
+    "exchangeTitle": "Exchange {{number}}",
+    "forOrder": "For order",
+    "requestedOn": "asked {{date}}",
+    "units_one": "{{count}} item",
+    "units_other": "{{count}} items",
+    "items": "Items",
+    "summary": "Summary",
+    "newSize": "New size: {{size}}",
+    "refused": "Not accepted: {{note}}",
+    "refunded": "Refunded",
+    "deliveryIncluded": "Includes the delivery charge, because the problem was ours.",
+    "nextTitle": "What happens next",
+    "next": {
+      "REQUESTED": "We're checking your request and will email you when it's approved. Keep the items unworn with their tags and box.",
+      "mail": "Pack the items unworn, with their tags and box, and write {{number}} on the parcel. Mail it at your cost to:",
+      "mailNoAddress": "Reply to your approval email and we will send you the return address.",
+      "store": "Bring the items unworn, with their tags and box, to any Block & Sole store and give them return number {{number}}. Store returns are free.",
+      "held": "Your new size is set aside in order {{order}}. It ships as soon as we receive your return.",
+      "REJECTED": "We could not accept this return: {{reason}}",
+      "RECEIVED": "We have your items and are checking them. We'll email you once it's done.",
+      "refundDone": "We refunded {{amount}}. Refunds go back to your card first, then to your gift card, and usually show in 5–10 business days.",
+      "exchangeDone": "Your exchange is done. The new size ships in order {{order}}."
+    },
+    "status": {
+      "REQUESTED": "Requested",
+      "APPROVED": "Approved",
+      "REJECTED": "Not accepted",
+      "RECEIVED": "Received",
+      "COMPLETED": "Completed"
+    },
+    "type": {
+      "RETURN": "Refund",
+      "EXCHANGE": "Exchange for another size"
+    },
+    "method": {
+      "MAIL": "By mail",
+      "STORE": "At a store"
+    },
+    "reason": {
+      "TOO_SMALL": "Too small",
+      "TOO_BIG": "Too big",
+      "CHANGED_MIND": "Changed my mind",
+      "NOT_AS_DESCRIBED": "Not as described",
+      "DAMAGED": "Arrived damaged or faulty",
+      "WRONG_ITEM": "Wrong item sent",
+      "OTHER": "Something else"
+    },
+    "form": {
+      "deadline": "You have until {{date}} to return items ({{days}} days from delivery). Items must be unworn.",
+      "typeLegend": "What would you like?",
+      "refundHint": "Money back for what you paid for the items.",
+      "exchangeHint": "The same shoe in another size, free. We set the new size aside when we approve.",
+      "itemsLegend": "Which items?",
+      "noItems": "Choose at least one item.",
+      "noSize": "Choose the new size for each item.",
+      "paidEach": "{{amount}} each",
+      "notReturnable": "already in a return or final sale",
+      "noOtherSize": "no other size in stock",
+      "quantity": "How many",
+      "newSize": "New size",
+      "chooseSize": "Choose a size",
+      "reason": "Reason",
+      "chooseReason": "Choose a reason",
+      "noReason": "Choose a reason.",
+      "methodLegend": "How will the items come back?",
+      "mailHint": "You mail the parcel at your own cost. We email the address when we approve.",
+      "storeHint": "Free. Bring the items to any Block & Sole store.",
+      "comment": "Anything we should know? (optional)",
+      "commentHint": "Up to 500 characters.",
+      "estimate": "Estimated refund",
+      "estimateNote": "What you paid for these items, after discounts and with tax. We confirm the amount after we inspect them. Delivery is refunded only when an item arrived damaged or faulty or we sent the wrong one. No restocking fee.",
+      "exchangeNote": "Exchanges are free and the price stays the same. Your new size ships once we receive the pair you send back.",
+      "submitReturn": "Send return request",
+      "submitExchange": "Send exchange request"
     }
   }
 }

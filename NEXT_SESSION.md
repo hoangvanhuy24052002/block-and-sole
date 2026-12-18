@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 11)
+# Prompt for the next session (Phase 12)
 
 Copy everything below the line into the new session.
 
@@ -8,23 +8,45 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Before doing anything, read in this order:**
 1. `CLAUDE.md` (project rules)
-2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 11 is section 21 item 11: returns and exchanges)
+2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 12 is section 21 item 12: the rewards program; rules in section 16, calculation order and cart in section 9, account and homepage in section 8, admin Customers and Settings in section 14)
 3. `AGENTS.md` (commands and conventions)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list), `docs/DECISIONS.md` (D1–D73), `docs/api.md`, `docs/database.md`, `docs/setup.md`
-5. Before any frontend work, open the matching picture in `docs/references/`: `storefront.png` and `product.png` for the customer's return request pages, `admin.png` for the staff returns queue. Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list), `docs/DECISIONS.md` (D1–D78), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+5. Before any frontend work, open the matching picture in `docs/references/`: `storefront.png` for the rewards page, account and homepage invitation, `product.png` for bag and checkout lines, `admin.png` for the admin pages. Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding. The spec's signature "block grid" is meant for rewards progress.
 
-**Where we are:** Phases 1–10 are done (10a committed; check `git status` and `git log` first: 10b may or may not be committed yet).
-- Phase 10b added (migration V15, D71–D73):
-  - E-gift cards: sold at `/gift-cards` (presets or $10–$500 whole dollars, no tax, Stripe), code emailed only to the recipient, stored as a hash + last 4, append-only ledger, balance check at `/gift-cards/balance` (rate limited). Checkout takes a gift card after tax; a card that covers everything confirms the order with no card payment. Refunds go to the card first, then the gift card; expiry and unpaid cancel give the money back.
-  - Admin Gift cards (Marketing): list, outstanding balance, ledger, issue, disable/enable, reissue.
-  - Admin Dashboard (Overview), where administrators now land: two KPI rows with the previous period, SVG net sales chart with a table view, top products, running low. Admin Analytics (Reports): 10 reports with totals, definitions and CSV download (formula guard). Definitions in D72.
-- Test counts now: backend 235, frontend unit 121, Playwright 35. Playwright runs one spec at a time (`workers: 1`).
+**Where we are:** Phases 1–11 are done. Phase 11 (returns and exchanges) may not be committed yet: check `git status` and `git log` first, and ask me before committing anything.
+- Phase 11 added (migration V16, D74–D78):
+  - Returns: customers (account) and guests (Track order) pick units, refund or exchange, reason, mail (own cost) or store (free). Own record and status (REQUESTED, APPROVED, REJECTED, RECEIVED, COMPLETED) with history. Admin Returns (Sales): approve, reject, receive and inspect (sellable restocks with movement RETURNED), refund per item (what was paid with its tax share, `RefundMath`; delivery only when it was our fault). Store staff receive drop-offs at their store (`returns.receive`).
+  - Exchanges: same colourway, another size; approval places a free replacement order, sold from stock and held until the pair arrives.
+  - Staff can cancel single units before packing (`/admin/orders/{n}/cancel-items`).
+  - Dashboard work row shows returns in progress; new "Returns and exchanges" report.
+- Refunds go through `OrderService.issueRefund` (staff refunds, single-item cancels, returns) and `OrderService.cancel` (whole paid orders); both split card first, then gift card. Section 16 says to "reverse points proportionally on refund": hook into both.
+- Test counts now: backend 247, frontend unit 132, Playwright 36. Playwright runs one spec at a time (`workers: 1`).
+- Next migration is **V17**; next decision number is **D79**.
 
-**Phase 11 to build: returns and exchanges** (spec section 21 item 11; read the spec's returns rules first and ask me about anything it leaves open, with options and a recommendation). Points that touch what exists:
-- Return window comes from the `returns.window-days` setting (Settings, D70); final-sale items (gift cards are final sale, D71) cannot be returned.
-- Partial cancellation of single items was deferred to this phase (D41); staff refunds today are amounts, not items (D61). Refunds must keep the split: card first, then gift card (D71), through `OrderAdminService`/the REFUND outbox.
-- Restocking goes through stock movements (append-only) with a reason; returned goods may need a "damaged" path.
-- Reports: the refunds report and net sales (D72) should count returns correctly.
+**Phase 12 to build: Block & Sole Rewards** (spec section 16).
+
+What the spec already fixes:
+- Levels by spend in a rolling 12 months: Starter $0 (10 points per $1; birthday reward, member offers), Street Member $250 (12; free standard shipping), Gold Sole $600 (14; early sale access), Elite Collector $1,200 (16; early release access, free express shipping). All values configurable (Settings, D70).
+- 1,000 points = $5. Points are earned on merchandise after discounts, before tax and shipping, rounded down. Posted on delivery or pickup; reversed proportionally on refund.
+- Bonuses for sign-up, birthday and reviews; review points never depend on the rating, and the review shows that points were given.
+- Append-only points ledger; prevent double-spending under simultaneous requests (row lock, as the gift card ledger does, D71).
+- Redemption is step 3 of the calculation order (after promotion and coupon, before shipping and tax), so it lowers the taxable amount, unlike gift cards.
+- Permission `rewards.use` already exists (V4, customers only). Customer admin should show rewards (spec section 14, Customers).
+
+What touches existing code:
+- `PriceCalculator` / checkout quote and start (redemption line), bag and checkout UI, order totals, invoices and the admin order page.
+- Order status changes (DELIVERED/COLLECTED post points), `OrderService.issueRefund` and cancellations (reverse), returns (D75).
+- Delivery prices (free standard or express shipping by level), "early sale access" and "early release access" (releases are Phase 13: decide what "early sale access" means now).
+- Homepage "rewards invitation" section (spec section 8), account page, admin Customers and Settings.
+
+Ask me these before building (options and a recommended one for each):
+1. Points redemption steps: any multiple of 1,000 points ($5), or fixed blocks ($5/$10/$20)? A cap per order (for example 50% of merchandise)?
+2. Do points expire (for example after 12 months without activity), and does the level drop when the rolling 12-month spend falls?
+3. Bonus amounts: sign-up, birthday (and when: on the birthday, the month, needs a date of birth on file), review (per review, only for verified buyers, limit per month)?
+4. Are guests' orders counted if they sign up later with the same email?
+5. What do "member offers" and "early sale access" mean before Phase 13 (for example member-only promotions already exist: D67)?
+6. Can staff adjust points by hand (with a reason, audited), and who (`customer.manage`)?
+7. Split into 12a (earning, levels, ledger, account) and 12b (redemption, perks, admin), or one phase?
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -49,6 +71,7 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 - The dev catalogue currently has **no ACTIVE products** (all draft or archived until I add product images). E2E specs that need a live product use `liveTestProduct()` / `retireTestProduct()` (in `e2e/helpers.ts`).
 - E2E helpers (`e2e/helpers.ts`, `e2e/admin-helpers.ts`): Mailpit links, `sql()`, TOTP codes, `resetRateLimits()`, `clearCatalogueCache()`, `createAdmin()` + `signInWithNewTwoStep()` (admins now land on the **Dashboard**). `fulfilment.spec.ts` writes paid test orders with SQL: order numbers must match `^BS-[0-9A-Z]{8}$`. Close toasts ("Dismiss notification") before `shoot()` so screenshots show the page.
 - Backend tests: `AuthTestSupport.signUp` / `signUpVerified`; `order/OrderTestSupport` places real paid orders (bag → checkout → fake webhook); `FakePaymentProvider` records refunds and can fail them. Outbox tests: other tests leave pending messages that fill `OutboxSender`'s batch, so push unrelated pending messages into the future before calling `sendDue()`.
+- Returns (Phase 11): `e2e/returns.spec.ts` writes a delivered order with SQL (order history needs a DELIVERED row: the return window counts from it). Backend: `returns/ReturnTest` shows how to deliver an order and run a return end to end.
 - Gotchas we hit:
   - Windows treats file names that differ only in case as the same file.
   - i18n keys are typed: `t(\`orders.status.${x}\`)` needs `x` to be a string union, not `string` (cast to the union type).

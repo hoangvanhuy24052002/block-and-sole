@@ -30,9 +30,14 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -376,6 +381,14 @@ public class OrderService {
      */
     @Transactional
     public void cancel(long orderId, Long userId, String staffReason) {
+        if (exchangeReturn(orderId).isPresent()) {
+            throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE,
+                    "This order replaces an exchanged pair. Handle it from its return instead.");
+        }
+        cancel(orderId, userId, staffReason, true);
+    }
+
+    private void cancel(long orderId, Long userId, String staffReason, boolean notify) {
         OrderRow order = lock(orderId);
         if (!CANCELLABLE.contains(order.status())) {
             throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE, "CANCELLED".equals(order.status())
@@ -399,8 +412,12 @@ public class OrderService {
             }
         }
         moveOrder(order, "CANCELLED", staffReason == null ? "Cancelled by the customer" : "Cancelled by staff: " + staffReason, userId);
-        jdbc.sql("UPDATE customer_order SET cancelled_at = :now WHERE id = :id")
+        jdbc.sql("UPDATE customer_order SET cancelled_at = :now, held_for_return = FALSE WHERE id = :id")
                 .param("now", Timestamp.from(clock.instant())).param("id", orderId).update();
+        if (!notify) {
+            log.info("Order {} cancelled with its exchange", order.number());
+            return;
+        }
         List<String> paragraphs = new ArrayList<>();
         paragraphs.add(staffReason == null ? "Order " + order.number() + " is cancelled, as you asked."
                 : "We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason);
@@ -483,6 +500,312 @@ public class OrderService {
         return jdbc.sql("SELECT total FROM customer_order WHERE id = :id").param("id", orderId).query(BigDecimal.class).single();
     }
 
+    // --- refunds, single items and exchanges (Phase 11) -------------------------------------------
+
+    /** A refund just recorded: the card part goes to the provider through the outbox, the gift card part is back. */
+    public record RefundDone(long refundId, BigDecimal amount, BigDecimal cardPart, BigDecimal giftPart, boolean full) {
+    }
+
+    static final Map<String, String> REFUND_REASONS = Map.of("PRICE_ADJUSTMENT", "price adjustment",
+            "DAMAGED", "damaged item", "LATE_DELIVERY", "late delivery", "MISSING_ITEM", "missing item",
+            "GOODWILL", "goodwill", "OTHER", "other", "CANCELLED", "order cancelled", "RETURN", "returned items",
+            "ITEM_CANCELLED", "cancelled items");
+
+    /**
+     * Records a refund of {@code amount} on a locked, paid order: card first, then the gift card (D71). Never
+     * more than what is left. Writes the payment status change and queues the provider task; no email.
+     */
+    RefundDone issueRefund(OrderRow o, BigDecimal amount, String reason, String note, Map<Long, Integer> lines, Long userId) {
+        if (!Set.of("PAID", "PARTIALLY_REFUNDED").contains(o.paymentStatus())) {
+            throw new ApiException(ErrorCode.ORDER_STATE, "PENDING".equals(o.paymentStatus()) || "FAILED".equals(o.paymentStatus())
+                    ? "This order hasn't been paid, so there is nothing to refund." : "This order is already refunded in full.");
+        }
+        Optional<String> paymentRef = jdbc.sql("SELECT provider_ref FROM payment WHERE order_id = :o AND status = 'SUCCEEDED'")
+                .param("o", o.id()).query(String.class).optional();
+        BigDecimal left = remaining(o.id());
+        if (amount.compareTo(left) > 0) {
+            throw OrderAdminService.invalid("amount", "At most " + money(left) + " is left to refund.");
+        }
+        BigDecimal cardLeft = paymentRef.isPresent() ? cardLeft(o.id()) : BigDecimal.ZERO.setScale(2);
+        BigDecimal cardPart = amount.min(cardLeft);
+        BigDecimal giftPart = amount.subtract(cardPart);
+        if (giftPart.compareTo(giftCards.heldFor(o.id())) > 0) {
+            throw new ApiException(ErrorCode.ORDER_STATE, "The payment for this order is being refunded already.");
+        }
+        boolean toCard = cardPart.signum() > 0;
+        long refundId = jdbc.sql("""
+                        INSERT INTO refund (order_id, payment_ref, amount, gift_card_amount, reason, note, created_by, status,
+                            completed_at)
+                        VALUES (:o, :ref, :amount, :gift, :reason, :note, :by, :status, :completed) RETURNING id
+                        """)
+                .param("o", o.id()).param("ref", toCard ? paymentRef.get() : null).param("amount", amount)
+                .param("gift", giftPart).param("reason", reason)
+                .param("note", note).param("by", userId, java.sql.Types.BIGINT).param("status", toCard ? "PENDING" : "SUCCEEDED")
+                .param("completed", toCard ? null : Timestamp.from(clock.instant()), java.sql.Types.TIMESTAMP)
+                .query(Long.class).single();
+        if (giftPart.signum() > 0) {
+            giftCards.refund(o.id(), giftPart, "Refund on " + o.number() + " (" + REFUND_REASONS.get(reason) + ")", userId);
+        }
+        lines.forEach((itemId, qty) -> jdbc.sql("INSERT INTO refund_item (refund_id, order_item_id, quantity) VALUES (:r, :i, :q)")
+                .param("r", refundId).param("i", itemId).param("q", qty).update());
+        jdbc.sql("UPDATE customer_order SET refunded_total = refunded_total + :a, version = version + 1, updated_at = now() WHERE id = :o")
+                .param("a", amount).param("o", o.id()).update();
+        boolean full = amount.compareTo(left) == 0;
+        String text = "Refund of " + money(amount) + " (" + REFUND_REASONS.get(reason) + ")";
+        if (full || "PAID".equals(o.paymentStatus())) {
+            movePayment(o, full ? "REFUNDED" : "PARTIALLY_REFUNDED", text, userId);
+        } else {
+            history(o.id(), "PAYMENT", o.paymentStatus(), o.paymentStatus(), text, userId);
+        }
+        if (toCard) {
+            outbox.enqueueTask("REFUND", Long.toString(refundId), o.number());
+        }
+        log.info("Order {}: refund {} of {} recorded", o.number(), refundId, amount);
+        return new RefundDone(refundId, amount, cardPart, giftPart, full);
+    }
+
+    /**
+     * Refunds returned items (Phase 11) on the caller's transaction: locks the order, records the refund with
+     * reason RETURN and the units it covers. The caller sends the customer's email.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public RefundDone refundReturn(long orderId, BigDecimal amount, Map<Long, Integer> lines, String note, long userId) {
+        return issueRefund(lock(orderId), amount, "RETURN", note, lines, userId);
+    }
+
+    /** What is left to refund on the order (total minus every refund so far). */
+    @Transactional(readOnly = true)
+    public BigDecimal refundable(long orderId) {
+        return remaining(orderId);
+    }
+
+    /** ": $x to your card and $y to your gift card ending 1234", or " to your original payment method", for emails. */
+    @Transactional(readOnly = true)
+    public String refundDestination(long orderId, BigDecimal cardPart, BigDecimal giftPart) {
+        if (giftPart.signum() == 0) {
+            return " to your original payment method";
+        }
+        Long cardId = giftPart(orderId).cardId();
+        String gift = "your gift card ending " + (cardId == null ? "" : giftCards.last4(cardId).orElse(""));
+        return cardPart.signum() == 0 ? " to " + gift : ": " + money(cardPart) + " to your card and " + money(giftPart) + " to " + gift;
+    }
+
+    /** The order as it was charged, for {@link RefundMath}: lines, delivery and each tax with its exemptions. */
+    @Transactional(readOnly = true)
+    public RefundMath.Order charged(long orderId) {
+        List<RefundMath.Line> lines = jdbc.sql("SELECT id, quantity, line_total, tax_category FROM order_item WHERE order_id = :o ORDER BY id")
+                .param("o", orderId)
+                .query((rs, n) -> new RefundMath.Line(rs.getLong("id"), rs.getInt("quantity"), rs.getBigDecimal("line_total"),
+                        rs.getString("tax_category")))
+                .list();
+        Map<String, Set<String>> exempt = new HashMap<>();
+        jdbc.sql("""
+                        SELECT e.tax_type, e.tax_category FROM tax_exemption e JOIN customer_order o ON o.id = :o
+                        WHERE e.province = o.tax_province
+                          AND e.effective_from <= (o.created_at AT TIME ZONE 'America/Toronto')::DATE
+                          AND (e.effective_to IS NULL OR e.effective_to > (o.created_at AT TIME ZONE 'America/Toronto')::DATE)
+                        """)
+                .param("o", orderId)
+                .query((rs, n) -> exempt.computeIfAbsent(rs.getString("tax_type"), k -> new HashSet<>()).add(rs.getString("tax_category")))
+                .list();
+        List<RefundMath.Tax> taxes = jdbc.sql("SELECT tax_type, amount FROM order_tax WHERE order_id = :o")
+                .param("o", orderId)
+                .query((rs, n) -> new RefundMath.Tax(rs.getString("tax_type"), rs.getBigDecimal("amount"),
+                        Set.copyOf(exempt.getOrDefault(rs.getString("tax_type"), Set.of()))))
+                .list();
+        BigDecimal shipping = jdbc.sql("SELECT shipping FROM customer_order WHERE id = :o").param("o", orderId)
+                .query(BigDecimal.class).single();
+        return new RefundMath.Order(lines, shipping, taxes);
+    }
+
+    /**
+     * Staff cancel single units before the order is packed (D41 follow-up): the units go back in stock and
+     * what was paid for them is refunded (reason ITEM_CANCELLED). Cancelling every unit left cancels the order.
+     * The customer gets an email. Returns the amount refunded.
+     */
+    @Transactional
+    public BigDecimal cancelItems(long orderId, Map<Long, Integer> units, String reason, long userId) {
+        if (exchangeReturn(orderId).isPresent()) {
+            throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE,
+                    "This order replaces an exchanged pair. Handle it from its return instead.");
+        }
+        return cancelUnits(orderId, units, reason, userId, true);
+    }
+
+    private BigDecimal cancelUnits(long orderId, Map<Long, Integer> units, String reason, Long userId, boolean notify) {
+        OrderRow order = lock(orderId);
+        if (!Set.of("CONFIRMED", "PROCESSING").contains(order.status())) {
+            throw new ApiException(ErrorCode.ORDER_NOT_CANCELLABLE, "AWAITING_PAYMENT".equals(order.status())
+                    ? "This order isn't paid yet: cancel the whole order instead."
+                    : "Items can only be cancelled before the order is packed.");
+        }
+        record Open(long variantId, int open, String label) {
+        }
+        Map<Long, Open> open = new HashMap<>();
+        jdbc.sql("""
+                        SELECT id, variant_id, quantity - cancelled_quantity AS open, quantity || ' × ' || product_name || ', size '
+                               || size_label AS label FROM order_item WHERE order_id = :o
+                        """)
+                .param("o", orderId)
+                .query((rs, n) -> open.put(rs.getLong("id"), new Open(rs.getLong("variant_id"), rs.getInt("open"), rs.getString("label"))))
+                .list();
+        int left = open.values().stream().mapToInt(Open::open).sum();
+        int cancelling = 0;
+        for (var e : units.entrySet()) {
+            Open o = open.get(e.getKey());
+            if (o == null || e.getValue() < 1 || e.getValue() > o.open()) {
+                throw OrderAdminService.invalid("items", "Choose items and quantities that are still on this order.");
+            }
+            cancelling += e.getValue();
+        }
+        if (cancelling == 0) {
+            throw OrderAdminService.invalid("items", "Choose at least one item to cancel.");
+        }
+        if (cancelling == left) {
+            BigDecimal back = remaining(orderId);
+            cancel(orderId, userId, reason, notify);
+            return "PAID".equals(order.paymentStatus()) || "PARTIALLY_REFUNDED".equals(order.paymentStatus())
+                    ? back : BigDecimal.ZERO.setScale(2);
+        }
+        for (var e : units.entrySet()) {
+            Open o = open.get(e.getKey());
+            if (o.variantId() > 0) {
+                stock.restockSoldUnits(order.number(), o.variantId(), e.getValue());
+            }
+            jdbc.sql("UPDATE order_item SET cancelled_quantity = cancelled_quantity + :q WHERE id = :id")
+                    .param("q", e.getValue()).param("id", e.getKey()).update();
+        }
+        BigDecimal share = RefundMath.items(charged(orderId), units).values().stream()
+                .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add).min(remaining(orderId));
+        String note = cancelling + " unit(s) cancelled: " + reason;
+        RefundDone refund = share.signum() > 0 ? issueRefund(order, share, "ITEM_CANCELLED", reason, units, userId) : null;
+        history(orderId, "ORDER", order.status(), order.status(), note, userId);
+        if (notify) {
+            List<String> paragraphs = new ArrayList<>();
+            paragraphs.add("We're sorry: we had to cancel part of order " + order.number() + ". Reason: " + reason);
+            units.forEach((id, q) -> paragraphs.add(q + " × " + open.get(id).label().replaceFirst("^\\d+ × ", "")));
+            paragraphs.add(refund == null ? "Nothing was charged for these items."
+                    : "We've refunded " + money(refund.amount()) + refundDestination(orderId, refund.cardPart(), refund.giftPart())
+                    + ". Card refunds can take 5 to 10 business days to appear.");
+            paragraphs.add("The rest of your order is on its way as planned.");
+            outbox.enqueueEmail(order.email(), new EmailContent("Part of order " + order.number() + " was cancelled",
+                    "Hi " + order.firstName() + ",", paragraphs, "View your order",
+                    mail.link(orderUserId(orderId) == null ? "/track-order" : "/account/orders/" + order.number()),
+                    "Questions? Just reply to this email."));
+        }
+        log.info("Order {}: {} unit(s) cancelled", order.number(), cancelling);
+        return refund == null ? BigDecimal.ZERO.setScale(2) : refund.amount();
+    }
+
+    private Long orderUserId(long orderId) {
+        return jdbc.sql("SELECT user_id FROM customer_order WHERE id = :o").param("o", orderId)
+                .query((rs, n) -> (Long) rs.getObject(1)).single();
+    }
+
+    /** The return this order replaces pairs for, if it is an exchange replacement. */
+    Optional<Long> exchangeReturn(long orderId) {
+        return jdbc.sql("SELECT exchange_return_id FROM customer_order WHERE id = :o AND exchange_return_id IS NOT NULL")
+                .param("o", orderId).query(Long.class).optional();
+    }
+
+    /** One size sent instead of a returned pair; {@code sourceItemId} is the original order line. */
+    public record ExchangeLine(long sourceItemId, long variantId, int quantity) {
+    }
+
+    /**
+     * Creates the free replacement order of an exchange (Phase 11) and takes its sizes out of stock now, so they
+     * are kept for the customer. It copies the original's customer, address and delivery, costs nothing, is
+     * confirmed at once, and waits ({@code held_for_return}) until the returned pair arrives. Throws
+     * {@link ErrorCode#OUT_OF_STOCK} when a size is gone. Returns the new order's id.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long placeExchange(long originalOrderId, long returnId, String returnNumber, List<ExchangeLine> lines) {
+        String number = newNumber();
+        Instant now = clock.instant();
+        long id = jdbc.sql("""
+                        INSERT INTO customer_order (order_number, user_id, guest_token_hash, email, first_name, last_name, phone,
+                            delivery_method, ship_line1, ship_line2, ship_city, ship_province, ship_postal_code, pickup_location_id,
+                            tax_province, subtotal, discount, shipping, tax, total, expires_at, exchange_return_id, held_for_return,
+                            created_at, updated_at)
+                        SELECT :number, user_id, guest_token_hash, email, first_name, last_name, phone,
+                               CASE WHEN delivery_method = 'PICKUP' THEN 'PICKUP' ELSE 'STANDARD' END,
+                               ship_line1, ship_line2, ship_city, ship_province, ship_postal_code, pickup_location_id,
+                               tax_province, 0, 0, 0, 0, 0, :now, :ret, TRUE, :now, :now
+                        FROM customer_order WHERE id = :orig RETURNING id
+                        """)
+                .param("number", number).param("now", Timestamp.from(now)).param("ret", returnId).param("orig", originalOrderId)
+                .query(Long.class).single();
+        for (ExchangeLine l : lines) {
+            jdbc.sql("""
+                            INSERT INTO order_item (order_id, variant_id, sku, product_name, brand_name, colourway, size_label,
+                                tax_category, unit_price, quantity, line_subtotal, discount, line_total)
+                            SELECT :id, v.id, v.sku, oi.product_name, oi.brand_name, oi.colourway, v.size_label, oi.tax_category,
+                                   0, :q, 0, 0, 0
+                            FROM order_item oi JOIN product_variant v ON v.id = :v WHERE oi.id = :src
+                            """)
+                    .param("id", id).param("v", l.variantId()).param("q", l.quantity()).param("src", l.sourceItemId()).update();
+        }
+        String note = "Exchange for return " + returnNumber;
+        history(id, "ORDER", null, "AWAITING_PAYMENT", note);
+        history(id, "PAYMENT", null, "PENDING", null);
+        for (ExchangeLine l : lines) {
+            stock.sellNow(l.variantId(), l.quantity(), number);
+        }
+        OrderRow order = lock(id);
+        movePayment(order, "PAID", "No charge: " + note.toLowerCase(java.util.Locale.ROOT));
+        moveOrder(order, "CONFIRMED", note + ": waits for the returned pair");
+        log.info("Order {} placed as the exchange for {}", number, returnNumber);
+        return id;
+    }
+
+    /** The returned pair arrived: the replacement can be picked and sent. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void releaseExchange(long orderId, String returnNumber, Long userId) {
+        OrderRow order = lock(orderId);
+        int changed = jdbc.sql("UPDATE customer_order SET held_for_return = FALSE, updated_at = now() WHERE id = :o AND held_for_return")
+                .param("o", orderId).update();
+        if (changed > 0) {
+            history(orderId, "ORDER", order.status(), order.status(), "Return " + returnNumber + " received: ready to send", userId);
+        }
+    }
+
+    /**
+     * Cancels replacement units whose returned pair was refused at inspection (or the whole replacement when
+     * none is left, or when the exchange is rejected). Stock goes back; nothing was charged, so nothing is
+     * refunded. No email: the return's own email explains.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void cancelExchangeUnits(long orderId, Map<Long, Integer> units, String reason, Long userId) {
+        if (units.isEmpty()) {
+            return;
+        }
+        cancelUnits(orderId, units, reason, userId, false);
+    }
+
+    /** Cancels a whole replacement order (exchange rejected). */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void cancelExchange(long orderId, String reason, Long userId) {
+        OrderRow order = lock(orderId);
+        if (CANCELLABLE.contains(order.status())) {
+            cancel(orderId, userId, reason, false);
+        }
+    }
+
+    /** The replacement's line for each original line (the exchange copied them in the same order). */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> lineIds(long orderId) {
+        Map<Long, Long> out = new LinkedHashMap<>();
+        jdbc.sql("SELECT id, variant_id FROM order_item WHERE order_id = :o ORDER BY id").param("o", orderId)
+                .query((rs, n) -> out.put(rs.getLong("variant_id"), rs.getLong("id"))).list();
+        return out;
+    }
+
+    /** Order number of an order id. */
+    @Transactional(readOnly = true)
+    public String number(long orderId) {
+        return jdbc.sql("SELECT order_number FROM customer_order WHERE id = :o").param("o", orderId).query(String.class).single();
+    }
+
     // --- reading -------------------------------------------------------------------------------
 
     /** An order of this account. */
@@ -537,7 +860,7 @@ public class OrderService {
     public OrderView view(long orderId) {
         List<ItemView> items = jdbc.sql("""
                         SELECT oi.sku, oi.product_name, oi.brand_name, oi.colourway, oi.size_label, oi.quantity, oi.unit_price,
-                               oi.discount, oi.line_total, p.slug
+                               oi.discount, oi.line_total, p.slug, oi.cancelled_quantity
                         FROM order_item oi
                         LEFT JOIN product_variant v ON v.id = oi.variant_id
                         LEFT JOIN colourway c ON c.id = v.colourway_id
@@ -548,7 +871,7 @@ public class OrderService {
                 .query((rs, n) -> new ItemView(rs.getString("sku"), rs.getString("product_name"), rs.getString("brand_name"),
                         rs.getString("colourway"), rs.getString("size_label"), rs.getInt("quantity"),
                         rs.getBigDecimal("unit_price"), rs.getBigDecimal("discount"), rs.getBigDecimal("line_total"),
-                        rs.getString("slug")))
+                        rs.getString("slug"), rs.getInt("cancelled_quantity")))
                 .list();
         List<HistoryView> history = jdbc.sql("""
                         SELECT field, to_status, created_at, note FROM order_status_history WHERE order_id = :id
@@ -567,9 +890,11 @@ public class OrderService {
                 .query((rs, n) -> new TaxView(rs.getString("tax_type"), rs.getBigDecimal("rate"), rs.getBigDecimal("amount")))
                 .list();
         return jdbc.sql("""
-                        SELECT o.*, l.name AS store_name, l.city AS store_city, g.last4 AS gift_last4 FROM customer_order o
+                        SELECT o.*, l.name AS store_name, l.city AS store_city, g.last4 AS gift_last4, x.return_number AS exchange_for
+                        FROM customer_order o
                         LEFT JOIN location l ON l.id = o.pickup_location_id
-                        LEFT JOIN gift_card g ON g.id = o.gift_card_id WHERE o.id = :id
+                        LEFT JOIN gift_card g ON g.id = o.gift_card_id
+                        LEFT JOIN return_request x ON x.id = o.exchange_return_id WHERE o.id = :id
                         """)
                 .param("id", orderId)
                 .query((rs, n) -> orderView(rs, items, taxes, history, boxes))
@@ -597,8 +922,9 @@ public class OrderService {
                 rs.getString("gift_last4"), rs.getBigDecimal("gift_card_amount"),
                 rs.getString("currency"), rs.getTimestamp("created_at").toInstant(),
                 paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant(),
-                cancelled == null ? null : cancelled.toInstant(), CANCELLABLE.contains(rs.getString("status")),
-                paid != null, history, boxes);
+                cancelled == null ? null : cancelled.toInstant(),
+                CANCELLABLE.contains(rs.getString("status")) && rs.getString("exchange_for") == null,
+                paid != null, history, boxes, rs.getString("exchange_for"), rs.getBoolean("held_for_return"));
     }
 
     // --- helpers -------------------------------------------------------------------------------

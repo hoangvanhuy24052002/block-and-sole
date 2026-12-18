@@ -1,5 +1,5 @@
 import {
-  BadgePercent, BarChart3, Boxes, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, ScrollText, Settings, ShoppingBag, Store,
+  BadgePercent, BarChart3, Boxes, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
   Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -9,7 +9,7 @@ import { hasPermission } from './access';
 export { canUseAdmin, hasPermission } from './access';
 
 export type AdminGroup = 'overview' | 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'reports' | 'system';
-export type AdminPage = 'dashboard' | 'analytics' | 'orders' | 'pickups' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
+export type AdminPage = 'dashboard' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
   | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'settings' | 'audit';
 
 export interface AdminNavItem {
@@ -18,7 +18,7 @@ export interface AdminNavItem {
   path: string;
   icon: LucideIcon;
   /** Server permission the page needs; the API checks it again on every request. */
-  permission: string;
+  permission: string | readonly string[];
 }
 
 /**
@@ -29,6 +29,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'dashboard', group: 'overview', path: '/admin/dashboard', icon: LayoutDashboard, permission: 'analytics.view' },
   { id: 'orders', group: 'sales', path: '/admin/orders', icon: ShoppingBag, permission: 'order.view' },
   { id: 'pickups', group: 'sales', path: '/admin/pickups', icon: Store, permission: 'pickup.manage' },
+  { id: 'returns', group: 'sales', path: '/admin/returns', icon: RotateCcw, permission: ['returns.manage', 'returns.receive'] },
   { id: 'products', group: 'catalogue', path: '/admin/products', icon: Package, permission: 'product.manage' },
   { id: 'imageIssues', group: 'catalogue', path: '/admin/image-issues', icon: ImageOff, permission: 'product.manage' },
   { id: 'brands', group: 'catalogue', path: '/admin/brands', icon: Tags, permission: 'product.manage' },
@@ -55,6 +56,7 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = ['overview', 'sales', 'catalo
 
 /** The admin pages this user may open. */
 export function allowedAdminNav(user: SessionUser | undefined): AdminNavItem[] {
-  return ADMIN_NAV.filter((item) => hasPermission(user, item.permission));
+  return ADMIN_NAV.filter((item) => (typeof item.permission === 'string' ? [item.permission] : item.permission)
+    .some((permission) => hasPermission(user, permission)));
 }
 

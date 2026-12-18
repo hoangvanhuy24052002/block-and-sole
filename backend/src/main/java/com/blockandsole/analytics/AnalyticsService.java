@@ -36,6 +36,7 @@ public class AnalyticsService {
             new ReportInfo("customers", "New and returning customers", false),
             new ReportInfo("discounts", "Discount use", false),
             new ReportInfo("refunds", "Refunds", false),
+            new ReportInfo("returns", "Returns and exchanges", false),
             new ReportInfo("inventory", "Inventory turnover", false),
             new ReportInfo("gift-cards", "Gift cards", false));
     static final Set<String> GROUPS = Set.of("day", "week", "month", "year");
@@ -70,6 +71,7 @@ public class AnalyticsService {
             case "customers" -> customers(p);
             case "discounts" -> discounts(p);
             case "refunds" -> refunds(p);
+            case "returns" -> returns(p);
             case "inventory" -> inventory(p);
             case "gift-cards" -> giftCards(p);
             default -> throw ApiException.notFound("Report");
@@ -98,7 +100,7 @@ public class AnalyticsService {
                         WITH paid AS (
                             SELECT o.*, date_trunc(:g, o.paid_at AT TIME ZONE :zone)::date AS b,
                                    (SELECT COALESCE(sum(quantity), 0) FROM order_item WHERE order_id = o.id) AS units
-                            FROM customer_order o WHERE o.paid_at >= :s AND o.paid_at < :e),
+                            FROM customer_order o WHERE o.paid_at >= :s AND o.paid_at < :e AND o.exchange_return_id IS NULL),
                         refunds AS (
                             SELECT date_trunc(:g, at AT TIME ZONE :zone)::date AS b, COALESCE(merch, 0) AS merch FROM (%s) rs)
                         SELECT b,
@@ -187,7 +189,7 @@ public class AnalyticsService {
     private static final String ITEMS = """
             FROM order_item oi JOIN customer_order o ON o.id = oi.order_id
             %s
-            WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED'
+            WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED' AND o.exchange_return_id IS NULL
             """;
 
     private Report products(Period p) {
@@ -262,9 +264,9 @@ public class AnalyticsService {
                 new Column("aov", "Average order value", "MONEY"));
         List<Map<String, Object>> rows = jdbc.sql("""
                         WITH firsts AS (SELECT lower(email) AS buyer, min(paid_at) AS first FROM customer_order
-                                        WHERE paid_at IS NOT NULL GROUP BY lower(email)),
+                                        WHERE paid_at IS NOT NULL AND exchange_return_id IS NULL GROUP BY lower(email)),
                         paid AS (SELECT lower(o.email) AS buyer, o.subtotal - o.discount AS merch FROM customer_order o
-                                 WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED')
+                                 WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED' AND o.exchange_return_id IS NULL)
                         SELECT CASE WHEN f.first >= :s THEN 'New' ELSE 'Returning' END AS type,
                                count(DISTINCT paid.buyer) AS customers, count(*) AS orders, sum(paid.merch) AS sales
                         FROM paid JOIN firsts f ON f.buyer = paid.buyer
@@ -298,7 +300,7 @@ public class AnalyticsService {
                 new Column("orders", "Orders", "COUNT"), new Column("discount", "Discount given", "MONEY"),
                 new Column("sales", "Sales after discount", "MONEY"));
         List<Map<String, Object>> rows = jdbc.sql("""
-                        WITH paid AS (SELECT * FROM customer_order WHERE paid_at >= :s AND paid_at < :e AND status <> 'CANCELLED')
+                        WITH paid AS (SELECT * FROM customer_order WHERE paid_at >= :s AND paid_at < :e AND status <> 'CANCELLED' AND exchange_return_id IS NULL)
                         SELECT 'Promotion' AS type, promotion_name AS name, count(*) AS orders, sum(promotion_discount) AS discount,
                                sum(subtotal - discount) AS sales
                         FROM paid WHERE promotion_name IS NOT NULL GROUP BY promotion_name
@@ -322,7 +324,7 @@ public class AnalyticsService {
         }
         Use use = jdbc.sql("""
                         SELECT count(*) AS all_orders, count(*) FILTER (WHERE discount > 0) AS discounted FROM customer_order
-                        WHERE paid_at >= :s AND paid_at < :e AND status <> 'CANCELLED'
+                        WHERE paid_at >= :s AND paid_at < :e AND status <> 'CANCELLED' AND exchange_return_id IS NULL
                         """)
                 .param("s", p.start()).param("e", p.end())
                 .query((rs, n) -> new Use(rs.getLong("all_orders"), rs.getLong("discounted"))).single();
@@ -338,7 +340,7 @@ public class AnalyticsService {
 
     static final Map<String, String> REASONS = Map.of("PRICE_ADJUSTMENT", "Price adjustment", "DAMAGED", "Damaged item",
             "LATE_DELIVERY", "Late delivery", "MISSING_ITEM", "Missing item", "GOODWILL", "Goodwill", "OTHER", "Other",
-            "CANCELLED", "Order cancelled");
+            "CANCELLED", "Order cancelled", "RETURN", "Returned items", "ITEM_CANCELLED", "Cancelled items");
 
     private Report refunds(Period p) {
         List<Column> columns = List.of(new Column("reason", "Reason", "TEXT"), new Column("refunds", "Refunds", "COUNT"),
@@ -364,6 +366,56 @@ public class AnalyticsService {
         return report("refunds", p, null, columns, rows, totals, List.of(
                 "Refunds made in the period, by reason, including tax and delivery.",
                 "Refund rate: refunds made in the period ÷ totals of orders paid in the period = " + rate + "."));
+    }
+
+    // --- returns ----------------------------------------------------------------------------------
+
+    static final Map<String, String> RETURN_REASONS = Map.of("TOO_SMALL", "Too small", "TOO_BIG", "Too big",
+            "CHANGED_MIND", "Changed mind", "NOT_AS_DESCRIBED", "Not as described", "DAMAGED", "Damaged or faulty",
+            "WRONG_ITEM", "Wrong item sent", "OTHER", "Other");
+
+    private Report returns(Period p) {
+        List<Column> columns = List.of(new Column("reason", "Reason", "TEXT"), new Column("returns", "Returns", "COUNT"),
+                new Column("exchanges", "Exchanges", "COUNT"), new Column("units", "Units", "COUNT"),
+                new Column("rejected", "Rejected", "COUNT"), new Column("refunded", "Refunded", "MONEY"));
+        List<Map<String, Object>> rows = jdbc.sql("""
+                        SELECT r.reason,
+                               count(*) FILTER (WHERE r.type = 'RETURN') AS returns,
+                               count(*) FILTER (WHERE r.type = 'EXCHANGE') AS exchanges,
+                               COALESCE(sum(u.units) FILTER (WHERE r.status <> 'REJECTED'), 0) AS units,
+                               count(*) FILTER (WHERE r.status = 'REJECTED') AS rejected,
+                               COALESCE(sum(r.refund_amount), 0) AS refunded
+                        FROM return_request r
+                        JOIN LATERAL (SELECT sum(quantity) AS units FROM return_item WHERE return_id = r.id) u ON TRUE
+                        WHERE r.created_at >= :s AND r.created_at < :e
+                        GROUP BY r.reason ORDER BY units DESC, r.reason
+                        """)
+                .param("s", p.start()).param("e", p.end())
+                .query((rs, n) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("reason", RETURN_REASONS.getOrDefault(rs.getString("reason"), rs.getString("reason")));
+                    row.put("returns", rs.getLong("returns"));
+                    row.put("exchanges", rs.getLong("exchanges"));
+                    row.put("units", rs.getLong("units"));
+                    row.put("rejected", rs.getLong("rejected"));
+                    row.put("refunded", money(rs, "refunded"));
+                    return row;
+                })
+                .list();
+        Map<String, Object> totals = sum(rows, List.of("returns", "exchanges", "units", "rejected", "refunded"));
+        long sold = jdbc.sql("""
+                        SELECT COALESCE(sum(oi.quantity - oi.cancelled_quantity), 0) FROM order_item oi
+                        JOIN customer_order o ON o.id = oi.order_id
+                        WHERE o.paid_at >= :s AND o.paid_at < :e AND o.status <> 'CANCELLED' AND o.exchange_return_id IS NULL
+                        """)
+                .param("s", p.start()).param("e", p.end()).query(Long.class).single();
+        String rate = sold == 0 ? "not available"
+                : percent(BigDecimal.valueOf((Long) totals.get("units")), BigDecimal.valueOf(sold)) + "%";
+        return report("returns", p, null, columns, rows, totals, List.of(
+                "Return and exchange requests made in the period, by the reason the customer gave.",
+                "Units: units in requests that were not rejected. Refunded: what completed returns paid back, delivery included.",
+                "Return rate: units in requests made in the period that were not rejected ÷ units sold in the period = " + rate + ".",
+                "Exchange replacements are free orders and are left out of sales, orders and units."));
     }
 
     // --- inventory turnover --------------------------------------------------------------------------
@@ -478,7 +530,8 @@ public class AnalyticsService {
     }
 
     /** Columns that hold whole numbers; every other summed column holds money. */
-    static final Set<String> COUNT_KEYS = Set.of("orders", "units", "customers", "refunds", "sold", "opening", "closing", "count");
+    static final Set<String> COUNT_KEYS = Set.of("orders", "units", "customers", "refunds", "sold", "opening", "closing", "count",
+            "returns", "exchanges", "rejected");
 
     private static Map<String, Object> sum(List<Map<String, Object>> rows, List<String> keys) {
         Map<String, Object> totals = new LinkedHashMap<>();

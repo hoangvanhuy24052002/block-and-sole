@@ -367,6 +367,12 @@ erDiagram
 - `customer_order` gains `gift_card_id` and `gift_card_amount` (0 to total). `refund` gains `gift_card_amount`; `payment_ref` may be empty (a refund only to the gift card); reason CANCELLED added, with older full refunds backfilled as CANCELLED rows so reports see them.
 - Indexes on `customer_order(paid_at)` and `refund(created_at)` for the reports. Footer link "Gift cards".
 
+## Returns and exchanges (Phase 11)
+- `return_request`: `return_number` RT-XXXXXXXX, `order_id`, `user_id` (null for guests), `type` RETURN/EXCHANGE, `method` MAIL/STORE, `reason`, `comment`, `status` REQUESTED/APPROVED/REJECTED/RECEIVED/COMPLETED, `decision_note`, `received_location_id`, `refund_id` and `refund_amount`, `delivery_refunded`, `replacement_order_id` (unique), timestamps for each step, `version`.
+- `return_item`: `order_item_id`, `quantity`, exchange variant and size, `condition` SELLABLE/NOT_SELLABLE/REFUSED (REFUSED needs `inspection_note`), `refund_amount` and `refund_note`.
+- `return_status_history`: from/to status, note, user, time.
+- `customer_order` gains `exchange_return_id` (unique; set on the free replacement order of an exchange) and `held_for_return` (only with an exchange). `order_item` gains `cancelled_quantity` (0 to quantity). Refund reasons RETURN and ITEM_CANCELLED (the stock movement reason RETURNED, allowed since V9, is now used). Permission `returns.receive` (STAFF, ORDER_MANAGER, ADMIN). The returns policy draft is rewritten to match D74 (still needs legal review).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -400,4 +406,5 @@ erDiagram
 | V13 `orders_people_admin` | Invited, suspended and disabled accounts with reasons, staff store assignment, invitation tokens, order and customer notes, refunds and refunded totals, refund outbox tasks, who shipped each box |
 | V14 `promotions_content_settings` | Automatic promotions and targets, promotion on orders, banner and product-list homepage sections, FAQ entries, footer links, policy pages, phone, address, return window and social settings |
 | V15 `gift_cards_analytics` | Gift cards, append-only gift card ledger, gift card purchases, gift card part on orders and refunds, refund reason CANCELLED with backfill, report indexes, footer link |
+| V16 `returns_exchanges` | Returns, returned items and their history, exchange replacement orders held until the return arrives, cancelled units per order line, refund reasons RETURN and ITEM_CANCELLED, permission `returns.receive`, new returns policy draft |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

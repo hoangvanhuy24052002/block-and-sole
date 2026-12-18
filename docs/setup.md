@@ -82,6 +82,11 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - A card that covers the whole order needs no card payment, so checkout works with a gift card even without Stripe keys.
 - Too many balance checks from one address (30 in 15 minutes) are refused; `docker compose exec redis redis-cli --scan --pattern 'bs:rl:*' | xargs redis-cli del` clears the counters locally.
 
+## Returns and exchanges (local only)
+- A return can be asked for once an order is delivered or picked up: in the account (order → Return or exchange) or as a guest on Track order. Staff handle them in the admin under Sales → Returns; store staff see drop-offs for their store there.
+- Mailed returns go to the business address in Settings (Store group). Leave it empty and the approval email asks the customer to reply for the address.
+- Refunds of returns go to Stripe like any refund, so they need Stripe test keys; without them the refund task waits in the outbox and retries.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

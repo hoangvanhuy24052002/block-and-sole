@@ -28,7 +28,7 @@ const DASHBOARD: Dashboard = {
     { key: 'pickupsWaiting', kind: 'COUNT', value: 1 },
     { key: 'lowStock', kind: 'COUNT', value: 4 },
     { key: 'outOfStock', kind: 'COUNT', value: 2 },
-    { key: 'refunds', kind: 'MONEY', value: 60, previous: 40 },
+    { key: 'returnsOpen', kind: 'COUNT', value: 3 },
   ],
   chart: { bucket: 'DAY', points: [{ start: '2026-12-14', netSales: 700, orders: 7 }, { start: '2026-12-15', netSales: 500, orders: 5 }] },
   topProducts: [{ productId: 1, name: 'Ridge Runner', brand: 'Northline', units: 6, sales: 720 }],

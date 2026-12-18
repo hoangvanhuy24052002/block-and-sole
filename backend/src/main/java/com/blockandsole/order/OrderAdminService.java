@@ -73,9 +73,6 @@ public class OrderAdminService {
     private static final Set<String> STATUSES = Set.of("AWAITING_PAYMENT", "CONFIRMED", "PROCESSING", "PACKED",
             "SHIPPED", "OUT_FOR_DELIVERY", "DELIVERED", "READY_FOR_PICKUP", "COLLECTED", "CANCELLED", "EXPIRED");
     private static final Set<String> PAYMENTS = Set.of("PENDING", "PAID", "FAILED", "PARTIALLY_REFUNDED", "REFUNDED");
-    private static final Map<String, String> REASONS = Map.of("PRICE_ADJUSTMENT", "price adjustment",
-            "DAMAGED", "damaged item", "LATE_DELIVERY", "late delivery", "MISSING_ITEM", "missing item",
-            "GOODWILL", "goodwill", "OTHER", "other", "CANCELLED", "order cancelled");
 
     private final JdbcClient jdbc;
     private final OrderService orders;
@@ -215,7 +212,7 @@ public class OrderAdminService {
         Actor a = actor();
         String limit = a.view() ? "" : " AND delivery_method = 'PICKUP' AND pickup_location_id = :own";
         return jdbc.sql("""
-                        SELECT count(*) FILTER (WHERE status = 'CONFIRMED') AS to_pick,
+                        SELECT count(*) FILTER (WHERE status = 'CONFIRMED' AND NOT held_for_return) AS to_pick,
                                count(*) FILTER (WHERE status = 'PROCESSING') AS picking,
                                count(*) FILTER (WHERE status = 'PACKED' AND delivery_method <> 'PICKUP') AS to_ship,
                                count(*) FILTER (WHERE status = 'READY_FOR_PICKUP') AS ready,
@@ -243,6 +240,11 @@ public class OrderAdminService {
     /** Starts picking: CONFIRMED to PROCESSING. */
     @Transactional
     public OrderView start(String number) {
+        Boolean held = jdbc.sql("SELECT held_for_return FROM customer_order WHERE order_number = :n")
+                .param("n", number.trim().toUpperCase(Locale.ROOT)).query(Boolean.class).optional().orElse(false);
+        if (held) {
+            throw state("This exchange waits for the returned pair. It can be picked once the return is received.");
+        }
         return step(number, "CONFIRMED", "PROCESSING", "Picking started", "order.pick",
                 "This order isn't waiting to be picked.");
     }
@@ -346,7 +348,7 @@ public class OrderAdminService {
                         + " with " + carrier, null, Map.of("carrier", in.carrier(), "tracking", tracking,
                         "complete", complete)));
         String link = "OTHER".equals(in.carrier()) ? url : carriers.trackingUrl(in.carrier(), tracking);
-        int ordered = jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM order_item WHERE order_id = :o")
+        int ordered = jdbc.sql("SELECT COALESCE(SUM(quantity - cancelled_quantity), 0) FROM order_item WHERE order_id = :o")
                 .param("o", h.id()).query(Integer.class).single();
         boolean firstBox = left.values().stream().mapToInt(Integer::intValue).sum() == ordered;
         List<String> paragraphs = new ArrayList<>();
@@ -425,24 +427,7 @@ public class OrderAdminService {
             throw new ApiException(ErrorCode.ACCESS_DENIED, "You do not have permission to do this.");
         }
         OrderRow o = orders.lock(h.id());
-        if (!Set.of("PAID", "PARTIALLY_REFUNDED").contains(o.paymentStatus())) {
-            throw state("PENDING".equals(o.paymentStatus()) || "FAILED".equals(o.paymentStatus())
-                    ? "This order hasn't been paid, so there is nothing to refund." : "This order is already refunded in full.");
-        }
-        java.util.Optional<String> paymentRef = jdbc.sql("SELECT provider_ref FROM payment WHERE order_id = :o AND status = 'SUCCEEDED'")
-                .param("o", h.id()).query(String.class).optional();
-        BigDecimal left = orders.remaining(h.id());
         BigDecimal amount = in.amount().setScale(2, java.math.RoundingMode.UNNECESSARY);
-        if (amount.compareTo(left) > 0) {
-            throw invalid("amount", "At most " + OrderService.money(left) + " is left to refund.");
-        }
-        // Card first, then the gift card (D71): the card part goes to the provider, the gift card part back at once.
-        BigDecimal cardLeft = paymentRef.isPresent() ? orders.cardLeft(h.id()) : BigDecimal.ZERO.setScale(2);
-        BigDecimal cardPart = amount.min(cardLeft);
-        BigDecimal giftPart = amount.subtract(cardPart);
-        if (giftPart.compareTo(giftCards.heldFor(h.id())) > 0) {
-            throw state("The payment for this order is being refunded already.");
-        }
         Map<Long, Integer> ordered = jdbc.sql("SELECT id, quantity FROM order_item WHERE order_id = :o")
                 .param("o", h.id())
                 .query((rs, n) -> Map.entry(rs.getLong("id"), rs.getInt("quantity"))).list().stream()
@@ -459,60 +444,44 @@ public class OrderAdminService {
                 }
             }
         }
-        String note = blank(in.note());
-        boolean toCard = cardPart.signum() > 0;
-        long refundId = jdbc.sql("""
-                        INSERT INTO refund (order_id, payment_ref, amount, gift_card_amount, reason, note, created_by, status,
-                            completed_at)
-                        VALUES (:o, :ref, :amount, :gift, :reason, :note, :by, :status, :completed) RETURNING id
-                        """)
-                .param("o", h.id()).param("ref", toCard ? paymentRef.get() : null).param("amount", amount)
-                .param("gift", giftPart).param("reason", in.reason())
-                .param("note", note).param("by", a.id()).param("status", toCard ? "PENDING" : "SUCCEEDED")
-                .param("completed", toCard ? null : Timestamp.from(clock.instant()), java.sql.Types.TIMESTAMP)
-                .query(Long.class).single();
-        if (giftPart.signum() > 0) {
-            giftCards.refund(h.id(), giftPart, "Refund on " + h.number() + " (" + REASONS.get(in.reason()) + ")", a.id());
-        }
-        lines.forEach((itemId, qty) -> jdbc.sql("INSERT INTO refund_item (refund_id, order_item_id, quantity) VALUES (:r, :i, :q)")
-                .param("r", refundId).param("i", itemId).param("q", qty).update());
-        jdbc.sql("UPDATE customer_order SET refunded_total = refunded_total + :a, version = version + 1, updated_at = now() WHERE id = :o")
-                .param("a", amount).param("o", h.id()).update();
-        boolean full = amount.compareTo(left) == 0;
-        String text = "Refund of " + OrderService.money(amount) + " (" + REASONS.get(in.reason()) + ")";
-        if (full || "PAID".equals(o.paymentStatus())) {
-            orders.movePayment(o, full ? "REFUNDED" : "PARTIALLY_REFUNDED", text, a.id());
-        } else {
-            orders.history(h.id(), "PAYMENT", o.paymentStatus(), o.paymentStatus(), text, a.id());
-        }
-        if (toCard) {
-            outbox.enqueueTask("REFUND", Long.toString(refundId), h.number());
-        }
+        BigDecimal before = o.total().subtract(orders.remaining(h.id()));
+        OrderService.RefundDone done = orders.issueRefund(o, amount, in.reason(), blank(in.note()), lines, a.id());
+        String text = "Refund of " + OrderService.money(amount) + " (" + OrderService.REFUND_REASONS.get(in.reason()) + ")";
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("amount", amount);
-        after.put("giftCardAmount", giftPart);
+        after.put("giftCardAmount", done.giftPart());
         after.put("reason", in.reason());
-        after.put("refundedTotal", o.total().subtract(left).add(amount));
+        after.put("refundedTotal", before.add(amount));
         audit.record(a.id(), new Change("order.refund", "order", h.number(), text + " on " + h.number(),
                 Map.of("paymentStatus", o.paymentStatus()), after));
         outbox.enqueueEmail(h.email(), new EmailContent("We've refunded " + OrderService.money(amount) + " on order " + h.number(),
                 "Hi " + h.firstName() + ",",
-                List.of("We've refunded " + OrderService.money(amount) + " on order " + h.number() + destination(h.id(), cardPart, giftPart) + ".",
-                        toCard ? "Card refunds can take 5 to 10 business days to appear on your statement."
+                List.of("We've refunded " + OrderService.money(amount) + " on order " + h.number()
+                                + orders.refundDestination(h.id(), done.cardPart(), done.giftPart()) + ".",
+                        done.cardPart().signum() > 0 ? "Card refunds can take 5 to 10 business days to appear on your statement."
                                 : "The amount is back on your gift card now."),
                 "View your order", orderLink(h), "Questions? Just reply to this email."));
-        log.info("Order {}: refund {} of {} queued", h.number(), refundId, amount);
         return view(head(number), a);
     }
 
-    private String destination(long orderId, BigDecimal cardPart, BigDecimal giftPart) {
-        if (giftPart.signum() == 0) {
-            return " to your original payment method";
+    /**
+     * Cancels single units before packing (D41 follow-up): they go back in stock and what was paid for them is
+     * refunded automatically, like a whole-order cancel. Cancelling every unit left cancels the order.
+     */
+    @Transactional
+    public OrderView cancelItems(String number, OrderAdminApi.CancelItemsInput in) {
+        Actor a = actor();
+        Head h = head(number);
+        requireManage(a, h);
+        Map<Long, Integer> units = new LinkedHashMap<>();
+        for (LineQuantity line : in.items()) {
+            units.merge(line.itemId(), line.quantity(), Integer::sum);
         }
-        Long cardId = orders.giftPart(orderId).cardId();
-        String gift = "your gift card ending " + (cardId == null ? "" : giftCards.last4(cardId).orElse(""));
-        return cardPart.signum() == 0 ? " to " + gift
-                : ": " + OrderService.money(cardPart) + " to your card and " + OrderService.money(giftPart) + " to " + gift;
+        BigDecimal refunded = orders.cancelItems(h.id(), units, in.reason().trim(), a.id());
+        int count = units.values().stream().mapToInt(Integer::intValue).sum();
+        audit.record(a.id(), new Change("order.cancel-items", "order", h.number(), "Cancelled " + count + " unit(s) of "
+                + h.number() + ": " + in.reason().trim(), null, Map.of("units", units.toString(), "refunded", refunded)));
+        return view(head(number), a);
     }
 
     /** The provider accepted a staff refund (outbox task). Safe to repeat. */
@@ -566,7 +535,7 @@ public class OrderAdminService {
         long id = h.id();
         List<Item> items = jdbc.sql("""
                         SELECT oi.id, oi.sku, oi.product_name, oi.brand_name, oi.colourway, oi.size_label, oi.quantity,
-                               oi.unit_price, oi.discount, oi.line_total,
+                               oi.unit_price, oi.discount, oi.line_total, oi.cancelled_quantity,
                                (SELECT COALESCE(SUM(si.quantity), 0) FROM shipment_item si WHERE si.order_item_id = oi.id) AS shipped
                         FROM order_item oi WHERE oi.order_id = :id ORDER BY oi.id
                         """)
@@ -574,7 +543,7 @@ public class OrderAdminService {
                 .query((rs, n) -> new Item(rs.getLong("id"), rs.getString("sku"), rs.getString("product_name"),
                         rs.getString("brand_name"), rs.getString("colourway"), rs.getString("size_label"),
                         rs.getInt("quantity"), rs.getInt("shipped"), rs.getBigDecimal("unit_price"),
-                        rs.getBigDecimal("discount"), rs.getBigDecimal("line_total")))
+                        rs.getBigDecimal("discount"), rs.getBigDecimal("line_total"), rs.getInt("cancelled_quantity")))
                 .list();
         List<TaxView> taxes = jdbc.sql("""
                         SELECT tax_type, rate, amount FROM order_tax WHERE order_id = :id
@@ -628,10 +597,12 @@ public class OrderAdminService {
                 .query((rs, n) -> new Event(rs.getString("field"), rs.getString("from_status"), rs.getString("to_status"),
                         rs.getString("note"), rs.getString("by"), rs.getTimestamp("created_at").toInstant()))
                 .list();
-        int unitsLeft = items.stream().mapToInt(i -> i.quantity() - i.shipped()).sum();
+        int unitsLeft = items.stream().mapToInt(i -> i.quantity() - i.cancelledQuantity() - i.shipped()).sum();
+        int unitsOpen = items.stream().mapToInt(i -> i.quantity() - i.cancelledQuantity()).sum();
         return jdbc.sql("""
                         SELECT o.*, l.id AS store_id, l.name AS store_name, l.city AS store_city,
-                               p.phone AS profile_phone, g.last4 AS gift_last4 FROM customer_order o
+                               p.phone AS profile_phone, g.last4 AS gift_last4, x.return_number AS exchange_for FROM customer_order o
+                        LEFT JOIN return_request x ON x.id = o.exchange_return_id
                         LEFT JOIN location l ON l.id = o.pickup_location_id
                         LEFT JOIN gift_card g ON g.id = o.gift_card_id
                         LEFT JOIN customer_profile p ON p.user_id = o.user_id
@@ -644,17 +615,20 @@ public class OrderAdminService {
                     boolean pickup = "PICKUP".equals(h.delivery());
                     boolean handles = a.handles(h);
                     BigDecimal refundable = rs.getBigDecimal("total").subtract(rs.getBigDecimal("refunded_total"));
+                    boolean held = rs.getBoolean("held_for_return");
+                    boolean exchange = rs.getString("exchange_for") != null;
                     Actions actions = new Actions(
-                            handles && "CONFIRMED".equals(status),
+                            handles && "CONFIRMED".equals(status) && !held,
                             handles && "PROCESSING".equals(status),
                             a.manage() && !pickup && "PACKED".equals(status) && unitsLeft > 0,
                             a.manage() && boxes.stream().anyMatch(b -> !"DELIVERED".equals(b.status())),
                             handles && pickup && "PACKED".equals(status),
                             handles && "READY_FOR_PICKUP".equals(status),
-                            a.manage() && OrderService.CANCELLABLE.contains(status),
+                            a.manage() && OrderService.CANCELLABLE.contains(status) && !exchange,
                             a.refund() && Set.of("PAID", "PARTIALLY_REFUNDED").contains(payment)
                                     && refundable.signum() > 0,
-                            true);
+                            true,
+                            a.manage() && Set.of("CONFIRMED", "PROCESSING").contains(status) && !exchange && unitsOpen > 1);
                     Timestamp paid = rs.getTimestamp("paid_at");
                     Long storeId = (Long) rs.getObject("store_id");
                     return new OrderView(rs.getString("order_number"), status, payment, h.delivery(),
@@ -669,7 +643,7 @@ public class OrderAdminService {
                             rs.getString("gift_last4"), rs.getBigDecimal("gift_card_amount"),
                             rs.getBigDecimal("refunded_total"), refundable, rs.getString("currency"),
                             rs.getTimestamp("created_at").toInstant(), paid == null ? null : paid.toInstant(), boxes,
-                            refunds, notes, history, actions);
+                            refunds, notes, history, actions, rs.getString("exchange_for"), held);
                 })
                 .single();
     }
@@ -703,7 +677,7 @@ public class OrderAdminService {
     private Map<Long, Integer> unshipped(long orderId) {
         Map<Long, Integer> left = new LinkedHashMap<>();
         jdbc.sql("""
-                        SELECT oi.id, oi.quantity - COALESCE((SELECT SUM(si.quantity) FROM shipment_item si
+                        SELECT oi.id, oi.quantity - oi.cancelled_quantity - COALESCE((SELECT SUM(si.quantity) FROM shipment_item si
                             WHERE si.order_item_id = oi.id), 0) AS open
                         FROM order_item oi WHERE oi.order_id = :o ORDER BY oi.id
                         """)
