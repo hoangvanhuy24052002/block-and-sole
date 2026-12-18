@@ -18,6 +18,8 @@ export interface Review {
   size?: string;
   author: string;
   verifiedPurchase: boolean;
+  /** The author got Rewards points for this review (never depends on the rating). */
+  rewarded?: boolean;
   demo: boolean;
   helpfulCount: number;
   votedHelpful: boolean;

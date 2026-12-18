@@ -20,6 +20,7 @@ import { formatPrice } from '@/features/catalog/format';
 import { useCart } from '@/features/cart/queries';
 import { useCheckoutOptions, useQuote, useStartCheckout } from '@/features/checkout/queries';
 import { stripeFor } from '@/features/checkout/stripe';
+import { formatPoints } from '@/features/rewards/format';
 import type { CartView } from '@/features/cart/types';
 import type { CheckoutRequest, Delivery, OptionsView, QuoteRequest, StartView } from '@/features/checkout/types';
 
@@ -280,9 +281,13 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
             {bag.couponDiscount > 0 && bag.coupon && !bag.coupon.problem && (
               <SummaryRow label={t('bag.coupon.discount', { code: bag.coupon.code })} value={`−${formatPrice(bag.couponDiscount)}`} sale />
             )}
+            {bag.reward && bag.reward.points > 0 && (
+              <SummaryRow label={t('rewards.line', { points: formatPoints(bag.reward.points) })} value={`−${formatPrice(bag.reward.discount)}`} sale />
+            )}
             {quote.data ? (
               <>
-                <SummaryRow label={t('checkout.deliveryLine')} value={quote.data.shipping === 0 ? t('bag.delivery.free') : formatPrice(quote.data.shipping)} />
+                <SummaryRow label={t('checkout.deliveryLine')}
+                  value={quote.data.shipping === 0 ? (quote.data.shippingPerk ? t('rewards.freeDelivery') : t('bag.delivery.free')) : formatPrice(quote.data.shipping)} />
                 {quote.data.taxes.map((tax) => (
                   <SummaryRow key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
                 ))}

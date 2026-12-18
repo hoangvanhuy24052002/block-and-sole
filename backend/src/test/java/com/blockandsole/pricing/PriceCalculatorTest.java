@@ -298,4 +298,57 @@ class PriceCalculatorTest {
         assertThat(q.couponProblem()).isNull();
         assertThat(q.discount()).isEqualByComparingTo("25.00");
     }
+
+    // --- rewards and level perks (Phase 12) -----------------------------------------------------
+
+    static Quote rewardQuote(List<Line> lines, CouponRule coupon, int available, int requested, Delivery delivery,
+                             PriceCalculator.ShippingPerk perk) {
+        return PriceCalculator.calculate(new Input(lines, coupon, delivery, RATES, ON, List.of(),
+                new PriceCalculator.Reward(1000, m("5.00"), 50, available, requested), perk));
+    }
+
+    @Test
+    void pointsComeOffBeforeTaxInWholeStepsSpreadOverTheLines() {
+        Quote q = rewardQuote(List.of(line(1, "60.00", 1), line(2, "40.00", 1)), null, 5000, 2500, Delivery.STANDARD,
+                PriceCalculator.ShippingPerk.NONE);
+        assertThat(q.reward().points()).as("rounded down to whole steps").isEqualTo(2000);
+        assertThat(q.reward().discount()).isEqualByComparingTo("10.00");
+        assertThat(q.lines().get(0).discount()).isEqualByComparingTo("6.00");
+        assertThat(q.lines().get(1).discount()).isEqualByComparingTo("4.00");
+        assertThat(q.merchandise()).isEqualByComparingTo("90.00");
+        // Free delivery is judged before points: 00 of goods still ships free.
+        assertThat(q.shipping()).isEqualByComparingTo("0.00");
+        assertThat(q.tax()).isEqualByComparingTo("11.70");
+        assertThat(q.total()).isEqualByComparingTo("101.70");
+    }
+
+    @Test
+    void pointsPayAtMostHalfOfWhatIsLeftAfterTheCoupon() {
+        Quote q = rewardQuote(List.of(line(1, "100.00", 1)), percent("10"), 50_000, 50_000, Delivery.STANDARD,
+                PriceCalculator.ShippingPerk.NONE);
+        // 0 after the coupon; half is 5: nine  steps.
+        assertThat(q.reward().maxPoints()).isEqualTo(9000);
+        assertThat(q.reward().points()).isEqualTo(9000);
+        assertThat(q.discount()).isEqualByComparingTo("55.00");
+        Quote poor = rewardQuote(List.of(line(1, "100.00", 1)), null, 1999, 5000, Delivery.STANDARD,
+                PriceCalculator.ShippingPerk.NONE);
+        assertThat(poor.reward().maxPoints()).as("the balance limits it too").isEqualTo(1000);
+        assertThat(poor.reward().points()).isEqualTo(1000);
+    }
+
+    @Test
+    void levelPerksMakeStandardAndForEliteExpressDeliveryFree() {
+        Quote street = rewardQuote(List.of(line(1, "50.00", 1)), null, 0, 0, Delivery.STANDARD, PriceCalculator.ShippingPerk.STANDARD);
+        assertThat(street.shipping()).isEqualByComparingTo("0.00");
+        assertThat(street.shippingDiscount()).isEqualByComparingTo("9.99");
+        assertThat(street.shippingPerk()).isTrue();
+        assertThat(street.freeShippingRemaining()).isEqualByComparingTo("0.00");
+        Quote streetExpress = rewardQuote(List.of(line(1, "50.00", 1)), null, 0, 0, Delivery.EXPRESS, PriceCalculator.ShippingPerk.STANDARD);
+        assertThat(streetExpress.shipping()).isEqualByComparingTo("19.99");
+        Quote elite = rewardQuote(List.of(line(1, "50.00", 1)), null, 0, 0, Delivery.EXPRESS,
+                PriceCalculator.ShippingPerk.STANDARD_AND_EXPRESS);
+        assertThat(elite.shipping()).isEqualByComparingTo("0.00");
+        assertThat(elite.shippingPerk()).isTrue();
+        assertThat(elite.total()).isEqualByComparingTo("56.50");
+    }
 }

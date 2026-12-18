@@ -100,7 +100,7 @@ public class SecurityConfig {
                                 "/api/v1/size-chart", "/api/v1/products", "/api/v1/products/*",
                                 "/api/v1/products/*/availability", "/api/v1/products/*/reviews", "/api/v1/search", "/api/v1/search/*",
                                 "/api/v1/content/home", "/api/v1/content/faq", "/api/v1/content/footer",
-                                "/api/v1/content/pages/*").permitAll()
+                                "/api/v1/content/pages/*", "/api/v1/rewards/program").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**",

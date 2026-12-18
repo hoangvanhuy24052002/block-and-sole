@@ -373,6 +373,13 @@ erDiagram
 - `return_status_history`: from/to status, note, user, time.
 - `customer_order` gains `exchange_return_id` (unique; set on the free replacement order of an exchange) and `held_for_return` (only with an exchange). `order_item` gains `cancelled_quantity` (0 to quantity). Refund reasons RETURN and ITEM_CANCELLED (the stock movement reason RETURNED, allowed since V9, is now used). Permission `returns.receive` (STAFF, ORDER_MANAGER, ADMIN). The returns policy draft is rewritten to match D74 (still needs legal review).
 
+## Rewards (Phase 12)
+- `loyalty_account`: `user_id` (key, RESTRICT on delete), `balance` (≥ 0), `last_activity_at` (last earn or spend; expiry counts from it).
+- `loyalty_transaction` (append-only, a trigger refuses UPDATE and DELETE): `kind` EARN, EARN_REVERSAL, REDEEM, REDEEM_RETURN, SIGNUP, BIRTHDAY, REVIEW, ADJUST, EXPIRE; `points` (sign checked by kind), `balance_after` (≥ 0), `spend` (only on EARN and EARN_REVERSAL: what counts for the level), `order_id` (exactly for the order kinds), `ref` (unique per account: `review:<product>`, `birthday:<year>`), `note`, `created_by`. Unique: one EARN per order, one SIGNUP per account.
+- `cart.reward_points`; `customer_order.reward_points` and `reward_discount` (both zero or both set).
+- `promotion.min_level`, `early_level`, `early_starts_at` (both or neither, early start before the start); `coupon.min_level`. Levels: STARTER, STREET, GOLD, ELITE.
+- Homepage section type REWARDS (section `rewards-invitation`); settings `rewards.*` (rates per level, level spend, step points and value, cap, bonuses, review limit, expiry months).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -407,4 +414,5 @@ erDiagram
 | V14 `promotions_content_settings` | Automatic promotions and targets, promotion on orders, banner and product-list homepage sections, FAQ entries, footer links, policy pages, phone, address, return window and social settings |
 | V15 `gift_cards_analytics` | Gift cards, append-only gift card ledger, gift card purchases, gift card part on orders and refunds, refund reason CANCELLED with backfill, report indexes, footer link |
 | V16 `returns_exchanges` | Returns, returned items and their history, exchange replacement orders held until the return arrives, cancelled units per order line, refund reasons RETURN and ITEM_CANCELLED, permission `returns.receive`, new returns policy draft |
+| V17 `rewards` | Points ledger (append-only) and balances, points on bags and orders, minimum level and early access on promotions and codes, REWARDS homepage section, rewards settings |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

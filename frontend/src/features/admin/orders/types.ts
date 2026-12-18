@@ -119,6 +119,11 @@ export interface AdminOrder {
   total: number;
   giftCardLast4?: string;
   giftCardAmount: number;
+  /** Points spent on the order and what they took off. */
+  rewardPoints: number;
+  rewardDiscount: number;
+  /** Points the order earned, after any refund; absent until delivered or collected. */
+  pointsEarned?: number;
   refundedTotal: number;
   refundable: number;
   currency: string;

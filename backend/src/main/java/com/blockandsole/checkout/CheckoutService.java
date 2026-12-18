@@ -29,6 +29,8 @@ import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Delivery;
 import com.blockandsole.pricing.PriceCalculator.Quote;
 import com.blockandsole.pricing.PricingService;
+import com.blockandsole.rewards.RewardsService;
+import com.blockandsole.rewards.RewardsService.Member;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
@@ -66,9 +68,11 @@ public class CheckoutService {
     private final PaymentProvider provider;
     private final JdbcClient jdbc;
     private final GiftCardService giftCards;
+    private final RewardsService rewards;
 
     CheckoutService(CartService carts, PricingService pricing, OrderService orders, PaymentService payments,
-                    PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards) {
+                    PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards, RewardsService rewards) {
+        this.rewards = rewards;
         this.giftCards = giftCards;
         this.carts = carts;
         this.pricing = pricing;
@@ -153,13 +157,13 @@ public class CheckoutService {
             taxProvince = province;
         }
         var pricingLines = bag.lines().stream().map(CheckoutLine::pricing).toList();
-        boolean member = bag.userId() != null;
+        Member member = rewards.member(bag.userId());
         CouponRule coupon = bag.coupon();
-        Quote quote = pricing.quote(pricingLines, coupon, delivery, taxProvince, member);
+        Quote quote = pricing.quote(pricingLines, coupon, delivery, taxProvince, member, bag.rewardPoints());
         if (quote.couponProblem() != null && "BETTER_OFFER".equals(quote.couponProblem().code())) {
             // The promotion saves more with this delivery choice: the order goes ahead without the code.
             coupon = null;
-            quote = pricing.quote(pricingLines, null, delivery, taxProvince, member);
+            quote = pricing.quote(pricingLines, null, delivery, taxProvince, member, bag.rewardPoints());
         }
         if (quote.couponProblem() != null) {
             throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
@@ -182,7 +186,7 @@ public class CheckoutService {
                 p.taxProvince(), q.promotion() == null ? null : q.promotion().name(),
                 q.promotion() == null ? null : q.promotion().discount(), q.couponDiscount(),
                 p.giftCard() == null ? null : new GiftCardView(p.giftCard().last4(), p.giftCard().balance(), p.giftApplied()),
-                p.amountDue());
+                p.amountDue(), q.reward().points(), q.reward().discount(), q.shippingPerk());
     }
 
     /**
@@ -227,7 +231,7 @@ public class CheckoutService {
                 q.taxes().stream().map(t -> new NewTax(t.type(), t.rate(), t.amount())).toList(),
                 q.promotion() == null ? null : q.promotion().id(), q.promotion() == null ? null : q.promotion().name(),
                 q.promotion() == null ? java.math.BigDecimal.ZERO.setScale(2) : q.promotion().discount(),
-                p.giftCard() == null ? null : p.giftCard().id(), p.giftApplied());
+                p.giftCard() == null ? null : p.giftCard().id(), p.giftApplied(), q.reward().points(), q.reward().discount());
         Placed placed;
         try {
             placed = orders.place(order);

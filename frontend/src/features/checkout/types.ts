@@ -38,6 +38,10 @@ export interface QuoteView {
   promotionName?: string;
   promotionDiscount?: number;
   couponDiscount: number;
+  rewardPoints: number;
+  rewardDiscount: number;
+  /** A rewards level made delivery free. */
+  shippingPerk: boolean;
   shipping: number;
   shippingDiscount: number;
   taxes: TaxLine[];
@@ -115,6 +119,11 @@ export interface OrderView {
   total: number;
   giftCardLast4?: string;
   giftCardAmount: number;
+  /** Points spent on the order and what they took off. */
+  rewardPoints: number;
+  rewardDiscount: number;
+  /** Points the order earned, after any refund; absent until delivered or collected. */
+  pointsEarned?: number;
   currency: string;
   createdAt: string;
   paidAt?: string;

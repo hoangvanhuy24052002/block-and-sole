@@ -66,6 +66,7 @@ function AccountFrame() {
   const sections = [
     { to: '/account', label: t('account.nav.profile'), end: true },
     { to: '/account/orders', label: t('account.nav.orders'), end: false },
+    ...(user?.permissions.includes('rewards.use') ? [{ to: '/account/rewards', label: t('account.nav.rewards'), end: false }] : []),
     ...(user?.permissions.includes('returns.request') ? [{ to: '/account/returns', label: t('account.nav.returns'), end: false }] : []),
     { to: '/account/addresses', label: t('account.nav.addresses'), end: false },
     ...(user?.permissions.includes('wishlist.manage')

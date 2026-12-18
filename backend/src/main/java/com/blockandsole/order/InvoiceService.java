@@ -130,9 +130,12 @@ public class InvoiceService {
             if (promotion.signum() > 0) {
                 w.total(w.fit("Promotion (" + o.promotionName() + ")", 200, 10), "-" + money(promotion), false);
             }
-            BigDecimal couponPart = o.discount().subtract(promotion);
+            BigDecimal couponPart = o.discount().subtract(promotion).subtract(o.rewardDiscount());
             if (couponPart.signum() > 0) {
                 w.total(o.couponCode() == null ? "Discount" : "Discount (" + o.couponCode() + ")", "-" + money(couponPart), false);
+            }
+            if (o.rewardDiscount().signum() > 0) {
+                w.total(String.format(java.util.Locale.CANADA, "Rewards (%,d points)", o.rewardPoints()), "-" + money(o.rewardDiscount()), false);
             }
             w.total("Delivery", o.shipping().signum() == 0 ? "Free" : money(o.shipping()), false);
             for (TaxView t : o.taxes()) {

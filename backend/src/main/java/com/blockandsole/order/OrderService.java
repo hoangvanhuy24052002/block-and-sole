@@ -17,6 +17,7 @@ import com.blockandsole.order.OrderApi.OrderView;
 import com.blockandsole.order.OrderApi.Placed;
 import com.blockandsole.order.OrderApi.TaxView;
 import com.blockandsole.pricing.CouponService;
+import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.pricing.CouponService.CouponCustomer;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
@@ -74,14 +75,16 @@ public class OrderService {
     private final Clock clock;
     private final ShipmentService shipments;
     private final GiftCardService giftCards;
+    private final RewardsService rewards;
 
     /** The customer may cancel until the order is packed (spec section 11). */
     static final Set<String> CANCELLABLE = Set.of("AWAITING_PAYMENT", "CONFIRMED", "PROCESSING");
 
     OrderService(JdbcClient jdbc, StockService stock, CouponService coupons, OutboxService outbox, MailSettings mail,
                  CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments,
-                 GiftCardService giftCards) {
+                 GiftCardService giftCards, RewardsService rewards) {
         this.giftCards = giftCards;
+        this.rewards = rewards;
         this.jdbc = jdbc;
         this.stock = stock;
         this.coupons = coupons;
@@ -117,10 +120,11 @@ public class OrderService {
                             last_name, phone, delivery_method, ship_line1, ship_line2, ship_city, ship_province,
                             ship_postal_code, pickup_location_id, tax_province, subtotal, discount, shipping, tax, total,
                             coupon_id, coupon_code, promotion_id, promotion_name, promotion_discount, gift_card_id,
-                            gift_card_amount, expires_at, created_at, updated_at)
+                            gift_card_amount, reward_points, reward_discount, expires_at, created_at, updated_at)
                         VALUES (:number, :user, :cart, :guest, :email, :first, :last, :phone, :delivery, :l1, :l2, :city,
                             :prov, :postal, :pickup, :taxProv, :subtotal, :discount, :shipping, :tax, :total, :coupon,
-                            :code, :promotion, :promotionName, :promotionDiscount, :giftCard, :giftAmount, :expires, :now, :now)
+                            :code, :promotion, :promotionName, :promotionDiscount, :giftCard, :giftAmount, :rewardPoints,
+                            :rewardDiscount, :expires, :now, :now)
                         RETURNING id
                         """)
                 .param("number", number).param("user", o.userId()).param("cart", o.cartId())
@@ -133,6 +137,7 @@ public class OrderService {
                 .param("code", o.couponCode()).param("promotion", o.promotionId())
                 .param("promotionName", o.promotionName()).param("promotionDiscount", o.promotionDiscount())
                 .param("giftCard", o.giftCardId(), java.sql.Types.BIGINT).param("giftAmount", o.giftCardAmount())
+                .param("rewardPoints", o.rewardPoints()).param("rewardDiscount", o.rewardDiscount())
                 .param("expires", Timestamp.from(now.plus(StockService.RESERVATION_TTL)))
                 .param("now", Timestamp.from(now))
                 .query(Long.class).single();
@@ -164,6 +169,10 @@ public class OrderService {
         }
         if (o.giftCardAmount().signum() > 0) {
             giftCards.redeem(o.giftCardId(), o.giftCardAmount(), id);
+        }
+        if (o.rewardPoints() > 0 && o.userId() != null) {
+            // Locks the points account: a second checkout spending the same points fails here (D79).
+            rewards.redeem(o.userId(), id, o.rewardPoints(), number);
         }
         log.info("Order {} placed ({} line(s), total {})", number, o.lines().size(), o.total());
         if (o.giftCardAmount().compareTo(o.total()) == 0) {
@@ -295,6 +304,8 @@ public class OrderService {
                     // Expiry gave the gift card part back: take it again, or refund the card payment below.
                     giftCards.redeem(gift.cardId(), gift.amount(), orderId);
                 }
+                // Expiry gave the points back too: take them again (CHECKOUT_CHANGED when they are spent).
+                rewards.redeemAgain(orderId);
                 stock.consume(order.number());
                 moveOrder(order, "CONFIRMED", "Late payment: stock held again");
                 confirmed(order);
@@ -336,6 +347,7 @@ public class OrderService {
                 stock.release(order.number());
                 coupons.release(order.number());
                 giftCards.release(id, "Order " + order.number() + " expired unpaid");
+                rewards.release(id, "Given back: order " + order.number() + " expired unpaid");
                 List<String> open = jdbc.sql("""
                                 UPDATE payment SET status = 'CANCELLED', updated_at = now()
                                 WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
@@ -400,6 +412,7 @@ public class OrderService {
             stock.release(order.number());
             coupons.release(order.number());
             giftCards.release(order.id(), "Order " + order.number() + " cancelled before payment");
+            rewards.release(order.id(), "Given back: order " + order.number() + " cancelled");
             jdbc.sql("""
                             UPDATE payment SET status = 'CANCELLED', updated_at = now()
                             WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
@@ -463,6 +476,7 @@ public class OrderService {
             outbox.enqueueTask("PAYMENT_REFUND", ref.get(), order.number());
         }
         movePayment(order, "REFUNDED", note);
+        rewards.refunded(order.id());
         return amount;
     }
 
@@ -560,6 +574,7 @@ public class OrderService {
         if (toCard) {
             outbox.enqueueTask("REFUND", Long.toString(refundId), o.number());
         }
+        rewards.refunded(o.id());
         log.info("Order {}: refund {} of {} recorded", o.number(), refundId, amount);
         return new RefundDone(refundId, amount, cardPart, giftPart, full);
     }
@@ -890,7 +905,9 @@ public class OrderService {
                 .query((rs, n) -> new TaxView(rs.getString("tax_type"), rs.getBigDecimal("rate"), rs.getBigDecimal("amount")))
                 .list();
         return jdbc.sql("""
-                        SELECT o.*, l.name AS store_name, l.city AS store_city, g.last4 AS gift_last4, x.return_number AS exchange_for
+                        SELECT o.*, l.name AS store_name, l.city AS store_city, g.last4 AS gift_last4, x.return_number AS exchange_for,
+                               (SELECT CASE WHEN COUNT(*) FILTER (WHERE t.kind = 'EARN') = 0 THEN NULL ELSE SUM(t.points)::INT END
+                                FROM loyalty_transaction t WHERE t.order_id = o.id AND t.kind IN ('EARN', 'EARN_REVERSAL')) AS points_earned
                         FROM customer_order o
                         LEFT JOIN location l ON l.id = o.pickup_location_id
                         LEFT JOIN gift_card g ON g.id = o.gift_card_id
@@ -924,7 +941,8 @@ public class OrderService {
                 paid == null ? null : paid.toInstant(), rs.getTimestamp("expires_at").toInstant(),
                 cancelled == null ? null : cancelled.toInstant(),
                 CANCELLABLE.contains(rs.getString("status")) && rs.getString("exchange_for") == null,
-                paid != null, history, boxes, rs.getString("exchange_for"), rs.getBoolean("held_for_return"));
+                paid != null, history, boxes, rs.getString("exchange_for"), rs.getBoolean("held_for_return"),
+                rs.getInt("reward_points"), rs.getBigDecimal("reward_discount"), (Integer) rs.getObject("points_earned"));
     }
 
     // --- helpers -------------------------------------------------------------------------------
@@ -978,6 +996,10 @@ public class OrderService {
         jdbc.sql("UPDATE customer_order SET status = :s, version = version + 1, updated_at = now() WHERE id = :id")
                 .param("s", to).param("id", order.id()).update();
         history(order.id(), "ORDER", order.status(), to, note, userId);
+        if ("DELIVERED".equals(to) || "COLLECTED".equals(to)) {
+            // Points are posted on delivery or pickup (spec section 16).
+            rewards.orderCompleted(order.id());
+        }
     }
 
     private void movePayment(OrderRow order, String to, String note) {

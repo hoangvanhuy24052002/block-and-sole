@@ -87,6 +87,11 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - Mailed returns go to the business address in Settings (Store group). Leave it empty and the approval email asks the customer to reply for the address.
 - Refunds of returns go to Stripe like any refund, so they need Stripe test keys; without them the refund task waits in the outbox and retries.
 
+## Rewards (local only)
+- Points are posted when an order is marked delivered or picked up, so in local runs they appear after staff mark the shipment delivered or the pickup collected. Confirming a new account's email gives the welcome bonus.
+- To give a test account points, open it in the admin (Customers → the customer → Adjust points). Staff accounts, including the demo staff and admin, have no points.
+- Rates, level thresholds, the step value, bonuses and expiry are in Settings → Rewards. The expiry and birthday job runs every hour (`app.jobs.rewards-interval`).
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

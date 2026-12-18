@@ -2,6 +2,7 @@ package com.blockandsole.pricing;
 
 import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Target;
+import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import java.math.BigDecimal;
@@ -40,7 +41,10 @@ public class CouponService {
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    CouponService(JdbcClient jdbc, Clock clock) {
+    private final RewardsService rewards;
+
+    CouponService(JdbcClient jdbc, Clock clock, RewardsService rewards) {
+        this.rewards = rewards;
         this.jdbc = jdbc;
         this.clock = clock;
     }
@@ -52,14 +56,14 @@ public class CouponService {
         }
     }
 
-    /** A coupon and, when it cannot be used now, why: INACTIVE, NOT_STARTED, EXPIRED, USED_UP, SIGN_IN_REQUIRED, LIMIT_REACHED. */
+    /** A coupon and, when it cannot be used now, why: INACTIVE, NOT_STARTED, EXPIRED, USED_UP, SIGN_IN_REQUIRED, LEVEL_REQUIRED, LIMIT_REACHED. */
     public record CouponCheck(CouponRule rule, String problem) {
     }
 
     private record Row(long id, String code, String description, String type, BigDecimal value, Integer buy,
                        Integer get, Instant startsAt, Instant endsAt, Integer totalLimit, Integer perCustomerLimit,
                        BigDecimal minSpend, boolean firstOrderOnly, boolean membersOnly, boolean includeReleases,
-                       boolean active, int timesUsed, boolean stackable) {
+                       boolean active, int timesUsed, boolean stackable, String minLevel) {
     }
 
     /** The id of an existing coupon with this code, whatever its state. Codes ignore case and spaces. */
@@ -146,8 +150,11 @@ public class CouponService {
         if (row.totalLimit() != null && row.timesUsed() > row.totalLimit()) {
             return "USED_UP";
         }
-        if ((row.membersOnly() || row.firstOrderOnly()) && customer.userId() == null) {
+        if ((row.membersOnly() || row.firstOrderOnly() || row.minLevel() != null) && customer.userId() == null) {
             return "SIGN_IN_REQUIRED";
+        }
+        if (row.minLevel() != null && rewards.member(customer.userId()).rank() < RewardsService.Level.valueOf(row.minLevel()).ordinal()) {
+            return "LEVEL_REQUIRED";
         }
         if (row.perCustomerLimit() != null && (customer.userId() != null || customer.email() != null)) {
             int used = jdbc.sql("""
@@ -183,7 +190,7 @@ public class CouponService {
         return jdbc.sql("""
                         SELECT id, code, description, type, value, buy_quantity, get_quantity, starts_at, ends_at,
                                total_limit, per_customer_limit, min_spend, first_order_only, members_only,
-                               include_releases, active, times_used, stackable
+                               include_releases, active, times_used, stackable, min_level
                         FROM coupon WHERE id = :id""")
                 .param("id", id)
                 .query((rs, n) -> new Row(rs.getLong("id"), rs.getString("code"), rs.getString("description"),
@@ -193,7 +200,7 @@ public class CouponService {
                         (Integer) rs.getObject("per_customer_limit"), rs.getBigDecimal("min_spend"),
                         rs.getBoolean("first_order_only"), rs.getBoolean("members_only"),
                         rs.getBoolean("include_releases"), rs.getBoolean("active"), rs.getInt("times_used"),
-                        rs.getBoolean("stackable")))
+                        rs.getBoolean("stackable"), rs.getString("min_level")))
                 .optional();
     }
 
@@ -229,6 +236,7 @@ public class CouponService {
             case "USED_UP" -> "This code has been fully used.";
             case "SIGN_IN_REQUIRED" -> "Sign in to use this code.";
             case "LIMIT_REACHED" -> "You've already used this code.";
+            case "LEVEL_REQUIRED" -> "This code is for a higher Block & Sole Rewards level.";
             case "NOT_ELIGIBLE" -> "This code doesn't apply to the items in your bag.";
             case "MIN_SPEND" -> "Your bag doesn't reach this code's minimum spend yet.";
             case "NEEDS_MORE_ITEMS" -> "Add more eligible items to use this code.";

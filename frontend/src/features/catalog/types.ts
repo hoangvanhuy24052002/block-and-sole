@@ -188,7 +188,7 @@ export interface HomeMedia {
 export interface HomeSection {
   key: string;
   /** Campaign blocks, or a product list whose title (headline) and intro (body) admins set. */
-  type: 'HERO' | 'EDITORIAL' | 'BANNER' | 'NEW_ARRIVALS' | 'CATEGORIES' | 'TRENDING' | 'UPCOMING' | 'BRANDS' | 'SALE';
+  type: 'HERO' | 'EDITORIAL' | 'BANNER' | 'NEW_ARRIVALS' | 'CATEGORIES' | 'TRENDING' | 'UPCOMING' | 'BRANDS' | 'SALE' | 'REWARDS';
   eyebrow?: string;
   headline: string;
   verticalText?: string;

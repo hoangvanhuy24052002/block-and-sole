@@ -218,6 +218,8 @@ Line: `{id, sku, size, sizeSystem, width, slug?, name, brand, colourway, styleCo
 | `PUT /api/v1/cart/coupon` | `{code}` (case and spaces ignored) | `CartView` with `coupon`; replaces any other code |
 | `DELETE /api/v1/cart/coupon` | | `CartView` without `coupon` |
 | `GET /api/v1/cart/estimate?province=ON&delivery=STANDARD` | | `EstimateView` (`delivery`: `STANDARD` or `EXPRESS`) |
+| `PUT /api/v1/cart/reward` | `{points}` (whole steps, at most the balance) | `CartView` with `reward`. Guests and staff → 403; not a whole step or more than the balance → 400 (Phase 12) |
+| `DELETE /api/v1/cart/reward` | | `CartView` with no points used |
 
 Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not started, used up, sign in needed, already used, not for these items, minimum spend, more items needed, empty bag); 429 after 10 tries in 10 minutes; 400 `VALIDATION_FAILED` for an unknown province or delivery method.
 
@@ -402,6 +404,18 @@ Store staff (`returns.receive` without `returns.manage`) see store drop-off retu
 | `POST …/{number}/receive` | `returns.manage`, or `returns.receive` at own store | `{locationId?, items: [{returnItemId, condition: SELLABLE|NOT_SELLABLE|REFUSED, note?}]}`; every item once; REFUSED needs a note; SELLABLE adds stock (movement RETURNED). An exchange completes here |
 | `POST …/{number}/refund` | `refund.issue` | `{items: [{returnItemId, amount, note?}]}`, every item: at most `maxRefund`, 0 for refused, a note when less; delivery added when the reason is ours; total ≤ what is left on the order. RECEIVED → COMPLETED; emails the customer |
 
+### Rewards (Phase 12)
+
+Levels STARTER, STREET, GOLD, ELITE. `ActivityView {id, kind (EARN, EARN_REVERSAL, REDEEM, REDEEM_RETURN, SIGNUP, BIRTHDAY, REVIEW, ADJUST, EXPIRE), points, balanceAfter, note?, orderNumber?, createdAt}`. `SummaryView {level, balance, value, spend, nextLevel?, spendToNext?, pointsPerDollar, expiresAt?, birthdayOnFile}`.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/rewards/program` | Public, cached 5 minutes. `{levels: [{code, name, spend, pointsPerDollar, freeStandard, freeExpress}], redeemPoints, redeemValue, redeemMaxPercent, signupBonus, birthdayBonus, reviewBonus, reviewMonthlyLimit, expiryMonths}` |
+| `GET /api/v1/account/rewards?pageSize` | Needs `rewards.use`. `{summary, history: {items, page, pageSize, total}}` |
+| `GET /api/v1/account/rewards/history?page&pageSize` | Needs `rewards.use`. A page of history, newest first |
+
+The bag adds `reward {level, balance, requested, points, discount, maxPoints, stepPoints, stepValue, freeShipping}` for members (absent for guests and staff); `discount` includes the points. The estimate and checkout quote add `rewardDiscount` (quote also `rewardPoints`) and `shippingPerk` (a level made delivery free). Orders (customer and admin) add `rewardPoints`, `rewardDiscount` and `pointsEarned` (after refunds; absent until delivered or collected). Reviews add `rewarded`. A code for a higher level has problem `LEVEL_REQUIRED`.
+
 ### Admin: customers (Phase 9): needs `customer.manage`
 
 | Endpoint | Notes |
@@ -411,6 +425,9 @@ Store staff (`returns.receive` without `returns.manage`) see store drop-off retu
 | `POST …/{id}/suspend` | `{reason}` (3–300 characters); ends their sessions; sign-in → 403 `ACCOUNT_DISABLED` |
 | `POST …/{id}/reinstate` | back to ACTIVE |
 | `POST …/{id}/notes` | 201. `{body}` |
+| `GET …/{id}/rewards?pageSize` | Phase 12. The customer's `{summary, history}`; a staff account → 404 |
+| `GET …/{id}/rewards/history?page&pageSize` | A page of history |
+| `POST …/{id}/rewards/adjustments` | `{points (−10,000 to 10,000, not 0), reason (≤ 200, no < or >)}` → `{summary, history}`; below 0 → 400 on `points`; audited `rewards.adjust` |
 
 ### Admin: staff (Phase 9): needs `staff.manage`
 
@@ -434,11 +451,11 @@ Store staff (`returns.receive` without `returns.manage`) see store drop-off retu
 | `GET /api/v1/admin/coupons?q&status&page&pageSize`, `GET /api/v1/admin/promotions?…` | Rows with rule, dates, `status` (LIVE, SCHEDULED, PAUSED, ENDED, USED_UP for codes), `timesUsed`, `paidUses`, `discountGiven` (promotions) |
 | `GET …/coupons/{id}`, `GET …/promotions/{id}` | Everything the editor needs, with `targets` `[{type, id, name, excluded}]` and `deletable` |
 | `POST …/coupons`, `PUT …/coupons/{id}` | `{code, description, type (PERCENT, FIXED, FREE_SHIPPING, BUY_X_GET_Y), value?, buyQuantity?, getQuantity?, startsAt?, endsAt?, totalLimit?, perCustomerLimit?, minSpend?, firstOrderOnly, membersOnly, includeReleases, stackable, active, targets, version?}`; duplicate code → 400 on `code` |
-| `POST …/promotions`, `PUT …/promotions/{id}` | Same rule fields with `name` and optional `description`; no limits or stacking |
+| `POST …/promotions`, `PUT …/promotions/{id}` | Same rule fields with `name` and optional `description`; no limits or stacking. Phase 12: `earlyLevel?` and `earlyStartsAt?` (both or neither, before `startsAt`) |
 | `DELETE …/coupons/{id}`, `DELETE …/promotions/{id}` | `{version}`; used → 409 `IN_USE` |
 | `GET /api/v1/admin/offer-targets?type=PRODUCT\|BRAND\|CATEGORY&q` | Up to 20 matches for the picker |
 
-Bag, estimate and checkout quote now include `promotion {name, discount}` (or `promotionName`, `promotionDiscount`) and `couponDiscount`; `discount` stays the total of both. Orders add `promotionName` and `promotionDiscount`. A code beaten by a promotion has problem `BETTER_OFFER`.
+Phase 12: coupons and promotions take `minLevel?` (STARTER, STREET, GOLD, ELITE). Bag, estimate and checkout quote now include `promotion {name, discount}` (or `promotionName`, `promotionDiscount`) and `couponDiscount`; `discount` stays the total of both. Orders add `promotionName` and `promotionDiscount`. A code beaten by a promotion has problem `BETTER_OFFER`.
 
 ### Admin: homepage, FAQ and footer (Phase 10a): needs `content.manage`
 

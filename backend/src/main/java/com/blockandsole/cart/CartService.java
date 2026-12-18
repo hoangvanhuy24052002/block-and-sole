@@ -16,6 +16,8 @@ import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Delivery;
 import com.blockandsole.pricing.PriceCalculator.Quote;
 import com.blockandsole.pricing.PricingService;
+import com.blockandsole.rewards.RewardsService;
+import com.blockandsole.rewards.RewardsService.Member;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import java.math.BigDecimal;
@@ -59,8 +61,11 @@ public class CartService {
     private final Clock clock;
     private final PricingService pricing;
     private final CouponService coupons;
+    private final RewardsService rewards;
 
-    CartService(JdbcClient jdbc, ImageUrls images, Clock clock, PricingService pricing, CouponService coupons) {
+    CartService(JdbcClient jdbc, ImageUrls images, Clock clock, PricingService pricing, CouponService coupons,
+                RewardsService rewards) {
+        this.rewards = rewards;
         this.jdbc = jdbc;
         this.images = images;
         this.clock = clock;
@@ -222,7 +227,7 @@ public class CartService {
         if (lines.isEmpty()) {
             throw CouponService.rejected("EMPTY_BAG");
         }
-        Quote quote = pricing.quote(lines, check.rule(), Delivery.STANDARD, null, customer(cartId).userId() != null);
+        Quote quote = pricing.quote(lines, check.rule(), Delivery.STANDARD, null, member(cartId), 0);
         if (quote.couponProblem() != null) {
             throw CouponService.rejected(quote.couponProblem().code(), quote.couponProblem().amount());
         }
@@ -244,10 +249,12 @@ public class CartService {
         Long cartId = find(owner, false).orElse(null);
         List<PriceCalculator.Line> lines = cartId == null ? List.of() : pricingLines(cartId);
         CouponRule rule = cartId == null ? null : usableCoupon(cartId);
-        Quote q = pricing.quote(lines, rule, delivery, province, cartId != null && customer(cartId).userId() != null);
+        Quote q = pricing.quote(lines, rule, delivery, province, cartId == null ? Member.GUEST : member(cartId),
+                cartId == null ? 0 : rewardPoints(cartId));
         return new EstimateView(province, delivery.name(), q.subtotal(), q.discount(), q.shipping(), q.shippingDiscount(),
                 q.taxes().stream().map(t -> new CartApi.TaxView(t.type(), t.rate(), t.amount())).toList(), q.tax(),
-                q.total(), q.freeShippingRemaining(), promotion(q), q.couponDiscount());
+                q.total(), q.freeShippingRemaining(), promotion(q), q.couponDiscount(), q.reward().discount(),
+                q.shippingPerk());
     }
 
     /** After an order is paid: removes the bought sizes from its bag (saved-for-later lines stay) and the code. */
@@ -257,7 +264,46 @@ public class CartService {
             jdbc.sql("DELETE FROM cart_item WHERE cart_id = :c AND variant_id IN (:v) AND NOT saved_for_later")
                     .param("c", cartId).param("v", variantIds).update();
         }
-        jdbc.sql("UPDATE cart SET coupon_id = NULL, updated_at = now() WHERE id = :c").param("c", cartId).update();
+        jdbc.sql("UPDATE cart SET coupon_id = NULL, reward_points = 0, updated_at = now() WHERE id = :c").param("c", cartId).update();
+    }
+
+    /**
+     * Chooses how many points to spend on this bag (signed-in rewards members only): whole reward steps, at
+     * most the balance. 0 spends none. The bag and checkout take only what the order allows (D79).
+     */
+    @Transactional
+    public CartView setReward(CartOwner owner, int points) {
+        if (owner.userId() == null) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "Sign in to use your points.");
+        }
+        Member member = rewards.member(owner.userId());
+        if (member.level() == null) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "Points are for Block & Sole Rewards members.");
+        }
+        RewardsService.Program p = rewards.program();
+        if (points < 0 || points % p.redeemPoints() != 0) {
+            throw invalidPoints("Choose points in steps of " + p.redeemPoints() + ".");
+        }
+        if (points > member.balance()) {
+            throw invalidPoints("You have " + member.balance() + " points.");
+        }
+        long cartId = find(owner, true).orElseThrow(() -> new ApiException(ErrorCode.CHECKOUT_CHANGED, "Your bag is empty."));
+        jdbc.sql("UPDATE cart SET reward_points = :p WHERE id = :id").param("p", points).param("id", cartId).update();
+        touch(cartId);
+        return view(cartId);
+    }
+
+    private static ApiException invalidPoints(String message) {
+        return new ApiException(ErrorCode.VALIDATION_FAILED, message,
+                List.of(new com.blockandsole.shared.error.Problems.FieldErrorDto("points", "INVALID", message)));
+    }
+
+    private Member member(long cartId) {
+        return rewards.member(customer(cartId).userId());
+    }
+
+    private int rewardPoints(long cartId) {
+        return jdbc.sql("SELECT reward_points FROM cart WHERE id = :id").param("id", cartId).query(Integer.class).single();
     }
 
     /** A bag line ready to be ordered: pricing input plus the details copied onto the order. */
@@ -270,7 +316,7 @@ public class CartService {
      * {@code couponProblem} is set when the bag's code cannot be used now.
      */
     public record CheckoutBag(long cartId, Long userId, String guestHash, boolean ready, List<CheckoutLine> lines,
-                              CouponRule coupon, String couponProblem) {
+                              CouponRule coupon, String couponProblem, int rewardPoints) {
     }
 
     @Transactional(readOnly = true)
@@ -309,7 +355,8 @@ public class CartService {
                 problem = null;
             }
         }
-        return Optional.of(new CheckoutBag(id, owner.userId(), owner.guestHash(), view.readyForCheckout(), lines, rule, problem));
+        return Optional.of(new CheckoutBag(id, owner.userId(), owner.guestHash(), view.readyForCheckout(), lines, rule, problem,
+                owner.userId() == null ? 0 : rewardPoints(id)));
     }
 
     /**
@@ -382,7 +429,7 @@ public class CartService {
         if (cartId == null) {
             BigDecimal zero = BigDecimal.ZERO.setScale(2);
             return new CartView(List.of(), List.of(), 0, zero, zero, "CAD", false, null, MAX_QUANTITY, MAX_LINES,
-                    null, zero, zero, zero, pricing.shippingRates().freeThreshold().setScale(2), zero, null, zero);
+                    null, zero, zero, zero, pricing.shippingRates().freeThreshold().setScale(2), zero, null, zero, null);
         }
         String notice = jdbc.sql("SELECT notice FROM cart WHERE id = :id").param("id", cartId)
                 .query(String.class).optional().orElse(null);
@@ -431,14 +478,14 @@ public class CartService {
                 MAX_QUANTITY, MAX_LINES, summary.coupon(), summary.quote().discount(), summary.quote().shipping(),
                 summary.quote().shippingDiscount(), summary.quote().freeShippingRemaining(),
                 summary.quote().subtotal().subtract(summary.quote().discount()).add(summary.quote().shipping()),
-                promotion(summary.quote()), summary.quote().couponDiscount());
+                promotion(summary.quote()), summary.quote().couponDiscount(), summary.reward());
     }
 
     private static CartApi.PromotionView promotion(Quote q) {
         return q.promotion() == null ? null : new CartApi.PromotionView(q.promotion().name(), q.promotion().discount());
     }
 
-    private record Summary(CouponView coupon, Quote quote) {
+    private record Summary(CouponView coupon, Quote quote, CartApi.RewardView reward) {
     }
 
     /** Coupon and standard delivery for the bag; tax waits for a destination. */
@@ -447,20 +494,34 @@ public class CartService {
         Long couponId = jdbc.sql("SELECT coupon_id FROM cart WHERE id = :id").param("id", cartId)
                 .query(Long.class).optional().orElse(null);
         CouponCustomer customer = customer(cartId);
-        boolean member = customer.userId() != null;
+        Member member = rewards.member(customer.userId());
+        int points = rewardPoints(cartId);
         if (couponId == null) {
-            return new Summary(null, pricing.quote(lines, null, Delivery.STANDARD, null, member));
+            Quote quote = pricing.quote(lines, null, Delivery.STANDARD, null, member, points);
+            return new Summary(null, quote, rewardView(member, points, quote));
         }
         CouponCheck check = coupons.check(couponId, customer);
         CouponRule rule = check.rule();
         if (check.problem() != null) {
-            return new Summary(new CouponView(rule.code(), rule.description(), check.problem(), null),
-                    pricing.quote(lines, null, Delivery.STANDARD, null, member));
+            Quote quote = pricing.quote(lines, null, Delivery.STANDARD, null, member, points);
+            return new Summary(new CouponView(rule.code(), rule.description(), check.problem(), null), quote,
+                    rewardView(member, points, quote));
         }
-        Quote quote = pricing.quote(lines, rule, Delivery.STANDARD, null, member);
+        Quote quote = pricing.quote(lines, rule, Delivery.STANDARD, null, member, points);
         var problem = quote.couponProblem();
         return new Summary(new CouponView(rule.code(), rule.description(), problem == null ? null : problem.code(),
-                problem == null ? null : problem.amount()), quote);
+                problem == null ? null : problem.amount()), quote, rewardView(member, points, quote));
+    }
+
+    /** The points box of the bag, for rewards members; null for everyone else. */
+    private CartApi.RewardView rewardView(Member member, int requested, Quote quote) {
+        if (member.level() == null) {
+            return null;
+        }
+        RewardsService.Program p = rewards.program();
+        return new CartApi.RewardView(member.level().name(), member.balance(), requested, quote.reward().points(),
+                quote.reward().discount(), quote.reward().maxPoints(), p.redeemPoints(), p.redeemValue(),
+                quote.shippingPerk());
     }
 
     /** The bag's coupon when it can be used now, else null. */

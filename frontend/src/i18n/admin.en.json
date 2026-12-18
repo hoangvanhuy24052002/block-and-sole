@@ -1023,7 +1023,9 @@
     "confirmCancelItems": "Cancel and refund",
     "cancelItemsToast": "Items cancelled and refunded.",
     "unitsOpen_one": "{{count}} unit on the order",
-    "unitsOpen_other": "{{count}} units on the order"
+    "unitsOpen_other": "{{count}} units on the order",
+    "rewardPoints": "Rewards ({{points}} points)",
+    "pointsEarned": "Rewards points earned"
   },
   "carrier": {
     "CANADA_POST": "Canada Post",
@@ -1284,7 +1286,17 @@
     "excludeNamed": "Exclude {{name}}",
     "noTargets": "Nothing found.",
     "deleteBody": "Delete {{name}}? It has never been used.",
-    "deleted": "{{name}} deleted."
+    "deleted": "{{name}} deleted.",
+    "minLevel": "Rewards level",
+    "minLevelHint": "Only members at this level or higher get the offer. Choosing a level also requires sign-in.",
+    "anyone": "Anyone",
+    "levelAndUp": "{{level}} and up",
+    "earlyLevel": "Early access",
+    "earlyLevelHint": "Members at this level or higher can use the promotion before it starts for everyone.",
+    "noEarly": "No early access",
+    "earlyStartsAt": "Early access opens",
+    "earlyBoth": "Choose both the level and when early access opens.",
+    "earlyBefore": "Early access must open before the promotion starts. Set a start date."
   },
   "homepage": {
     "title": "Homepage",
@@ -1314,7 +1326,8 @@
       "TRENDING": "Trending list",
       "UPCOMING": "Upcoming releases list",
       "BRANDS": "Featured brands",
-      "SALE": "Sale list"
+      "SALE": "Sale list",
+      "REWARDS": "Rewards invitation"
     },
     "status": {
       "LIVE": "Live",
@@ -1423,14 +1436,16 @@
       "delivery": "Delivery",
       "returns": "Returns",
       "inventory": "Stock",
-      "social": "Social links"
+      "social": "Social links",
+      "rewards": "Rewards"
     },
     "groupHints": {
       "store": "Shown in the header, footer, emails and invoices.",
       "delivery": "Prices in CAD before tax.",
       "returns": "Used on policy pages and order emails.",
       "inventory": "When a size counts as low on stock.",
-      "social": "Empty links are hidden in the footer."
+      "social": "Empty links are hidden in the footer.",
+      "rewards": "Block & Sole Rewards points, levels and bonuses. Changes apply to new activity."
     },
     "labels": {
       "store__name": "Store name",
@@ -1454,7 +1469,22 @@
       "social__tiktok": "TikTok",
       "social__youtube": "YouTube",
       "social__facebook": "Facebook",
-      "social__x": "X"
+      "social__x": "X",
+      "rewards__points-per-dollar__starter": "Starter: points per $1",
+      "rewards__points-per-dollar__street": "Street Member: points per $1",
+      "rewards__points-per-dollar__gold": "Gold Sole: points per $1",
+      "rewards__points-per-dollar__elite": "Elite Collector: points per $1",
+      "rewards__spend__street": "Street Member: spend in 12 months (CAD)",
+      "rewards__spend__gold": "Gold Sole: spend in 12 months (CAD)",
+      "rewards__spend__elite": "Elite Collector: spend in 12 months (CAD)",
+      "rewards__redeem-points": "Points per reward step",
+      "rewards__redeem-value": "Value of a reward step (CAD)",
+      "rewards__redeem-max-percent": "Most of the items points can pay (%)",
+      "rewards__bonus__signup": "Welcome bonus (points)",
+      "rewards__bonus__birthday": "Birthday bonus (points)",
+      "rewards__bonus__review": "Review bonus (points)",
+      "rewards__bonus__review-monthly-limit": "Review bonuses a month",
+      "rewards__expiry-months": "Months without activity before points expire"
     },
     "tooLong": "Use at most {{max}} characters.",
     "wholeNumber": "Enter a whole number.",
@@ -1738,5 +1768,43 @@
     "overRefundable": "At most {{amount}} is left to refund on this order.",
     "confirmRefund": "Refund {{amount}}",
     "refundedToast": "{{amount}} refunded."
+  },
+  "rewards": {
+    "title": "Rewards",
+    "loading": "Loading points…",
+    "level": "Level",
+    "balance": "Points",
+    "spend": "Spend (12 months)",
+    "expires": "Points expire",
+    "levels": {
+      "STARTER": "Starter",
+      "STREET": "Street Member",
+      "GOLD": "Gold Sole",
+      "ELITE": "Elite Collector"
+    },
+    "kinds": {
+      "EARN": "Earned",
+      "EARN_REVERSAL": "Taken back (refund)",
+      "REDEEM": "Spent",
+      "REDEEM_RETURN": "Given back",
+      "SIGNUP": "Welcome bonus",
+      "BIRTHDAY": "Birthday bonus",
+      "REVIEW": "Review bonus",
+      "ADJUST": "Adjustment",
+      "EXPIRE": "Expired"
+    },
+    "adjust": "Adjust points",
+    "adjustTitle": "Adjust points for {{name}}",
+    "adjustBody": "Add points with a positive number or remove them with a negative one. The customer sees the reason in their points history.",
+    "points": "Points",
+    "pointsHint": "For example 500 or -200.",
+    "reason": "Reason",
+    "reasonHint": "Shown to the customer.",
+    "save": "Save adjustment",
+    "adjusted": "Points adjusted.",
+    "pointsRange": "Enter a whole number from -{{max}} to {{max}}, not 0.",
+    "belowZero": "The balance is {{balance}}; it can’t go below 0.",
+    "reasonRequired": "Give a reason.",
+    "reasonChars": "The reason can’t contain < or >."
   }
 }

@@ -4,8 +4,11 @@ import com.blockandsole.pricing.PriceCalculator.CouponRule;
 import com.blockandsole.pricing.PriceCalculator.Delivery;
 import com.blockandsole.pricing.PriceCalculator.Line;
 import com.blockandsole.pricing.PriceCalculator.Quote;
+import com.blockandsole.pricing.PriceCalculator.ShippingPerk;
 import com.blockandsole.pricing.PriceCalculator.ShippingRates;
 import com.blockandsole.pricing.PriceCalculator.Tax;
+import com.blockandsole.rewards.RewardsService;
+import com.blockandsole.rewards.RewardsService.Member;
 import com.blockandsole.settings.SettingService;
 import com.blockandsole.shared.error.ApiException;
 import java.sql.Date;
@@ -40,8 +43,10 @@ public class PricingService {
     private final SettingService settings;
     private final Clock clock;
     private final PromotionService promotions;
+    private final RewardsService rewards;
 
-    PricingService(JdbcClient jdbc, SettingService settings, Clock clock, PromotionService promotions) {
+    PricingService(JdbcClient jdbc, SettingService settings, Clock clock, PromotionService promotions, RewardsService rewards) {
+        this.rewards = rewards;
         this.jdbc = jdbc;
         this.settings = settings;
         this.clock = clock;
@@ -50,13 +55,26 @@ public class PricingService {
 
     /**
      * Prices lines with the automatic promotions running now. {@code province} null: no tax yet (the bag before
-     * a destination is chosen). {@code member}: a signed-in customer, who also gets members-only promotions.
+     * a destination is chosen). {@code member}: who is shopping; signed-in customers also get members-only
+     * promotions, their level's offers and delivery perks. {@code rewardPoints}: points the customer wants to
+     * spend (rewards members only); the quote says how many it could take.
      */
     @Transactional(readOnly = true)
-    public Quote quote(List<Line> lines, CouponRule coupon, Delivery delivery, String province, boolean member) {
+    public Quote quote(List<Line> lines, CouponRule coupon, Delivery delivery, String province, Member member,
+                       int rewardPoints) {
         List<Tax> taxes = province == null ? List.of() : taxes(province);
-        List<CouponRule> running = lines.isEmpty() ? List.of() : promotions.running(member);
-        return PriceCalculator.calculate(new PriceCalculator.Input(lines, coupon, delivery, shippingRates(), taxes, running));
+        List<CouponRule> running = lines.isEmpty() ? List.of() : promotions.running(member.signedIn(), member.rank());
+        PriceCalculator.Reward reward = null;
+        if (member.level() != null) {
+            RewardsService.Program p = rewards.program();
+            reward = new PriceCalculator.Reward(p.redeemPoints(), p.redeemValue(), p.maxPercent(), member.balance(),
+                    Math.max(0, rewardPoints));
+        }
+        ShippingPerk perk = member.level() == null ? ShippingPerk.NONE
+                : member.level().freeExpress() ? ShippingPerk.STANDARD_AND_EXPRESS
+                : member.level().freeStandard() ? ShippingPerk.STANDARD : ShippingPerk.NONE;
+        return PriceCalculator.calculate(new PriceCalculator.Input(lines, coupon, delivery, shippingRates(), taxes, running,
+                reward, perk));
     }
 
     @Transactional(readOnly = true)

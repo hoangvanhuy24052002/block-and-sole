@@ -601,7 +601,10 @@ public class OrderAdminService {
         int unitsOpen = items.stream().mapToInt(i -> i.quantity() - i.cancelledQuantity()).sum();
         return jdbc.sql("""
                         SELECT o.*, l.id AS store_id, l.name AS store_name, l.city AS store_city,
-                               p.phone AS profile_phone, g.last4 AS gift_last4, x.return_number AS exchange_for FROM customer_order o
+                               p.phone AS profile_phone, g.last4 AS gift_last4, x.return_number AS exchange_for,
+                               (SELECT CASE WHEN COUNT(*) FILTER (WHERE t.kind = 'EARN') = 0 THEN NULL ELSE SUM(t.points)::INT END
+                                FROM loyalty_transaction t WHERE t.order_id = o.id AND t.kind IN ('EARN', 'EARN_REVERSAL')) AS points_earned
+                        FROM customer_order o
                         LEFT JOIN return_request x ON x.id = o.exchange_return_id
                         LEFT JOIN location l ON l.id = o.pickup_location_id
                         LEFT JOIN gift_card g ON g.id = o.gift_card_id
@@ -643,7 +646,8 @@ public class OrderAdminService {
                             rs.getString("gift_last4"), rs.getBigDecimal("gift_card_amount"),
                             rs.getBigDecimal("refunded_total"), refundable, rs.getString("currency"),
                             rs.getTimestamp("created_at").toInstant(), paid == null ? null : paid.toInstant(), boxes,
-                            refunds, notes, history, actions, rs.getString("exchange_for"), held);
+                            refunds, notes, history, actions, rs.getString("exchange_for"), held,
+                            rs.getInt("reward_points"), rs.getBigDecimal("reward_discount"), (Integer) rs.getObject("points_earned"));
                 })
                 .single();
     }

@@ -57,9 +57,17 @@ export function useRemoveCoupon() {
 /** Delivery and tax for a province. Keyed by the bag's own numbers so it follows every bag change. */
 export function useEstimate(province: string | null, cart: CartView | undefined) {
   return useQuery({
-    queryKey: ['cart', 'estimate', province, cart?.itemCount, cart?.subtotal, cart?.discount, cart?.coupon?.code],
+    queryKey: ['cart', 'estimate', province, cart?.itemCount, cart?.subtotal, cart?.discount, cart?.coupon?.code, cart?.reward?.points],
     queryFn: ({ signal }) => api<EstimateView>(`/cart/estimate?province=${province}`, { signal }),
     enabled: province !== null && cart !== undefined && cart.items.length > 0,
     staleTime: 30_000,
   });
+}
+
+/** Points to spend on the bag, in whole steps; 0 or DELETE for none. */
+export function useSetReward() {
+  return useCartMutation((points: number) =>
+    points === 0
+      ? api<CartView>('/cart/reward', { method: 'DELETE' })
+      : api<CartView>('/cart/reward', { method: 'PUT', body: { points } }));
 }

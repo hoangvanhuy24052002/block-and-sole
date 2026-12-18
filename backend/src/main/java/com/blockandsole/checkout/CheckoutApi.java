@@ -41,11 +41,16 @@ public final class CheckoutApi {
     public record TaxLine(String type, BigDecimal rate, BigDecimal amount) {
     }
 
-    /** The totals checkout will charge for this bag, delivery and destination. */
+    /**
+     * The totals checkout will charge for this bag, delivery and destination. {@code discount} includes the
+     * points: {@code rewardPoints} spent take off {@code rewardDiscount}. {@code shippingPerk}: the customer's
+     * rewards level made delivery free.
+     */
     public record QuoteView(BigDecimal subtotal, BigDecimal discount, String couponCode, BigDecimal shipping,
                             BigDecimal shippingDiscount, List<TaxLine> taxes, BigDecimal tax, BigDecimal total,
                             String taxProvince, String promotionName, BigDecimal promotionDiscount,
-                            BigDecimal couponDiscount, GiftCardView giftCard, BigDecimal amountDue) {
+                            BigDecimal couponDiscount, GiftCardView giftCard, BigDecimal amountDue, int rewardPoints,
+                            BigDecimal rewardDiscount, boolean shippingPerk) {
     }
 
     /**

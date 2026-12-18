@@ -79,7 +79,8 @@ public final class OrderAdminApi {
                             BigDecimal giftCardAmount, BigDecimal refundedTotal,
                             BigDecimal refundable, String currency, Instant createdAt, Instant paidAt,
                             List<Shipment> shipments, List<Refund> refunds, List<Note> notes, List<Event> history,
-                            Actions actions, String exchangeFor, boolean heldForReturn) {
+                            Actions actions, String exchangeFor, boolean heldForReturn, int rewardPoints,
+                            BigDecimal rewardDiscount, Integer pointsEarned) {
     }
 
     // --- requests -------------------------------------------------------------------------------

@@ -57,11 +57,32 @@ export interface CartView {
   freeShippingRemaining: number;
   /** Before tax, which needs a destination. */
   estimatedTotal: number;
+  /** Block & Sole Rewards on the bag; absent for guests and staff. */
+  reward?: RewardView;
+}
+
+export type RewardLevel = 'STARTER' | 'STREET' | 'GOLD' | 'ELITE';
+
+/** Points on the bag (backend: cart.CartApi.RewardView). */
+export interface RewardView {
+  level: RewardLevel;
+  balance: number;
+  /** Points the customer asked to use. */
+  requested: number;
+  /** Points that apply now (whole steps, within the cap). */
+  points: number;
+  discount: number;
+  /** The most points this bag can take. */
+  maxPoints: number;
+  stepPoints: number;
+  stepValue: number;
+  /** The level makes delivery free. */
+  freeShipping: boolean;
 }
 
 export type CouponProblem =
   | 'NOT_ELIGIBLE' | 'MIN_SPEND' | 'NEEDS_MORE_ITEMS' | 'EXPIRED' | 'NOT_STARTED'
-  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED' | 'BETTER_OFFER';
+  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED' | 'BETTER_OFFER' | 'LEVEL_REQUIRED';
 
 export interface PromotionView {
   name: string;
@@ -97,4 +118,7 @@ export interface EstimateView {
   freeShippingRemaining: number;
   promotion?: PromotionView;
   couponDiscount: number;
+  rewardDiscount: number;
+  /** A rewards level made delivery free. */
+  shippingPerk: boolean;
 }

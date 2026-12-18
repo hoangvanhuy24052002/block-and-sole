@@ -37,6 +37,9 @@ const returns = () => import('@/pages/account/ReturnPages');
 const ReturnsPage = lazy(() => returns().then((m) => ({ default: m.ReturnsPage })));
 const AccountReturnPage = lazy(() => returns().then((m) => ({ default: m.AccountReturnPage })));
 const RequestReturnPage = lazy(() => returns().then((m) => ({ default: m.RequestReturnPage })));
+const rewardsPages = () => import('@/pages/RewardsPages');
+const RewardsPage = lazy(() => rewardsPages().then((m) => ({ default: m.RewardsPage })));
+const AccountRewardsPage = lazy(() => rewardsPages().then((m) => ({ default: m.AccountRewardsPage })));
 // Admin (Phase 7): its own layout and chunks, never part of the storefront bundle.
 const admin = () => import('@/pages/admin/AdminLayout');
 const AdminLayout = lazy(() => admin().then((m) => ({ default: m.AdminLayout })));
@@ -193,6 +196,7 @@ export const routes: RouteObject[] = [
           { path: 'checkout', element: <CheckoutPage /> },
           { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
           { path: 'track-order', element: <TrackOrderPage /> },
+          { path: 'rewards', element: <RewardsPage /> },
           { path: 'gift-cards', element: <GiftCardsPage /> },
           { path: 'gift-cards/balance', element: <GiftCardBalancePage /> },
           { path: 'gift-cards/purchase/:number', element: <GiftCardPurchasePage /> },
@@ -220,6 +224,7 @@ export const routes: RouteObject[] = [
               { path: 'returns', element: <ReturnsPage /> },
               { path: 'returns/:returnNumber', element: <AccountReturnPage /> },
               { path: 'reviews', element: <MyReviewsPage /> },
+              { path: 'rewards', element: <AccountRewardsPage /> },
             ],
           },
           ...devRoutes,

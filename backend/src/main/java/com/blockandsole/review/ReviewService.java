@@ -16,6 +16,7 @@ import com.blockandsole.review.ReviewApi.ReviewPage;
 import com.blockandsole.review.ReviewApi.ReviewView;
 import com.blockandsole.review.ReviewApi.StarCount;
 import com.blockandsole.review.ReviewApi.Summary;
+import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.storage.ImageInspector;
@@ -70,9 +71,11 @@ public class ReviewService {
     private final TransactionTemplate tx;
     private final Clock clock;
     private final AuditService audit;
+    private final RewardsService rewards;
 
     ReviewService(JdbcClient jdbc, ImageInspector inspector, StorageService storage, ImageUrls images,
-                  TransactionTemplate tx, Clock clock, AuditService audit) {
+                  TransactionTemplate tx, Clock clock, AuditService audit, RewardsService rewards) {
+        this.rewards = rewards;
         this.jdbc = jdbc;
         this.inspector = inspector;
         this.storage = storage;
@@ -127,6 +130,8 @@ public class ReviewService {
                 + (withPhotos ? " AND EXISTS (SELECT 1 FROM review_image ri WHERE ri.review_id = r.id)" : "");
         List<ReviewView> items = jdbc.sql("""
                         SELECT r.*, %s AS verified,
+                               EXISTS (SELECT 1 FROM loyalty_transaction lt WHERE lt.user_id = r.user_id
+                                       AND lt.ref = 'review:' || r.product_id) AS rewarded,
                                (:viewer::BIGINT IS NOT NULL AND EXISTS (SELECT 1 FROM review_vote rv
                                  WHERE rv.review_id = r.id AND rv.user_id = :viewer)) AS voted
                         FROM product_review r WHERE %s ORDER BY %s LIMIT :limit OFFSET :offset
@@ -220,6 +225,11 @@ public class ReviewService {
             throw new ApiException(ErrorCode.CONFLICT, "You have already reviewed this product. Edit your review instead.");
         }
         log.info("Account {} reviewed product {}", userId, productId);
+        if (verifiedBuyer(userId, productId)) {
+            // Points never depend on the rating (spec section 16); once per product, a few a month.
+            String name = jdbc.sql("SELECT name FROM product WHERE id = :p").param("p", productId).query(String.class).single();
+            rewards.reviewed(userId, productId, name);
+        }
         return mine(productId, userId).orElseThrow();
     }
 
@@ -458,6 +468,15 @@ public class ReviewService {
                 .param("s", slug).query(Long.class).optional().orElseThrow(() -> ApiException.notFound("Product"));
     }
 
+    private boolean verifiedBuyer(long userId, long productId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM customer_order o JOIN order_item oi ON oi.order_id = o.id
+                            JOIN product_variant v ON v.id = oi.variant_id JOIN colourway c ON c.id = v.colourway_id
+                            WHERE o.user_id = :u AND c.product_id = :p AND o.status IN ('DELIVERED', 'COLLECTED'))
+                        """)
+                .param("u", userId).param("p", productId).query(Boolean.class).single();
+    }
+
     /** The review's product, if this account wrote it; 404 otherwise (another account's review is not revealed). */
     private long ownProduct(long reviewId, long userId) {
         return jdbc.sql("SELECT product_id FROM product_review WHERE id = :id AND user_id = :u FOR UPDATE")
@@ -473,7 +492,7 @@ public class ReviewService {
                 rs.getString("fit"), rs.getString("size_label"), rs.getString("author_name"), rs.getBoolean("verified"),
                 rs.getBoolean("demo"), rs.getInt("helpful_count"), rs.getBoolean("voted"),
                 viewerId != null && viewerId.equals(author), created.toInstant(),
-                updated.toInstant().isAfter(created.toInstant().plusSeconds(60)), List.of());
+                updated.toInstant().isAfter(created.toInstant().plusSeconds(60)), List.of(), rs.getBoolean("rewarded"));
     }
 
     private static MyReview myReview(ResultSet rs, List<PhotoView> photos) throws SQLException {
@@ -484,7 +503,7 @@ public class ReviewService {
 
     private static ReviewView withPhotos(ReviewView r, List<PhotoView> photos) {
         return new ReviewView(r.id(), r.rating(), r.title(), r.body(), r.fit(), r.size(), r.author(), r.verifiedPurchase(),
-                r.demo(), r.helpfulCount(), r.votedHelpful(), r.mine(), r.createdAt(), r.edited(), photos);
+                r.demo(), r.helpfulCount(), r.votedHelpful(), r.mine(), r.createdAt(), r.edited(), photos, r.rewarded());
     }
 
     private static MyReview withPhotos(MyReview m, List<PhotoView> photos) {

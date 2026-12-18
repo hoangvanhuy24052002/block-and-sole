@@ -1,3 +1,5 @@
+import type { RewardLevel } from '@/features/cart/types';
+
 /** Admin shapes for coupons, promotions, homepage content, help content and settings (Phase 10a). */
 
 export type OfferType = 'PERCENT' | 'FIXED' | 'FREE_SHIPPING' | 'BUY_X_GET_Y';
@@ -57,6 +59,8 @@ interface OfferBase {
   endsAt?: string;
   minSpend?: number;
   membersOnly: boolean;
+  /** Lowest Block & Sole Rewards level that gets the offer; absent for everyone. */
+  minLevel?: RewardLevel;
   includeReleases: boolean;
   active: boolean;
   paidUses: number;
@@ -79,6 +83,9 @@ export interface CouponView extends OfferBase {
 export interface PromotionView extends OfferBase {
   name: string;
   discountGiven?: number;
+  /** Early sale access: this level and up get the promotion from earlyStartsAt. */
+  earlyLevel?: RewardLevel;
+  earlyStartsAt?: string;
 }
 
 export interface TargetInput {
@@ -96,6 +103,7 @@ interface OfferInputBase {
   endsAt?: string;
   minSpend?: number;
   membersOnly: boolean;
+  minLevel?: RewardLevel;
   includeReleases: boolean;
   active: boolean;
   targets: TargetInput[];
@@ -114,12 +122,14 @@ export interface CouponInput extends OfferInputBase {
 export interface PromotionInput extends OfferInputBase {
   name: string;
   description?: string;
+  earlyLevel?: RewardLevel;
+  earlyStartsAt?: string;
 }
 
 // --- homepage ------------------------------------------------------------------------------------
 
 export type SectionType = 'HERO' | 'EDITORIAL' | 'BANNER' | 'NEW_ARRIVALS' | 'CATEGORIES' | 'TRENDING' | 'UPCOMING'
-  | 'BRANDS' | 'SALE';
+  | 'BRANDS' | 'SALE' | 'REWARDS';
 export type SectionStatus = 'LIVE' | 'SCHEDULED' | 'ENDED' | 'HIDDEN';
 
 /** Section types an admin can add; the product lists are always there and can only be hidden. */
@@ -249,7 +259,7 @@ export interface PageInput {
 // --- settings ------------------------------------------------------------------------------------
 
 export type SettingKind = 'TEXT' | 'LONG_TEXT' | 'EMAIL' | 'PHONE' | 'URL' | 'MONEY' | 'INTEGER' | 'READ_ONLY';
-export const SETTING_GROUPS = ['store', 'delivery', 'returns', 'inventory', 'social'] as const;
+export const SETTING_GROUPS = ['store', 'delivery', 'returns', 'rewards', 'inventory', 'social'] as const;
 export type SettingGroup = (typeof SETTING_GROUPS)[number];
 
 export interface SettingItem {

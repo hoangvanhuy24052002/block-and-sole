@@ -14,7 +14,7 @@ public final class ContentAdminApi {
     private ContentAdminApi() {
     }
 
-    public static final String SECTION_TYPES = "HERO|EDITORIAL|BANNER|NEW_ARRIVALS|CATEGORIES|TRENDING|UPCOMING|BRANDS|SALE";
+    public static final String SECTION_TYPES = "HERO|EDITORIAL|BANNER|NEW_ARRIVALS|CATEGORIES|TRENDING|UPCOMING|BRANDS|SALE|REWARDS";
     public static final String FAQ_TOPICS = "ORDERS|SHIPPING|PAYMENT|RETURNS|SIZING|PRODUCTS|ACCOUNT";
 
     /** A campaign or editorial photo with its licence and credit. */

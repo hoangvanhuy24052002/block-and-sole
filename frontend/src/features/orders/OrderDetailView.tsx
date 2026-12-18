@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Check, ExternalLink, FileDown, Package, Star } from 'lucide-react';
+import { Award, Check, ExternalLink, FileDown, Package, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/toast-store';
 import { cn } from '@/lib/cn';
 import { errorMessage } from '@/features/auth/formErrors';
 import { formatPrice } from '@/features/catalog/format';
+import { formatPoints } from '@/features/rewards/format';
 import { formatDate, statusTone } from './format';
 import type { OrderDetail, OrderStatus } from './types';
 
@@ -192,9 +193,12 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraA
             {order.promotionName && (order.promotionDiscount ?? 0) > 0 && (
               <Row label={t('bag.promotion', { name: order.promotionName })} value={`−${formatPrice(order.promotionDiscount ?? 0)}`} />
             )}
-            {Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100 > 0 && (
+            {codeDiscount(order) > 0 && (
               <Row label={order.couponCode ? t('bag.coupon.discount', { code: order.couponCode }) : t('orders.discount')}
-                value={`−${formatPrice(Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100)}`} />
+                value={`−${formatPrice(codeDiscount(order))}`} />
+            )}
+            {order.rewardPoints > 0 && (
+              <Row label={t('rewards.line', { points: formatPoints(order.rewardPoints) })} value={`−${formatPrice(order.rewardDiscount)}`} />
             )}
             <Row label={t('checkout.deliveryLine')} value={order.shipping === 0 ? t('bag.delivery.free') : formatPrice(order.shipping)} />
             {order.taxes.map((tax) => (
@@ -211,6 +215,11 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraA
               </>
             )}
           </dl>
+          {order.pointsEarned !== undefined && (
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <Award aria-hidden="true" className="size-4" />{t('rewards.earnedOnOrder', { points: formatPoints(order.pointsEarned) })}
+            </p>
+          )}
           <div className="border-t border-line pt-4 text-sm">
             <h3 className="font-semibold">{pickup ? t('confirmation.pickupAt') : t('confirmation.shipTo')}</h3>
             <p className="mt-1 text-steel">{pickup ? order.pickupStore : order.address.join(', ')}</p>
@@ -257,4 +266,9 @@ function Row({ label, value }: { label: string; value: string }) {
       <dd className="font-semibold">{value}</dd>
     </div>
   );
+}
+
+/** The code's part of the discount: what is left after the promotion and the points. */
+function codeDiscount(order: OrderDetail): number {
+  return Math.round((order.discount - (order.promotionDiscount ?? 0) - (order.rewardDiscount ?? 0)) * 100) / 100;
 }

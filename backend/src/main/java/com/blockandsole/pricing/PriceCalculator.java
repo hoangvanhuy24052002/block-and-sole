@@ -16,8 +16,9 @@ import java.util.Set;
  *   <li>Automatic promotion, then one coupon. At most one promotion applies: the one that saves the most.
  *       A coupon not marked stackable is not combined with a promotion; the customer gets whichever of the
  *       two saves more (D66).</li>
- *   <li>Rewards redemption (Phase 12)</li>
- *   <li>Shipping: standard is free at the threshold or more, after discounts</li>
+ *   <li>Rewards: whole reward steps, at most a share of the merchandise after discounts (Phase 12, D79)</li>
+ *   <li>Shipping: standard is free at the threshold or more, judged after discounts but before rewards, so spending
+ *       points never costs free delivery. Member levels can make standard or express free (D80).</li>
  *   <li>Tax by destination, rounded half-up to the cent once per tax type on the order</li>
  *   <li>Gift card, as payment after tax (Phase 10)</li>
  * </ol>
@@ -69,12 +70,27 @@ public final class PriceCalculator {
     public record ShippingRates(BigDecimal standard, BigDecimal freeThreshold, BigDecimal express, BigDecimal pickup) {
     }
 
-    /** {@code promotions}: the automatic promotions running now that this customer may get. */
+    /**
+     * Points the customer wants to spend: {@code requested} points of the {@code available} balance, in steps of
+     * {@code stepPoints} worth {@code stepValue} each, on at most {@code maxPercent}% of the merchandise.
+     */
+    public record Reward(int stepPoints, BigDecimal stepValue, int maxPercent, int available, int requested) {
+    }
+
+    /** Free delivery that comes with a member level. */
+    public enum ShippingPerk { NONE, STANDARD, STANDARD_AND_EXPRESS }
+
+    /** {@code promotions}: the automatic promotions running now that this customer may get. {@code reward} may be null. */
     public record Input(List<Line> lines, CouponRule coupon, Delivery delivery, ShippingRates shipping,
-                        List<Tax> taxes, List<CouponRule> promotions) {
+                        List<Tax> taxes, List<CouponRule> promotions, Reward reward, ShippingPerk perk) {
 
         public Input(List<Line> lines, CouponRule coupon, Delivery delivery, ShippingRates shipping, List<Tax> taxes) {
             this(lines, coupon, delivery, shipping, taxes, List.of());
+        }
+
+        public Input(List<Line> lines, CouponRule coupon, Delivery delivery, ShippingRates shipping, List<Tax> taxes,
+                     List<CouponRule> promotions) {
+            this(lines, coupon, delivery, shipping, taxes, promotions, null, ShippingPerk.NONE);
         }
     }
 
@@ -93,18 +109,24 @@ public final class PriceCalculator {
     public record TaxLine(String type, BigDecimal rate, BigDecimal amount) {
     }
 
+    /** Points spent: {@code points} taking {@code discount} off; {@code maxPoints} is the most this order can take now. */
+    public record AppliedReward(int points, BigDecimal discount, int maxPoints) {
+        static final AppliedReward NONE = new AppliedReward(0, ZERO, 0);
+    }
+
     /**
      * {@code taxes} is empty when no destination was given. {@code freeShippingRemaining} is what is left
-     * to spend for free standard delivery, or zero.
+     * to spend for free standard delivery, or zero. {@code discount} covers the promotion, the coupon and the
+     * rewards; {@code reward} says what the points took off. {@code shippingPerk}: a member level made delivery free.
      */
     public record Quote(List<PricedLine> lines, BigDecimal subtotal, BigDecimal discount, BigDecimal merchandise,
                         BigDecimal shipping, BigDecimal shippingDiscount, List<TaxLine> taxes, BigDecimal tax,
                         BigDecimal total, CouponProblem couponProblem, BigDecimal freeShippingRemaining,
-                        AppliedPromotion promotion, BigDecimal couponDiscount) {
+                        AppliedPromotion promotion, BigDecimal couponDiscount, AppliedReward reward, boolean shippingPerk) {
 
-        /** What the customer saves on goods and delivery; used to choose between offers. */
+        /** What the customer saves with offers on goods and delivery (rewards left out); used to choose between offers. */
         BigDecimal savings() {
-            return discount.add(shippingDiscount);
+            return discount.subtract(reward.discount()).add(shippingDiscount);
         }
     }
 
@@ -134,7 +156,8 @@ public final class PriceCalculator {
 
     private static Quote withCouponProblem(Quote q, CouponProblem problem) {
         return new Quote(q.lines(), q.subtotal(), q.discount(), q.merchandise(), q.shipping(), q.shippingDiscount(),
-                q.taxes(), q.tax(), q.total(), problem, q.freeShippingRemaining(), q.promotion(), q.couponDiscount());
+                q.taxes(), q.tax(), q.total(), problem, q.freeShippingRemaining(), q.promotion(), q.couponDiscount(),
+                q.reward(), q.shippingPerk());
     }
 
     /** Prices the order with one promotion (or none) and the coupon (or none). Null: the promotion does not apply. */
@@ -181,6 +204,32 @@ public final class PriceCalculator {
         for (int i = 0; i < lines.size(); i++) {
             discounts[i] = promoDiscounts[i].add(couponDiscounts[i]);
         }
+        BigDecimal offersMerchandise = subtotal.subtract(java.util.Arrays.stream(discounts).reduce(ZERO, BigDecimal::add));
+
+        // 3. Rewards: whole steps, capped by the balance and by a share of what is left after the offers.
+        AppliedReward reward = AppliedReward.NONE;
+        Reward r = in.reward();
+        if (r != null && !lines.isEmpty() && r.stepPoints() > 0 && r.stepValue().signum() > 0) {
+            BigDecimal capped = offersMerchandise.multiply(BigDecimal.valueOf(r.maxPercent())).divide(HUNDRED, EXACT);
+            int byCap = capped.divide(r.stepValue(), 0, RoundingMode.DOWN).intValue();
+            int maxSteps = Math.max(0, Math.min(byCap, r.available() / r.stepPoints()));
+            int steps = Math.max(0, Math.min(maxSteps, r.requested() / r.stepPoints()));
+            BigDecimal amount = money(r.stepValue().multiply(BigDecimal.valueOf(steps)));
+            if (steps > 0) {
+                BigDecimal[] rewardDiscounts = zeros(lines.size());
+                BigDecimal[] left = new BigDecimal[lines.size()];
+                List<Integer> all = new ArrayList<>();
+                for (int i = 0; i < lines.size(); i++) {
+                    left[i] = base[i].subtract(couponDiscounts[i]);
+                    all.add(i);
+                }
+                allocate(rewardDiscounts, left, all, amount);
+                for (int i = 0; i < lines.size(); i++) {
+                    discounts[i] = discounts[i].add(rewardDiscounts[i]);
+                }
+            }
+            reward = new AppliedReward(steps * r.stepPoints(), steps > 0 ? amount : ZERO, maxSteps * r.stepPoints());
+        }
 
         List<PricedLine> priced = new ArrayList<>();
         BigDecimal discount = ZERO;
@@ -194,21 +243,36 @@ public final class PriceCalculator {
 
         // 4. Shipping.
         ShippingRates rates = in.shipping();
+        ShippingPerk perk = in.perk() == null ? ShippingPerk.NONE : in.perk();
         BigDecimal shipping;
         BigDecimal remaining = ZERO;
         BigDecimal shippingDiscount = ZERO;
+        boolean perkUsed = false;
         switch (in.delivery()) {
-            case EXPRESS -> shipping = money(rates.express());
+            case EXPRESS -> {
+                shipping = money(rates.express());
+                if (perk == ShippingPerk.STANDARD_AND_EXPRESS && shipping.signum() > 0) {
+                    shippingDiscount = shipping;
+                    shipping = ZERO;
+                    perkUsed = true;
+                }
+            }
             case PICKUP -> shipping = money(rates.pickup());
             default -> {
-                if (merchandise.compareTo(rates.freeThreshold()) >= 0) {
+                if (offersMerchandise.compareTo(rates.freeThreshold()) >= 0) {
                     shipping = ZERO;
                 } else {
-                    remaining = money(rates.freeThreshold().subtract(merchandise));
                     shipping = money(rates.standard());
-                    if (freeShipping) {
+                    if (perk != ShippingPerk.NONE) {
                         shippingDiscount = shipping;
                         shipping = ZERO;
+                        perkUsed = shippingDiscount.signum() > 0;
+                    } else {
+                        remaining = money(rates.freeThreshold().subtract(offersMerchandise));
+                        if (freeShipping) {
+                            shippingDiscount = shipping;
+                            shipping = ZERO;
+                        }
                     }
                 }
             }
@@ -237,7 +301,7 @@ public final class PriceCalculator {
         }
         BigDecimal total = merchandise.add(shipping).add(tax);
         return new Quote(priced, subtotal, discount, merchandise, shipping, shippingDiscount, taxes, tax, total,
-                problem, remaining, applied, couponDiscount);
+                problem, remaining, applied, couponDiscount, reward, perkUsed);
     }
 
     /**

@@ -13,7 +13,9 @@ import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
 import com.blockandsole.shared.storage.StorageService;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -75,6 +77,22 @@ public class SettingsAdminService {
         return new SettingsView(items, integrations());
     }
 
+    private static final List<String> LEVEL_SPEND = List.of("rewards.spend.street", "rewards.spend.gold", "rewards.spend.elite");
+
+    /** Each rewards level must need more spend than the one below it. */
+    private static void levelSpendInOrder(List<SettingChange> changes, Map<String, Row> current) {
+        Map<String, String> value = new HashMap<>();
+        LEVEL_SPEND.forEach(k -> value.put(k, current.containsKey(k) ? current.get(k).value() : "0"));
+        changes.stream().filter(c -> LEVEL_SPEND.contains(c.key())).forEach(c -> value.put(c.key(), c.value().trim()));
+        for (int i = 1; i < LEVEL_SPEND.size(); i++) {
+            if (new BigDecimal(value.get(LEVEL_SPEND.get(i))).compareTo(new BigDecimal(value.get(LEVEL_SPEND.get(i - 1)))) <= 0) {
+                String key = LEVEL_SPEND.get(i);
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some settings are not valid.",
+                        List.of(new FieldErrorDto(key, "INVALID", "Each level needs more spend than the level below it.")));
+            }
+        }
+    }
+
     /** Saves every change or none. A setting changed by someone else since it was loaded is a 409 STALE_VERSION. */
     @Transactional
     public SettingsView update(List<SettingChange> changes, long actorId) {
@@ -95,6 +113,7 @@ public class SettingsAdminService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some settings are not valid.", errors);
         }
         Map<String, Row> current = rows(true);
+        levelSpendInOrder(changes, current);
         Map<String, Object> before = new LinkedHashMap<>();
         Map<String, Object> after = new LinkedHashMap<>();
         for (SettingChange c : changes) {

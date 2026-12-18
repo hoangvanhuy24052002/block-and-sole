@@ -4,6 +4,7 @@ import { buttonClasses } from '@/components/ui/buttonStyles';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { cn } from '@/lib/cn';
 import { usePageTitle } from '@/lib/usePageTitle';
+import { useSession } from '@/features/auth/queries';
 import { useHome } from '@/features/catalog/queries';
 import type { HomeMedia, HomeSection } from '@/features/catalog/types';
 import { ProductImage } from '@/features/catalog/components/ProductImage';
@@ -90,6 +91,8 @@ export function HomePage() {
             </ul>
           </section>
         );
+      case 'REWARDS':
+        return <RewardsInvitation key={section.key} section={section} />;
       case 'BRANDS':
         return featuredBrands.length > 0 && (
           <section key={section.key} aria-labelledby="featured-brands" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
@@ -117,6 +120,29 @@ export function HomePage() {
       {sections.map(render)}
       <RecentlyViewed />
     </>
+  );
+}
+
+/** Block & Sole Rewards invitation: members go to their points, everyone else to the program page. */
+function RewardsInvitation({ section }: { section: HomeSection }) {
+  const { t } = useTranslation();
+  const { data: session } = useSession();
+  const member = session?.user?.permissions.includes('rewards.use') ?? false;
+  return (
+    <section aria-labelledby="rewards-invitation" className="mx-auto max-w-[90rem] px-4 py-12 sm:px-8 md:py-16">
+      <div className="grid items-center gap-8 rounded-card bg-offwhite p-6 sm:p-10 md:grid-cols-[1fr_auto]">
+        <div className="flex flex-col gap-4">
+          <h2 id="rewards-invitation" className="text-2xl md:text-3xl">{section.headline}</h2>
+          {section.body && <p className="max-w-2xl text-steel">{section.body}</p>}
+          <div className="flex flex-wrap gap-3">
+            <Link to={member ? '/account/rewards' : '/rewards'} className={buttonClasses('primary')}>
+              {member ? t('home.rewards.mine') : t('home.rewards.learn')}
+            </Link>
+          </div>
+        </div>
+        <BlockMark lit={4} className="hidden size-36 gap-1.5 md:grid" blockClass="bg-line" litClass="bg-ink" />
+      </div>
+    </section>
   );
 }
 

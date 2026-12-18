@@ -27,7 +27,8 @@ public final class OrderApi {
                            Long pickupLocationId, String taxProvince, BigDecimal subtotal, BigDecimal discount,
                            BigDecimal shipping, BigDecimal tax, BigDecimal total, Long couponId, String couponCode,
                            List<NewLine> lines, List<NewTax> taxes, Long promotionId, String promotionName,
-                           BigDecimal promotionDiscount, Long giftCardId, BigDecimal giftCardAmount) {
+                           BigDecimal promotionDiscount, Long giftCardId, BigDecimal giftCardAmount, int rewardPoints,
+                           BigDecimal rewardDiscount) {
     }
 
     /**
@@ -68,6 +69,11 @@ public final class OrderApi {
      * {@code exchangeFor}: the return number when this order is the free replacement of an exchange;
      * {@code heldForReturn}: that replacement waits until the returned pair arrives.
      */
+    /**
+     * An order as its customer sees it. {@code discount} includes points: {@code rewardPoints} spent took off
+     * {@code rewardDiscount}. {@code pointsEarned}: points posted for it (net of refunds), null until delivered or
+     * collected, and for guests.
+     */
     public record OrderView(String orderNumber, String status, String paymentStatus, String email, String firstName,
                             String deliveryMethod, List<String> address, String pickupStore, List<ItemView> items,
                             BigDecimal subtotal, BigDecimal discount, String couponCode, String promotionName,
@@ -76,6 +82,7 @@ public final class OrderApi {
                             BigDecimal giftCardAmount, String currency, Instant createdAt,
                             Instant paidAt, Instant expiresAt, Instant cancelledAt, boolean cancellable,
                             boolean invoiceAvailable, List<HistoryView> history, List<ShipmentView> shipments,
-                            String exchangeFor, boolean heldForReturn) {
+                            String exchangeFor, boolean heldForReturn, int rewardPoints, BigDecimal rewardDiscount,
+                            Integer pointsEarned) {
     }
 }

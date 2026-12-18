@@ -86,7 +86,7 @@ public class OfferAdminService {
                         rs.getBigDecimal("min_spend"), rs.getBoolean("first_order_only"), rs.getBoolean("members_only"),
                         rs.getBoolean("include_releases"), rs.getBoolean("stackable"), rs.getBoolean("active"),
                         rs.getInt("times_used"), rs.getLong("paid"), status(rs, true), targets("coupon", id),
-                        !rs.getBoolean("used"), rs.getLong("version")))
+                        !rs.getBoolean("used"), rs.getLong("version"), rs.getString("min_level")))
                 .optional().orElseThrow(() -> ApiException.notFound("Coupon"));
     }
 
@@ -99,9 +99,9 @@ public class OfferAdminService {
         long id = jdbc.sql("""
                         INSERT INTO coupon (code, description, type, value, buy_quantity, get_quantity, starts_at, ends_at,
                             total_limit, per_customer_limit, min_spend, first_order_only, members_only, include_releases,
-                            stackable, active)
+                            stackable, active, min_level)
                         VALUES (:code, :description, :type, :value, :buy, :get, :starts, :ends, :total, :perCustomer,
-                            :minSpend, :firstOrder, :members, :releases, :stackable, :active)
+                            :minSpend, :firstOrder, :members, :releases, :stackable, :active, :minLevel)
                         RETURNING id
                         """)
                 .params(couponParams(in, code, rule)).query(Long.class).single();
@@ -123,7 +123,8 @@ public class OfferAdminService {
                             buy_quantity = :buy, get_quantity = :get, starts_at = :starts, ends_at = :ends,
                             total_limit = :total, per_customer_limit = :perCustomer, min_spend = :minSpend,
                             first_order_only = :firstOrder, members_only = :members, include_releases = :releases,
-                            stackable = :stackable, active = :active, version = version + 1, updated_at = now()
+                            stackable = :stackable, active = :active, min_level = :minLevel, version = version + 1,
+                            updated_at = now()
                         WHERE id = :id
                         """)
                 .params(couponParams(in, code, rule)).param("id", id).update();
@@ -171,19 +172,20 @@ public class OfferAdminService {
                         (Integer) rs.getObject("get_quantity"), instant(rs, "starts_at"), instant(rs, "ends_at"),
                         rs.getBigDecimal("min_spend"), rs.getBoolean("members_only"), rs.getBoolean("include_releases"),
                         rs.getBoolean("active"), rs.getLong("paid"), rs.getBigDecimal("given").setScale(2),
-                        status(rs, false), targets("promotion", id), !rs.getBoolean("used"), rs.getLong("version")))
+                        status(rs, false), targets("promotion", id), !rs.getBoolean("used"), rs.getLong("version"),
+                        rs.getString("min_level"), rs.getString("early_level"), instant(rs, "early_starts_at")))
                 .optional().orElseThrow(() -> ApiException.notFound("Promotion"));
     }
 
     @Transactional
     public PromotionView createPromotion(PromotionInput in, long actorId) {
         Rule rule = check(in.type(), in.value(), in.buyQuantity(), in.getQuantity(), in.startsAt(), in.endsAt(),
-                in.minSpend(), in.membersOnly(), in.includeReleases(), in.active(), in.targets(), new ArrayList<>());
+                in.minSpend(), in.membersOnly(), in.includeReleases(), in.active(), in.targets(), earlyAccessErrors(in));
         long id = jdbc.sql("""
                         INSERT INTO promotion (name, description, type, value, buy_quantity, get_quantity, starts_at,
-                            ends_at, min_spend, members_only, include_releases, active)
+                            ends_at, min_spend, members_only, include_releases, active, min_level, early_level, early_starts_at)
                         VALUES (:name, :description, :type, :value, :buy, :get, :starts, :ends, :minSpend, :members,
-                            :releases, :active)
+                            :releases, :active, :minLevel, :earlyLevel, :earlyStarts)
                         RETURNING id
                         """)
                 .params(promotionParams(in, rule)).query(Long.class).single();
@@ -197,12 +199,13 @@ public class OfferAdminService {
     public PromotionView updatePromotion(long id, PromotionInput in, long actorId) {
         Map<String, Object> before = lock("promotion", id, in.version());
         Rule rule = check(in.type(), in.value(), in.buyQuantity(), in.getQuantity(), in.startsAt(), in.endsAt(),
-                in.minSpend(), in.membersOnly(), in.includeReleases(), in.active(), in.targets(), new ArrayList<>());
+                in.minSpend(), in.membersOnly(), in.includeReleases(), in.active(), in.targets(), earlyAccessErrors(in));
         jdbc.sql("""
                         UPDATE promotion SET name = :name, description = :description, type = :type, value = :value,
                             buy_quantity = :buy, get_quantity = :get, starts_at = :starts, ends_at = :ends,
                             min_spend = :minSpend, members_only = :members, include_releases = :releases,
-                            active = :active, version = version + 1, updated_at = now()
+                            active = :active, min_level = :minLevel, early_level = :earlyLevel,
+                            early_starts_at = :earlyStarts, version = version + 1, updated_at = now()
                         WHERE id = :id
                         """)
                 .params(promotionParams(in, rule)).param("id", id).update();
@@ -449,7 +452,8 @@ public class OfferAdminService {
     private Map<String, Object> couponSnapshot(long id) {
         Map<String, Object> m = jdbc.sql("""
                         SELECT code, description, type, value, buy_quantity, get_quantity, starts_at, ends_at, total_limit,
-                               per_customer_limit, min_spend, first_order_only, members_only, include_releases, stackable, active
+                               per_customer_limit, min_spend, first_order_only, members_only, include_releases, stackable, active,
+                               min_level
                         FROM coupon WHERE id = :id""")
                 .param("id", id).query((rs, n) -> snapshot(rs)).single();
         m.put("targets", targetKeys("coupon", id));
@@ -459,7 +463,7 @@ public class OfferAdminService {
     private Map<String, Object> promotionSnapshot(long id) {
         Map<String, Object> m = jdbc.sql("""
                         SELECT name, description, type, value, buy_quantity, get_quantity, starts_at, ends_at, min_spend,
-                               members_only, include_releases, active
+                               members_only, include_releases, active, min_level, early_level, early_starts_at
                         FROM promotion WHERE id = :id""")
                 .param("id", id).query((rs, n) -> snapshot(rs)).single();
         m.put("targets", targetKeys("promotion", id));
@@ -495,6 +499,7 @@ public class OfferAdminService {
         m.put("perCustomer", in.perCustomerLimit());
         m.put("firstOrder", in.firstOrderOnly());
         m.put("stackable", in.stackable());
+        m.put("minLevel", in.minLevel());
         return m;
     }
 
@@ -502,7 +507,22 @@ public class OfferAdminService {
         Map<String, Object> m = ruleParams(rule);
         m.put("name", in.name().trim());
         m.put("description", in.description() == null || in.description().isBlank() ? null : in.description().trim());
+        m.put("minLevel", in.minLevel());
+        m.put("earlyLevel", in.earlyLevel());
+        m.put("earlyStarts", in.earlyStartsAt() == null ? null : Timestamp.from(in.earlyStartsAt()));
         return m;
+    }
+
+    /** Early access needs both a level and a time, before the promotion's start (D80). */
+    private static List<FieldErrorDto> earlyAccessErrors(PromotionInput in) {
+        List<FieldErrorDto> errors = new ArrayList<>();
+        if ((in.earlyLevel() == null) != (in.earlyStartsAt() == null)) {
+            errors.add(new FieldErrorDto(in.earlyLevel() == null ? "earlyLevel" : "earlyStartsAt", "REQUIRED",
+                    "Choose both the level and when early access opens."));
+        } else if (in.earlyStartsAt() != null && (in.startsAt() == null || !in.earlyStartsAt().isBefore(in.startsAt()))) {
+            errors.add(new FieldErrorDto("earlyStartsAt", "INVALID", "Early access must open before the promotion starts."));
+        }
+        return errors;
     }
 
     private static Map<String, Object> ruleParams(Rule rule) {

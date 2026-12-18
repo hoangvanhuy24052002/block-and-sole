@@ -91,6 +91,19 @@ class CartController {
         return ok(carts.removeCoupon(owner(request, response, false)));
     }
 
+    /** Points to spend on the bag (signed-in rewards members). */
+    @PutMapping("/reward")
+    ResponseEntity<CartView> setReward(@Valid @RequestBody CartApi.RewardRequest body, HttpServletRequest request,
+                                       HttpServletResponse response) {
+        return ok(carts.setReward(owner(request, response, false), body.points()));
+    }
+
+    @DeleteMapping("/reward")
+    ResponseEntity<CartView> removeReward(HttpServletRequest request, HttpServletResponse response) {
+        CartOwner owner = owner(request, response, false);
+        return ok(owner.userId() == null ? carts.get(owner) : carts.setReward(owner, 0));
+    }
+
     /** Delivery and tax for a province (and STANDARD or EXPRESS delivery) before checkout. */
     @GetMapping("/estimate")
     ResponseEntity<EstimateView> estimate(@RequestParam String province,

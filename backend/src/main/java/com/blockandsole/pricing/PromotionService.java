@@ -19,6 +19,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class PromotionService {
 
+    /** A level column as its rank (0 Starter to 3 Elite Collector), for SQL. */
+    public static String levelRank(String column) {
+        return "(CASE " + column + " WHEN 'STARTER' THEN 0 WHEN 'STREET' THEN 1 WHEN 'GOLD' THEN 2 WHEN 'ELITE' THEN 3 END)";
+    }
+
     private final JdbcClient jdbc;
     private final Clock clock;
 
@@ -27,17 +32,25 @@ public class PromotionService {
         this.clock = clock;
     }
 
+    /**
+     * {@code member}: signed in. {@code rank}: the customer's rewards level (0 Starter to 3 Elite Collector), -1 for
+     * none. A promotion kept for a level needs that level or higher; one with early access opens at
+     * {@code early_starts_at} for its early level and up (D80).
+     */
     @Transactional(readOnly = true)
-    public List<CouponRule> running(boolean member) {
+    public List<CouponRule> running(boolean member, int rank) {
         Map<Long, List<Target>> targets = new HashMap<>();
         List<Object[]> rows = jdbc.sql("""
                         SELECT id, name, type, value, buy_quantity, get_quantity, min_spend, include_releases
                         FROM promotion
-                        WHERE active AND (starts_at IS NULL OR starts_at <= :now) AND (ends_at IS NULL OR ends_at > :now)
+                        WHERE active AND (ends_at IS NULL OR ends_at > :now)
+                          AND (starts_at IS NULL OR starts_at <= :now
+                               OR (early_starts_at <= :now AND %s <= :rank))
                           AND (:member OR NOT members_only)
+                          AND (min_level IS NULL OR %s <= :rank)
                         ORDER BY id
-                        """)
-                .param("now", Timestamp.from(clock.instant())).param("member", member)
+                        """.formatted(levelRank("early_level"), levelRank("min_level")))
+                .param("now", Timestamp.from(clock.instant())).param("member", member).param("rank", rank)
                 .query((rs, n) -> new Object[] {rs.getLong("id"), rs.getString("name"), rs.getString("type"),
                         rs.getBigDecimal("value"), rs.getObject("buy_quantity"), rs.getObject("get_quantity"),
                         rs.getBigDecimal("min_spend"), rs.getBoolean("include_releases")})

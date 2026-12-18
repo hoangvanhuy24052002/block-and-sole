@@ -33,7 +33,8 @@ public final class ReviewApi {
      */
     public record ReviewView(long id, int rating, String title, String body, String fit, String size, String author,
                              boolean verifiedPurchase, boolean demo, int helpfulCount, boolean votedHelpful,
-                             boolean mine, Instant createdAt, boolean edited, List<PhotoView> photos) {
+                             boolean mine, Instant createdAt, boolean edited, List<PhotoView> photos,
+                             boolean rewarded) {
     }
 
     public record StarCount(int stars, int count) {

@@ -12,6 +12,7 @@ import { AdminPageHeader, FormAlert, LoadError, Pagination, Panel } from '@/feat
 import { formatDateTime } from '@/features/admin/format';
 import { orderErrorMessage, orderTone, paymentTone } from '@/features/admin/orders/options';
 import type { OrderStatus, PaymentStatus } from '@/features/admin/orders/types';
+import { CustomerRewards } from '@/features/admin/people/CustomerRewards';
 import { useCustomer, useCustomerAction, useCustomers } from '@/features/admin/people/queries';
 import type { CustomerStatus, CustomerView } from '@/features/admin/people/types';
 import { formatMoney } from '@/features/admin/products/options';
@@ -214,6 +215,7 @@ function Customer({ view }: { view: CustomerView }) {
             {view.phone && <p>{view.phone}</p>}
             <p className="text-steel">{t('admin.customers.joinedOn', { when: formatDateTime(view.createdAt) })}</p>
           </Panel>
+          <CustomerRewards id={view.id} name={`${view.firstName} ${view.lastName}`} />
           <CustomerNotes view={view} />
         </div>
       </div>

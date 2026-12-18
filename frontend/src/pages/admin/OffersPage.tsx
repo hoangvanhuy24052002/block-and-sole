@@ -24,6 +24,7 @@ import type {
 import { fromLocalInput, toLocalInput } from '@/features/admin/products/options';
 import { applyServerErrors } from '@/features/auth/formErrors';
 import { formatPrice } from '@/features/catalog/format';
+import { LEVELS as REWARD_LEVELS } from '@/features/rewards/types';
 
 const STATUS_TONES: Record<OfferStatus, BadgeTone> = {
   LIVE: 'success', SCHEDULED: 'accent', PAUSED: 'neutral', ENDED: 'neutral', USED_UP: 'dark',
@@ -270,9 +271,17 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
     firstOrderOnly: z.boolean(),
     stackable: z.boolean(),
     membersOnly: z.boolean(),
+    minLevel: z.enum(['', 'STARTER', 'STREET', 'GOLD', 'ELITE']),
+    earlyLevel: z.enum(['', 'STARTER', 'STREET', 'GOLD', 'ELITE']),
+    earlyStartsAt: z.string(),
     includeReleases: z.boolean(),
     active: z.boolean(),
   }).superRefine((v, ctx) => {
+    if (!coupons && (v.earlyLevel === '') !== (v.earlyStartsAt === '')) {
+      ctx.addIssue({ code: 'custom', path: [v.earlyLevel === '' ? 'earlyLevel' : 'earlyStartsAt'], message: t('admin.offers.earlyBoth') });
+    } else if (!coupons && v.earlyStartsAt && (!v.startsAt || new Date(v.earlyStartsAt) >= new Date(v.startsAt))) {
+      ctx.addIssue({ code: 'custom', path: ['earlyStartsAt'], message: t('admin.offers.earlyBefore') });
+    }
     if (v.type === 'PERCENT' || v.type === 'BUY_X_GET_Y') {
       const n = Number(v.value);
       if (!/^\d{1,3}(\.\d{1,2})?$/.test(v.value) || n < 1 || n > 100) {
@@ -309,6 +318,9 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
       firstOrderOnly: coupon?.firstOrderOnly ?? false,
       stackable: coupon?.stackable ?? false,
       membersOnly: offer?.membersOnly ?? false,
+      minLevel: offer?.minLevel ?? '',
+      earlyLevel: promotion?.earlyLevel ?? '',
+      earlyStartsAt: toLocalInput(promotion?.earlyStartsAt),
       includeReleases: offer?.includeReleases ?? false,
       active: offer?.active ?? true,
     },
@@ -327,6 +339,7 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
       endsAt: fromLocalInput(v.endsAt) ?? undefined,
       minSpend: toNumber(v.minSpend),
       membersOnly: v.membersOnly,
+      minLevel: v.minLevel === '' ? undefined : v.minLevel,
       includeReleases: v.includeReleases,
       active: v.active,
       targets: targets.map(({ type: targetType, id, excluded }) => ({ type: targetType, id, excluded })),
@@ -345,14 +358,18 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
         if (!offer) void navigate(`/admin/coupons/${saved.id}`, { replace: true });
       } else {
         const saved = await savePromotion.mutateAsync({
-          id: offer?.id, input: { ...common, name: v.name.trim(), description: v.description.trim() || undefined },
+          id: offer?.id,
+          input: {
+            ...common, name: v.name.trim(), description: v.description.trim() || undefined,
+            earlyLevel: v.earlyLevel === '' ? undefined : v.earlyLevel, earlyStartsAt: fromLocalInput(v.earlyStartsAt) ?? undefined,
+          },
         });
         toast.success(t('admin.offers.promotions.saved', { name: saved.name }));
         if (!offer) void navigate(`/admin/promotions/${saved.id}`, { replace: true });
       }
     } catch (error) {
       const fields = ['code', 'name', 'description', 'value', 'buyQuantity', 'getQuantity', 'endsAt', 'minSpend',
-        'totalLimit', 'perCustomerLimit'] as const;
+        'totalLimit', 'perCustomerLimit', 'minLevel', 'earlyLevel', 'earlyStartsAt'] as const;
       const message = applyServerErrors(t, error, setError, fields);
       setFormError(message === null ? null : saveErrorMessage(t, error));
     }
@@ -403,6 +420,14 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
             <TextField label={t('admin.offers.startsAt')} type="datetime-local" error={e.startsAt?.message} {...register('startsAt')} />
             <TextField label={t('admin.offers.endsAt')} type="datetime-local" error={e.endsAt?.message} {...register('endsAt')} />
           </div>
+          {!coupons && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <SelectField label={t('admin.offers.earlyLevel')} hint={t('admin.offers.earlyLevelHint')} error={e.earlyLevel?.message}
+                {...register('earlyLevel')} options={[{ value: '', label: t('admin.offers.noEarly') },
+                  ...REWARD_LEVELS.filter((l) => l !== 'STARTER').map((value) => ({ value, label: t('admin.offers.levelAndUp', { level: t(`admin.rewards.levels.${value}`) }) }))]} />
+              <TextField label={t('admin.offers.earlyStartsAt')} type="datetime-local" error={e.earlyStartsAt?.message} {...register('earlyStartsAt')} />
+            </div>
+          )}
         </Panel>
 
         <TargetPicker targets={targets} onChange={setTargets} />
@@ -420,6 +445,9 @@ function OfferForm({ kind, offer }: { kind: OfferKind; offer?: CouponView | Prom
           )}
           <Checkbox label={t('admin.offers.activeLabel')} {...register('active')} />
           <Checkbox label={t('admin.offers.membersOnlyLabel')} {...register('membersOnly')} />
+          <SelectField label={t('admin.offers.minLevel')} hint={t('admin.offers.minLevelHint')} error={e.minLevel?.message}
+            {...register('minLevel')} options={[{ value: '', label: t('admin.offers.anyone') },
+              ...REWARD_LEVELS.map((value) => ({ value, label: t('admin.offers.levelAndUp', { level: t(`admin.rewards.levels.${value}`) }) }))]} />
           <Checkbox label={t('admin.offers.includeReleasesLabel')} {...register('includeReleases')} />
           {coupons && (
             <>

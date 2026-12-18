@@ -7,6 +7,8 @@ import { toast } from '@/components/ui/toast-store';
 import { ApiError } from '@/lib/api';
 import { formatPrice } from '@/features/catalog/format';
 import { PROVINCES } from '@/features/account/types';
+import { RewardBox } from '@/features/rewards/RewardBox';
+import { formatPoints } from '@/features/rewards/format';
 import { useApplyCoupon, useEstimate, useRemoveCoupon } from './queries';
 import type { CartView, CouponView } from './types';
 import { bagErrorMessage } from './errors';
@@ -62,8 +64,13 @@ export function BagSummary({ cart }: { cart: CartView }) {
         {discountActive && cart.couponDiscount > 0 && (
           <Row label={t('bag.coupon.discount', { code: coupon.code })} value={`−${formatPrice(cart.couponDiscount)}`} tone="sale" />
         )}
+        {cart.reward && cart.reward.points > 0 && (
+          <Row label={t('rewards.line', { points: formatPoints(cart.reward.points) })} value={`−${formatPrice(cart.reward.discount)}`} tone="sale" />
+        )}
         <Row label={t('bag.delivery.standard')}
-          value={cart.shipping === 0 ? t('bag.delivery.free') : formatPrice(cart.shipping)} />
+          value={cart.shipping === 0
+            ? (cart.reward?.freeShipping ? t('rewards.freeDelivery') : t('bag.delivery.free'))
+            : formatPrice(cart.shipping)} />
         {est && est.taxes.map((tax) => (
           <Row key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
         ))}
@@ -89,6 +96,7 @@ export function BagSummary({ cart }: { cart: CartView }) {
       />
       {estimate.isError && <p role="alert" className="text-sm text-brick">{bagErrorMessage(t, estimate.error)}</p>}
       <CouponBox coupon={coupon} />
+      {cart.reward && <RewardBox reward={cart.reward} />}
     </div>
   );
 }

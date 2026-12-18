@@ -96,7 +96,7 @@ const BAG: CartView = {
   maxLines: 50, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 0, freeShippingRemaining: 0, estimatedTotal: 120,
 };
 const CHECKOUT_OPTIONS: OptionsView = { paymentsAvailable: false, standardPrice: 9.99, freeThreshold: 99, expressPrice: 19.99, stores: [] };
-const QUOTE: QuoteView = { subtotal: 120, discount: 0, couponDiscount: 0, shipping: 0, shippingDiscount: 9.99,
+const QUOTE: QuoteView = { subtotal: 120, discount: 0, couponDiscount: 0, rewardPoints: 0, rewardDiscount: 0, shippingPerk: false, shipping: 0, shippingDiscount: 9.99,
   taxes: [{ type: 'HST', rate: 0.13, amount: 15.6 }], tax: 15.6, total: 135.6, taxProvince: 'ON', amountDue: 135.6 };
 
 describe('paying with a gift card at checkout', () => {

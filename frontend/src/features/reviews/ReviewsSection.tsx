@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Camera, Flag, ShieldCheck, ThumbsUp, Trash2, X } from 'lucide-react';
+import { Award, Camera, Flag, ShieldCheck, ThumbsUp, Trash2, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button, IconButton } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/buttonStyles';
@@ -188,6 +188,11 @@ function ReviewItem({ review: r, slug, signedIn, onEdit }: { review: Review; slu
         {r.verifiedPurchase && (
           <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-moss">
             <ShieldCheck aria-hidden="true" className="size-4" />{t('reviews.verified')}
+          </span>
+        )}
+        {r.rewarded && (
+          <span className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-steel">
+            <Award aria-hidden="true" className="size-4" />{t('reviews.rewarded')}
           </span>
         )}
         {r.demo && <Badge>{t('reviews.demo')}</Badge>}

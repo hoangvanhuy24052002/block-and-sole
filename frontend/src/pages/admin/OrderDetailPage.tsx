@@ -253,9 +253,12 @@ function ItemsPanel({ order }: { order: AdminOrder }) {
         {order.promotionName && (order.promotionDiscount ?? 0) > 0 && (
           <Row label={t('admin.orders.promotion', { name: order.promotionName })} value={`−${formatMoney(order.promotionDiscount ?? 0)}`} />
         )}
-        {Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100 > 0 && (
+        {Math.round((order.discount - (order.promotionDiscount ?? 0) - order.rewardDiscount) * 100) / 100 > 0 && (
           <Row label={order.couponCode ? t('admin.orders.discountCode', { code: order.couponCode }) : t('admin.orders.discount')}
-            value={`−${formatMoney(Math.round((order.discount - (order.promotionDiscount ?? 0)) * 100) / 100)}`} />
+            value={`−${formatMoney(Math.round((order.discount - (order.promotionDiscount ?? 0) - order.rewardDiscount) * 100) / 100)}`} />
+        )}
+        {order.rewardPoints > 0 && (
+          <Row label={t('admin.orders.rewardPoints', { points: order.rewardPoints.toLocaleString('en-CA') })} value={`−${formatMoney(order.rewardDiscount)}`} />
         )}
         <Row label={t('admin.orders.shipping')} value={order.shipping > 0 ? formatMoney(order.shipping) : t('admin.orders.free')} />
         {order.taxes.map((tax) => (
@@ -263,6 +266,9 @@ function ItemsPanel({ order }: { order: AdminOrder }) {
             value={formatMoney(tax.amount)} />
         ))}
         <Row label={t('admin.orders.total')} value={formatMoney(order.total)} strong />
+        {order.pointsEarned !== undefined && (
+          <Row label={t('admin.orders.pointsEarned')} value={order.pointsEarned.toLocaleString('en-CA')} />
+        )}
         {order.giftCardAmount > 0 && (
           <>
             <Row label={t('admin.orders.giftCard', { last4: order.giftCardLast4 ?? '' })} value={formatMoney(order.giftCardAmount)} />

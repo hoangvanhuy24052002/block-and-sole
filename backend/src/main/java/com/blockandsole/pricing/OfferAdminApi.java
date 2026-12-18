@@ -16,7 +16,8 @@ import java.util.List;
 /**
  * Admin screens for coupons and automatic promotions (spec sections 12 and 14). Both share the same rules:
  * a type (PERCENT, FIXED, FREE_SHIPPING, BUY_X_GET_Y), dates, minimum spend, members-only and items they
- * apply to or never apply to.
+ * apply to or never apply to. Either can be kept for a rewards level and up; a promotion can open early for a
+ * level and up (D80).
  */
 public final class OfferAdminApi {
 
@@ -24,6 +25,8 @@ public final class OfferAdminApi {
     }
 
     public static final String TYPES = "PERCENT|FIXED|FREE_SHIPPING|BUY_X_GET_Y";
+    /** Rewards levels an offer can be kept for (D80). */
+    public static final String LEVELS = "STARTER|STREET|GOLD|ELITE";
 
     public record TargetInput(@NotNull @Pattern(regexp = "PRODUCT|BRAND|CATEGORY") String type, @NotNull Long id,
                               boolean excluded) {
@@ -51,7 +54,8 @@ public final class OfferAdminApi {
             boolean stackable,
             boolean active,
             @NotNull @Size(max = 50) List<@Valid TargetInput> targets,
-            Long version) {
+            Long version,
+            @Pattern(regexp = LEVELS) String minLevel) {
     }
 
     public record PromotionInput(
@@ -68,7 +72,10 @@ public final class OfferAdminApi {
             boolean includeReleases,
             boolean active,
             @NotNull @Size(max = 50) List<@Valid TargetInput> targets,
-            Long version) {
+            Long version,
+            @Pattern(regexp = LEVELS) String minLevel,
+            @Pattern(regexp = LEVELS) String earlyLevel,
+            Instant earlyStartsAt) {
     }
 
     /**
@@ -90,14 +97,14 @@ public final class OfferAdminApi {
                              Integer totalLimit, Integer perCustomerLimit, BigDecimal minSpend, boolean firstOrderOnly,
                              boolean membersOnly, boolean includeReleases, boolean stackable, boolean active,
                              int timesUsed, long paidUses, String status, List<TargetView> targets, boolean deletable,
-                             long version) {
+                             long version, String minLevel) {
     }
 
     public record PromotionView(long id, String name, String description, String type, BigDecimal value,
                                 Integer buyQuantity, Integer getQuantity, Instant startsAt, Instant endsAt,
                                 BigDecimal minSpend, boolean membersOnly, boolean includeReleases, boolean active,
                                 long paidUses, BigDecimal discountGiven, String status, List<TargetView> targets,
-                                boolean deletable, long version) {
+                                boolean deletable, long version, String minLevel, String earlyLevel, Instant earlyStartsAt) {
     }
 
     /** A product, brand or category to pick as a target. */

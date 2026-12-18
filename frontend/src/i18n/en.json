@@ -15,7 +15,11 @@
   },
   "home": {
     "title": "Sneakers and footwear for Canada",
-    "viewAll": "View all"
+    "viewAll": "View all",
+    "rewards": {
+      "mine": "See my points",
+      "learn": "How Rewards works"
+    }
   },
   "footer": {
     "contact": "Questions? Email us at",
@@ -372,7 +376,8 @@
       "orders": "Orders",
       "reviews": "Reviews",
       "admin": "Admin",
-      "returns": "Returns"
+      "returns": "Returns",
+      "rewards": "Rewards"
     },
     "profile": {
       "title": "Profile",
@@ -590,7 +595,8 @@
         "USED_UP": "This code has been fully used.",
         "SIGN_IN_REQUIRED": "Sign in to use this code.",
         "LIMIT_REACHED": "You’ve already used this code.",
-        "BETTER_OFFER": "Your bag already gets a better offer that can’t be combined with this code."
+        "BETTER_OFFER": "Your bag already gets a better offer that can’t be combined with this code.",
+        "LEVEL_REQUIRED": "This code is for a higher Block & Sole Rewards level."
       }
     },
     "checkout": "Checkout",
@@ -861,7 +867,8 @@
       "delete": "Delete review",
       "deleteConfirm": "Delete for good?",
       "deleteYes": "Delete"
-    }
+    },
+    "rewarded": "Points given"
   },
   "help": {
     "faqTitle": "Frequently asked questions",
@@ -1016,6 +1023,96 @@
       "exchangeNote": "Exchanges are free and the price stays the same. Your new size ships once we receive the pair you send back.",
       "submitReturn": "Send return request",
       "submitExchange": "Send exchange request"
+    }
+  },
+  "rewards": {
+    "title": "Block & Sole Rewards",
+    "eyebrow": "Rewards",
+    "mine": "My rewards",
+    "intro": "Earn points on every pair, move up a level as you shop, and spend points on your next order. Joining is free with an account.",
+    "join": "Create an account",
+    "signIn": "Sign in",
+    "seeMine": "See my points",
+    "levelsTitle": "Levels",
+    "levelsIntro": "Your level follows what you spent in the last 12 months. Each level keeps the benefits of the ones below it.",
+    "yourLevel": "Your level",
+    "spendToReach": "Spend {{amount}} in 12 months",
+    "joinLevel": "Where every member starts",
+    "levelShort": {
+      "STARTER": "Starter",
+      "STREET": "Street",
+      "GOLD": "Gold",
+      "ELITE": "Elite"
+    },
+    "benefit": {
+      "points_one": "{{count}} point per $1 spent",
+      "points_other": "{{count}} points per $1 spent",
+      "birthday": "{{points}} points in your birthday month",
+      "offers": "Member offers",
+      "freeStandard": "Free standard delivery on every order",
+      "freeExpress": "Free standard and express delivery on every order",
+      "earlySales": "Early access to sales"
+    },
+    "how": {
+      "title": "How it works",
+      "earnTitle": "Earn",
+      "earn": "Points are added when your order is delivered or picked up, on what you paid for the items after discounts. Tax and delivery don’t earn points. If you return something, its points come off.",
+      "spendTitle": "Spend",
+      "spend": "{{points}} points take {{amount}} off your order, before tax. Points can pay up to {{percent}}% of the items in your bag.",
+      "bonusTitle": "Bonus points",
+      "bonus": "{{signup}} points when you confirm your email, {{review}} points for reviewing a pair you bought (up to {{limit}} a month), and {{birthday}} points in your birthday month.",
+      "keepTitle": "Keeping your points",
+      "keep": "Points stay as long as you earn or spend some at least once every {{months}} months."
+    },
+    "mineIntro": "Your level, points and what changed them.",
+    "howLink": "How Rewards works",
+    "level": "Level",
+    "points": "Points",
+    "worth": "Worth {{amount}} off",
+    "spend12": "Spent in the last 12 months",
+    "toNext": "{{amount}} more to reach {{level}}",
+    "topLevel": "You’re at the top level.",
+    "progress": "Your progress",
+    "levelRolls": "Spend older than 12 months stops counting, so your level can go down as well as up.",
+    "grid": {
+      "label": "Spend toward the top level",
+      "value": "{{spend}} spent in 12 months, level {{level}}"
+    },
+    "expires": "Your points expire on {{date}} unless you earn or spend some before then ({{months}} months without activity).",
+    "addBirthday": "Add your date of birth to get {{points}} points in your birthday month.",
+    "addBirthdayLink": "Add it to your profile",
+    "history": "Points history",
+    "emptyTitle": "No points yet",
+    "emptyBody": "Points appear here once an order is delivered or picked up.",
+    "shop": "Start shopping",
+    "pagination": "Points history pages",
+    "balanceAfter": "Balance {{points}}",
+    "kind": {
+      "EARN": "Points earned",
+      "EARN_REVERSAL": "Points taken back after a refund",
+      "REDEEM": "Points spent",
+      "REDEEM_RETURN": "Points given back",
+      "SIGNUP": "Welcome bonus",
+      "BIRTHDAY": "Birthday bonus",
+      "REVIEW": "Review bonus",
+      "ADJUST": "Adjustment by our team",
+      "EXPIRE": "Points expired"
+    },
+    "line": "Rewards ({{points}} points)",
+    "freeDelivery": "Free (Rewards)",
+    "earnedOnOrder": "This order earned {{points}} Rewards points.",
+    "bag": {
+      "title": "Block & Sole Rewards",
+      "balance": "You have {{points}} points.",
+      "details": "See details",
+      "use": "Points to use",
+      "none": "Don’t use points",
+      "option": "{{points}} points (−{{amount}})",
+      "hint": "Every {{points}} points take {{amount}} off, before tax.",
+      "notEnough": "Collect {{points}} points to take {{amount}} off an order.",
+      "applied": "{{points}} points will come off your order.",
+      "removed": "Points removed from your bag.",
+      "reduced": "Your bag can take {{points}} of the {{requested}} points you chose."
     }
   }
 }

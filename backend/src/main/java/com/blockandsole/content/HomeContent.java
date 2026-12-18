@@ -8,8 +8,8 @@ import java.util.List;
 /**
  * Homepage data. {@code sections} is the page in order: campaign blocks (HERO, EDITORIAL, BANNER) and the
  * product rails (NEW_ARRIVALS, CATEGORIES, TRENDING, UPCOMING, BRANDS, SALE), whose products are in the lists
- * below; a rail's {@code headline} is its title and {@code body} its intro. Rewards (Phase 12) and newsletter
- * (Phase 15) join later.
+ * below; a rail's {@code headline} is its title and {@code body} its intro. REWARDS is the rewards invitation
+ * (Phase 12): its headline and body only; the storefront reads the program itself. Newsletter (Phase 15) joins later.
  */
 public record HomeContent(List<Section> sections, List<ProductCard> newArrivals, List<ProductCard> trending,
                           List<ProductCard> upcoming, List<ProductCard> sale, List<CategoryTile> categories,

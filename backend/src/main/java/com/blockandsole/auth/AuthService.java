@@ -9,6 +9,7 @@ import com.blockandsole.auth.AuthApi.UserView;
 import com.blockandsole.auth.MfaService.MfaState;
 import com.blockandsole.auth.TokenService.Purpose;
 import com.blockandsole.auth.TokenService.ValidToken;
+import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
@@ -70,12 +71,14 @@ public class AuthService {
     private final JdbcClient jdbc;
     private final MfaService mfa;
     private final Clock clock;
+    private final RewardsService rewards;
     /** Compared against when the email is unknown, so both cases take the same time. */
     private final String dummyHash;
 
     AuthService(UserRepository users, PasswordEncoder encoder, PasswordPolicy policy, TokenService tokens,
                 AuthorityService authorities, SessionManager sessions, AccountMailer mailer, RateLimiter limiter,
-                AuthProperties properties, JdbcClient jdbc, MfaService mfa, Clock clock) {
+                AuthProperties properties, JdbcClient jdbc, MfaService mfa, Clock clock, RewardsService rewards) {
+        this.rewards = rewards;
         this.users = users;
         this.encoder = encoder;
         this.policy = policy;
@@ -191,8 +194,13 @@ public class AuthService {
     public SessionView verifyEmail(String rawToken, HttpServletRequest request, HttpServletResponse response) {
         ValidToken token = tokens.findValid(rawToken, Purpose.VERIFY_EMAIL).orElseThrow(AuthService::linkInvalid);
         User user = users.findById(token.userId()).orElseThrow(AuthService::linkInvalid);
+        boolean first = !user.emailVerified();
         user.markEmailVerified(clock.instant());
         tokens.retireAll(user.id(), Purpose.VERIFY_EMAIL);
+        if (first) {
+            // Rewards: the sign-up bonus, and earlier guest orders with this email join the account (D79).
+            rewards.welcome(user.id(), user.email());
+        }
         log.info("Account {} verified its email", user.id());
 
         // If this browser is signed in as the same user, unlock the verified-only permissions now.

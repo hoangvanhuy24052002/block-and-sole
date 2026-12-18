@@ -49,7 +49,22 @@ public final class CartApi {
                            BigDecimal savings, String currency, boolean readyForCheckout, String notice,
                            int maxQuantity, int maxLines, CouponView coupon, BigDecimal discount, BigDecimal shipping,
                            BigDecimal shippingDiscount, BigDecimal freeShippingRemaining, BigDecimal estimatedTotal,
-                           PromotionView promotion, BigDecimal couponDiscount) {
+                           PromotionView promotion, BigDecimal couponDiscount, RewardView reward) {
+    }
+
+    /**
+     * Points on the bag (rewards members only; null for guests). {@code requested} is what the customer chose,
+     * {@code points} what the bag takes now ({@code discount} off), {@code maxPoints} the most it can take
+     * (the balance and the share of the merchandise points may pay). Points go in steps of {@code stepPoints},
+     * each worth {@code stepValue}. {@code freeShipping}: the level made standard delivery free.
+     */
+    public record RewardView(String level, int balance, int requested, int points, BigDecimal discount, int maxPoints,
+                             int stepPoints, BigDecimal stepValue, boolean freeShipping) {
+    }
+
+    /** Points to spend on the bag; 0 for none. */
+    public record RewardRequest(@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0)
+                                @jakarta.validation.constraints.Max(1_000_000) Integer points) {
     }
 
     /** The automatic promotion on the bag. {@code discount} is zero for a free-delivery offer. */
@@ -76,6 +91,6 @@ public final class CartApi {
     public record EstimateView(String province, String delivery, BigDecimal subtotal, BigDecimal discount,
                                BigDecimal shipping, BigDecimal shippingDiscount, List<TaxView> taxes, BigDecimal tax,
                                BigDecimal total, BigDecimal freeShippingRemaining, PromotionView promotion,
-                               BigDecimal couponDiscount) {
+                               BigDecimal couponDiscount, BigDecimal rewardDiscount, boolean shippingPerk) {
     }
 }
