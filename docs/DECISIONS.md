@@ -154,7 +154,11 @@ Available = `on_hand - reserved`, per variant and location; the database refuses
 - Native mobile app
 
 ## SEO limits of client-side rendering
-The storefront is a client-rendered SPA. Crawlers that do not run JavaScript see only the shell. Product structured data, titles and canonical URLs are set client-side (Phase 2 and Phase 16). If organic search matters at launch, options are prerendering product and category pages at build or deploy time, or React Router framework mode with server rendering. Decide in Phase 16.
+The storefront is a client-rendered SPA. Decided in Phase 16b (D115, D123): the server fills in each address's head (title, description, canonical, English and French alternates, Open Graph tags and product structured data), so crawlers and link previews that do not run JavaScript see them. What remains true:
+- The page body is still empty until JavaScript runs. Crawlers that do not run it (most link previews, some search engines) index the tags but not the text, the product grid or the reviews. Google runs JavaScript, but later and not always.
+- Unknown and removed addresses answer 200 with `noindex` and "Page not found", not a real 404 ("soft 404"). Old product, brand and category addresses lead to the new ones with a canonical link and an instant refresh in the head, and in the page itself, not a real 301.
+- Filters and sort are not separate pages for crawlers: their canonical is the plain list address.
+- If organic search becomes important, the next step is prerendering or server rendering (React Router framework mode), which would also give real 404 and 301 answers.
 
 ## D38. Orders and their statuses (Phase 5b)
 - An order copies everything it needs (names, sizes, prices, discounts, taxes, address) so later catalogue or price changes never alter it. Totals are checked in the database: total = subtotal - discount + delivery + tax.
@@ -550,3 +554,36 @@ Store locator, support tickets, in-app notifications and notification preference
 
 ## D118. Consent history stays append-only, with one exception (Phase 16a)
 - Deleting an account may cut a consent event's link to the subscriber and replace its address with `sha256:` and the hash. The database trigger refuses every other change, as before (D101, D108, D113).
+
+## D119. Content Security Policy: an allow-list (Phase 16b)
+- Owner's choice: only the shop's own scripts and Stripe's (`js.stripe.com` for scripts and frames, `api.stripe.com` for requests, `hooks.stripe.com` for 3-D Secure frames); no inline scripts; images from the shop and Cloudinary. The same policy comes from nginx (the site) and the API. Nonces were not chosen: they would mean rewriting `index.html` on every request.
+
+## D120. Dependency checks without new tools (Phase 16b)
+- Owner's choice: `npm audit` for the frontend (it sends the package list to the npm registry; nothing is installed) and a hand review of backend libraries against the set Spring Boot manages. The OWASP dependency-check plugin was not added (large download and an NVD key).
+
+## D121. Main bundle under 500 kB (Phase 16b)
+- Owner's choice: split rarely used routes and large libraries into their own chunks until Vite's 500 kB warning goes away. Pages people open first (home, lists, product, bag) stay in the first load.
+
+## D122. Speed measured in Playwright (Phase 16b)
+- Owner's choice: LCP, INP and CLS measured in the Playwright browser with a phone screen, a slowed CPU (4×) and a slow 4G network, on home, list, product, bag and checkout. No Lighthouse install. Results go in PROGRESS.
+
+## D123. How the page tags are filled in (Phase 16b)
+- `index.html` has a server-side include: nginx asks the API (`GET /api/v1/seo/head?path=…`, internal, without the visitor's cookies, 1 s connect and 2 s read timeouts) and puts the answer in the head; if the API does not answer, the default title stays. nginx also sets `<html lang>` from the address. `vite` and `vite preview` do the same locally (`frontend/seo-head.ts`).
+- Titles match what each page sets once it has loaded ("Page | Block & Sole"). Category titles come from one shared rule (`ProductListService.categoryTitle`). Private pages (account, checkout, bag, sign-in, links from emails, search, admin) get `noindex` and are listed in `robots.txt`.
+- The language comes from the address (`/fr/…`), never from the browser, so crawlers always get the same answer. Product data uses the first colour's photo and every colour as an offer (price in CAD, in stock, sold out or pre-order), plus the published review average.
+- Old slugs: a database trigger keeps every old product and brand slug and category path (`slug_redirect`, V24), whichever way it changes (including sub-categories that follow their department). A live item with the same address always wins; chains of renames lead to the newest address.
+- The tags the server added are removed once the visitor moves to another page (they describe the first address only).
+
+## D124. Security headers, logs and client addresses (Phase 16b)
+- The site's headers are written once (`frontend/security-headers.ts`) and generated into `nginx-security-headers.conf`, which every nginx location includes (a location with its own `add_header` would otherwise drop them); a test keeps the two in step. HSTS is sent always; browsers ignore it over plain HTTP.
+- API answers carry `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (they are data, never pages), plus frame, referrer and permissions headers.
+- Client addresses for rate limits: `server.forward-headers-strategy: native`, so `X-Forwarded-For` counts only when it comes from a private-network proxy (nginx). Before, any visitor could send the header and pick their own address. If the load balancer is not on a private network, Phase 17 lists it in `server.tomcat.remoteip.internal-proxies`.
+- Error text from mail servers and the database is masked before it is logged or saved (`LogSafe`: email addresses and the values in "Key (…)=(…)" messages).
+- Checked and unchanged: rate limits cover sign-in, password reset, coupons, gift card balance and redemption, order tracking, draws and the contact form; another customer's orders, addresses, returns and tickets answer 404 (tests in each module); signing in gives a new session id (`SecurityHardeningTest`); uploads keep the Phase 7 and 14 checks (JPEG, PNG or WebP told from the bytes, size, pixel and count limits, a full decode, and metadata such as GPS removed).
+- Dependencies: `npm audit` found nothing. Everything else in the backend comes from Spring Boot 3.5.16's managed set; the four libraries outside it (Stripe 34.2.0, PDFBox 3.0.8, TwelveMonkeys 3.15.3, springdoc 2.10.2) were reviewed by version only, not against an advisory database (D120), so Phase 17 should re-check them before launch. API docs stay off outside the dev profile; of the actuator only health answers (metrics and Prometheus are refused until Phase 17 sets up scraping), and nginx does not pass `/actuator` on.
+
+## D125. Speed work (Phase 16b)
+- Layout shifts: the main area is at least a screen tall, so the footer waits below the fold while a page loads; the product page's placeholder has the same boxes as the loaded page; fresh page loads restore their own scroll position, not the previous page's (React Router keyed every fresh load "default").
+- First load: `public/early.js` (outside the bundle, `async`) asks for the one answer the page's main content waits for (home content, the category's first page or the product) as soon as the page arrives; `api()` uses it once. Only one request, because a browser opens at most six connections per site over HTTP/1.1 and more would hold up the app's code. The product and bag pages are in the first download (D121). Preloading the fonts was tried and made things slower on slow 4G (fonts compete with the code), so it was left out.
+- nginx compresses code, styles and API answers (about a third of the size). A Redis outage now costs one 2 s timeout, then caches and rate limits skip Redis for 30 s (`RedisBreaker`) instead of waiting on every call.
+- Not done, for Phase 17 or later: HTTP/2 and Brotli at the load balancer, and server rendering if first-visit LCP on slow phones must reach 2.5 s (see PROGRESS for the numbers).

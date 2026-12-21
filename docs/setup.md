@@ -114,6 +114,11 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - French for admin content: each homepage section, FAQ entry, footer link, policy page, category and product has optional "French" fields in the admin. Empty ones show the English text.
 - Account → Privacy: "Download my data" (password again, 3 an hour) and "Delete my account" (password and the word DELETE; refused while an order or return is in progress, and for staff). The goodbye email lands in Mailpit.
 
+## Page tags, security headers and speed (local only)
+- What crawlers see: `curl http://localhost:5173/fr/men` shows the filled-in title, canonical and language links (the dev server fills them from the API like nginx does). `/sitemap.xml` and `/robots.txt` work on :5173 too.
+- The security headers (Content Security Policy and others) are not sent by the dev server, whose hot reload needs inline scripts. To check the real ones, build and run `npm run build && npx vite preview` (port 4173, proxies to the API on :8080), or the containers (`docker compose --profile app`).
+- Speed (D122): with the API running, build, start `npx vite preview`, then `BASE_URL=http://localhost:4173 npm run speed`. It loads home, a list, a product, the bag and checkout three times each on a throttled phone and prints LCP, INP and CLS (also in `test-results/speed.json`). `npm run e2e` leaves it out.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

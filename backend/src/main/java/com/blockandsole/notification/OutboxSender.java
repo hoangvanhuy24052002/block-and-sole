@@ -118,7 +118,8 @@ public class OutboxSender {
     private void markFailed(Claimed message, Exception error) {
         boolean giveUp = message.attempts() >= settings.maxAttempts();
         Duration delay = BACKOFF.get(Math.min(message.attempts() - 1, BACKOFF.size() - 1));
-        String reason = error.getClass().getSimpleName() + ": " + String.valueOf(error.getMessage());
+        // Mail servers quote addresses in errors: masked, both in the log and in last_error.
+        String reason = com.blockandsole.shared.error.LogSafe.of(error);
         // The id is enough to find the message; the recipient is personal data and stays out of logs.
         log.warn("Outbox message {} failed on attempt {}{}: {}", message.id(), message.attempts(),
                 giveUp ? " (giving up)" : "", reason);

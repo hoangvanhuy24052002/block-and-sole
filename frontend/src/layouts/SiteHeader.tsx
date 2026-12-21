@@ -117,7 +117,11 @@ export function SiteHeader() {
             <Wordmark tone="light" className={cn('w-auto transition-[height] duration-200', scrolled ? 'h-3 sm:h-3.5' : 'h-3 sm:h-4 lg:h-5')} />
           </Link>
           <div className="flex items-center justify-end sm:gap-1">
-            <LanguageSwitch className="hidden h-10 px-2 text-sm text-paper hover:bg-ink sm:inline-flex" />
+            {/* Hidden on phones (the menu and footer have it). On a wrapper: `cn` does not merge classes, so `hidden`
+                next to the switch's own `inline-flex` lost and the signed-in header overflowed 360 px. */}
+            <div className="hidden sm:flex">
+              <LanguageSwitch className="h-10 px-2 text-sm text-paper hover:bg-ink" />
+            </div>
             <Link to="/stores" aria-label={t('stores.headerLink')}
               className="hidden h-10 items-center gap-2 rounded-control px-1.5 text-sm font-semibold text-paper hover:bg-ink sm:inline-flex sm:px-2">
               <MapPin className="size-5" aria-hidden="true" />

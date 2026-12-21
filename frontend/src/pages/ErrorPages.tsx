@@ -1,8 +1,11 @@
-import { Link, isRouteErrorResponse, useRouteError } from 'react-router';
+import { useEffect } from 'react';
+import { Link, isRouteErrorResponse, useNavigate, useRouteError } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { buttonClasses } from '@/components/ui/buttonStyles';
-import { ApiError } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
+import { lang } from '@/lib/locale';
 import { usePageTitle } from '@/lib/usePageTitle';
 
 function ErrorLayout({ code, title, body, requestId }: { code: string; title: string; body: string; requestId?: string | undefined }) {
@@ -24,8 +27,31 @@ function ErrorLayout({ code, title, body, requestId }: { code: string; title: st
   );
 }
 
+/** An old product, brand or category address (renamed since) leads to the new one (D48, D115). */
+function useMovedAddress() {
+  const navigate = useNavigate();
+  const path = window.location.pathname;
+  const moved = useQuery({
+    queryKey: ['seo-redirect', path],
+    queryFn: () => api<{ path: string }>(`/seo/redirect?path=${encodeURIComponent(path)}`),
+    enabled: /^\/(fr\/)?(products|brands)\/[^/]+$|^\/(fr\/)?[a-z0-9-]+(\/[a-z0-9-]+)?$/.test(path),
+    retry: false,
+    staleTime: Infinity,
+  });
+  const to = moved.data?.path;
+  useEffect(() => {
+    if (!to) return;
+    // The answer carries the /fr prefix; the router adds it itself.
+    const inRouter = lang() === 'fr' ? to.replace(/^\/fr(?=\/|$)/, '') || '/' : to;
+    navigate(inRouter + window.location.search, { replace: true });
+  }, [to, navigate]);
+  return moved.isPending && moved.fetchStatus !== 'idle';
+}
+
 export function NotFoundPage() {
   const { t } = useTranslation();
+  const checking = useMovedAddress();
+  if (checking) return null;
   return <ErrorLayout code="404" title={t('errors.notFoundTitle')} body={t('errors.notFoundBody')} />;
 }
 

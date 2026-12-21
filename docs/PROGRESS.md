@@ -256,24 +256,40 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Invoice labels and tax names (TPS, TVH, TVP, TVQ) in `InvoiceService`.
 - [ ] The switch reads "Passer en English" / "Switch to Français" for screen readers: check the French wording.
 
+### Phase 16b: security, speed, SEO, full end-to-end run ✅ (2026-12-21)
+- [x] Owner's choices (D119–D122): an allow-list Content Security Policy with Stripe's addresses and no inline scripts, sent by nginx and the API; `npm audit` plus a by-hand review of the Maven libraries; main bundle under 500 kB; speed measured in Playwright on a throttled phone
+- [x] Security (D124): CSP, HSTS, X-Frame-Options, nosniff, Referrer-Policy and Permissions-Policy on the site (one source, `security-headers.ts`, checked against the nginx file by a unit test) and on every API answer; only the actuator's health answers; client addresses from the proxy's header only (`forward-headers-strategy: native`); new session id at sign-in; error and outbox logs mask emails and database values (`LogSafe`); `npm audit` 0 vulnerabilities; rate limits confirmed on sign-in, reset, export, tracking, gift card balance and public forms; ownership checks confirmed on orders, addresses, returns and tickets
+- [x] Redis outage: after one failure, caches and rate limits skip Redis for 30 s (`RedisBreaker`), instead of up to ~4 s per call
+- [x] SEO (D115, D123): nginx fills each page's head from `/api/v1/seo/head` (title, description, canonical, en-CA/fr-CA/x-default language links, Open Graph, `noindex` on private pages, Product structured data with prices, stock and review average), with the plain title as fallback if the API is slow; `<html lang>` follows the address; `/sitemap.xml` (both languages) and `/robots.txt`; V24 remembers old product and brand slugs and category paths, and old addresses send people (and crawlers) to the new one. The limits of a page drawn in the browser are written down in DECISIONS
+- [x] Speed (D125): main bundle 587 kB → 211 kB (61 kB compressed) with React and the libraries in their own cached chunks; nginx now compresses (it did not before); the page's main request starts before the app loads (`early.js`); product and bag pages in the first download; no page jumps (footer pushed down while loading, product skeleton shaped like the page, a fresh page opens at the top)
+- [x] Speed on a throttled phone (412 × 915, 4× slower processor, slow 4G, production build, median of 3; `npm run speed`):
+
+| Page | LCP (target 2.5 s) | INP (target 200 ms) | CLS (target 0.1) |
+|---|---|---|---|
+| Home | 2.8 s (noisy: up to 3.5 s) | 112 ms | 0.007 |
+| Product list | 2.9 s | 120 ms | 0 |
+| Product | 2.7 s | 112 ms | 0.001 |
+| Bag | 1.4 s | 16 ms | 0 |
+| Checkout | 2.0 s | 32 ms | 0 |
+
+  Responsiveness and layout stability meet the targets everywhere. First visits to home, lists and products are still 0.2–0.4 s over 2.5 s for the largest paint: about 190 kB of compressed script still has to arrive and run on the slowed processor. Before this phase they were 3.3–3.6 s with layout shift up to 0.99. Next steps in D125 (HTTP/2 and Brotli in Phase 17, then prerendering)
+- [x] Full end-to-end run: all 49 Playwright tests pass (16a's note said 50; there were 49 then too), every phone screenshot exactly 360 px wide. Fixed on the way: the release test (a fresh page reused the previous page's scroll position); phone screenshots 10–90 px too wide, for four reasons: the screenshot was taken during the header's 200 ms height animation (the helper now waits for animations); the header's language switch showed on phones although meant to be hidden (`cn` joins classes without merging, and its own `inline-flex` beat `hidden`), pushing the bag icon off the edge for signed-in customers; on the admin stock page the cost card's amount stretched the card grid to 658 px; in the store hours editor screen-reader labels escaped the table's scroll box; the bag unit test now waits for the lines
+- [x] Fixed on the way: nginx filled every page as "Page not found" in English (inside index.html `$uri` is `/index.html`); Markdown cleaning for descriptions removed every `>`; the font preload made the first paint later on slow 4G and was taken out
+- [x] Tests: backend (3 new classes: security headers, session id and log masking; the Redis breaker; SEO tags, structured data, redirects, sitemap and robots); frontend unit 184 (security header parity, the head filler); Playwright 49 plus the speed run
+
 ## Launch
-- [ ] Phase 16b: security pass, performance, SEO (D115), full end-to-end run
 - [ ] Phase 17: Production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
-- [ ] Old shop addresses after a brand or category slug change are not redirected: Phase 16 (D48).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.
 - [ ] Hero and running campaign photos: replacements needed (the first picks showed Puma and Asics marks, D16). The sections show the block grid until then.
-- [ ] Main storefront bundle is ~570 kB (Vite warns above 500 kB; 512 kB before Phase 6, ~520 kB before 7a, ~523 kB before 7b, ~524 kB before 9, ~536 kB after 10a: footer and help content, ~541 kB after 10b: gift card routes and checkout field, ~546 kB after 11: return strings and routes, ~551 kB after 12: rewards strings, bag box and homepage section, ~558 kB after 13: release and draw panels, calendar route strings, ~570 kB after 14: store, support and notification strings and routes, ~582 kB after 15: footer sign-up, marketing strings, confirm and unsubscribe routes, ~587 kB after 16a: language switch and Privacy page; French strings load in their own chunk). The admin is in its own chunks; only its route table and menu link are in the main bundle. Split further before launch (Phase 16).
 - [ ] Direct signed uploads from the browser to Cloudinary (owner's choice in 7b: through the server for now; D51, D18).
-- [ ] Some full-page phone screenshots are 10–30 px wider than 360 with a blank strip on the right (account pages, bag, help); the pages themselves measure 360 px in the browser. Look at the screenshot helper in Phase 16.
 - [ ] Each Playwright support run leaves a test customer with one ticket, a closed guest ticket and two test administrators in the dev database; uploaded test images stay under backend/data/private/support.
 - [ ] Product images in the e2e journey are generated solid-colour PNGs; each run leaves one archived "E2E Shoe" product in the dev database (archived products are hidden from the shop and cannot be deleted once stocked).
 - [ ] Each Playwright fulfilment run leaves two test orders "BS-E…" (one delivered and partly refunded, one picked up), a customer "Riley Tester" and a disabled staff member "Sam Recruit" in the dev database; its refund tasks are marked failed so nothing reaches Stripe.
 - [ ] A box sent with "Other carrier" shows the carrier as "Carrier" in the admin and emails; a name field for other carriers is still open.
-- [ ] Redis outage adds up to ~4 s per cached call (2 s get + 2 s put timeouts). Add a short-circuit for repeated cache failures before launch (Phase 16).
 - [ ] Each Playwright gift card run leaves one issued gift card, one guest order paid by it and one test administrator in the dev database.
 - [ ] Gift card purchases with a real Stripe test payment are covered by backend tests with the fake provider only; try one by hand once Stripe test keys are in `.env` (setup.md).
 - [ ] Each Playwright returns run leaves one delivered test order "BS-R…" with a completed return and exchange, its free exchange order (confirmed, not shipped), a customer and a test administrator in the dev database; its refund task is marked failed so nothing reaches Stripe.
@@ -285,3 +301,6 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [ ] Campaign emails show product photos only when the product has a ready image; the dev catalogue has none yet, so product cards show text only until images are added.
 - [ ] Still English on French pages (D117): brand descriptions, product materials and spec values, and staff-written campaign text. French fields for them would be a later addition.
 - [ ] Each Playwright French run leaves two deleted test accounts (placeholders) and one French test customer in the dev database.
+- [ ] Speed: first visits to home, lists and products are 0.2–0.4 s over the 2.5 s target for the largest paint on a throttled phone (D125). Phase 17: HTTP/2 and Brotli on the real server, then measure again; prerendering if still over.
+- [ ] Phase 17: set the proxy addresses Spring trusts (`server.tomcat.remoteip.internal-proxies`) for the real host; re-check the Maven libraries for advisories before launch (only reviewed by version in 16b, D124); decide on metrics scraping before opening `/actuator/prometheus`.
+- [ ] SEO: crawlers that do not run JavaScript see the right head but an empty page body; unknown addresses answer 200 with `noindex`; old addresses use a refresh, not a 301 (D123). Prerendering or server rendering would close these.

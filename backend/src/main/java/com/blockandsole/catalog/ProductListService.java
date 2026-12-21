@@ -74,6 +74,18 @@ public class ProductListService {
     private final JdbcClient jdbc;
     private final ImageUrls images;
 
+    /**
+     * A category page's heading, also its title for crawlers (D115): "Men's Running" / "Course pour hommes", or the
+     * plain name where the department does not read as a person (kids, sneakers, clothing, accessories).
+     */
+    public static String categoryTitle(Lang l, String path, String parentName, String name) {
+        if (parentName == null || path.startsWith("kids/") || path.startsWith("sneakers/")
+                || path.startsWith("clothing/") || path.startsWith("accessories/")) {
+            return name;
+        }
+        return l.t(parentName + "'s " + name, name + " pour " + parentName.toLowerCase(l.locale()));
+    }
+
     public ProductListService(JdbcClient jdbc, ImageUrls images) {
         this.jdbc = jdbc;
         this.images = images;
@@ -304,14 +316,8 @@ public class ProductListService {
             }
             chain.forEach(c -> crumbs.add(new Crumb((String) c.get("name"), "/" + c.get("path"))));
             Map<String, Object> leaf = chain.getLast();
-            String title = chain.size() > 1
-                    ? l.t(chain.get(chain.size() - 2).get("name") + "'s " + leaf.get("name"),
-                            leaf.get("name") + " pour " + ((String) chain.get(chain.size() - 2).get("name")).toLowerCase(l.locale()))
-                    : (String) leaf.get("name");
-            if (f.category().startsWith("kids/") || f.category().startsWith("sneakers/")
-                    || f.category().startsWith("clothing/") || f.category().startsWith("accessories/")) {
-                title = (String) leaf.get("name");
-            }
+            String title = categoryTitle(l, f.category(),
+                    chain.size() > 1 ? (String) chain.get(chain.size() - 2).get("name") : null, (String) leaf.get("name"));
             return new ListHeading(title, (String) leaf.get("description"), crumbs);
         }
         if (f.collection() != null) {

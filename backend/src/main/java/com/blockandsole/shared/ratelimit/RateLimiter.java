@@ -1,5 +1,6 @@
 package com.blockandsole.shared.ratelimit;
 
+import com.blockandsole.shared.redis.RedisBreaker;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import java.nio.charset.StandardCharsets;
@@ -33,9 +34,11 @@ public class RateLimiter {
             """, Long.class);
 
     private final StringRedisTemplate redis;
+    private final RedisBreaker breaker;
 
-    public RateLimiter(StringRedisTemplate redis) {
+    public RateLimiter(StringRedisTemplate redis, RedisBreaker breaker) {
         this.redis = redis;
+        this.breaker = breaker;
     }
 
     /** One limit: at most {@code max} calls per {@code window} for each identifier. */
@@ -45,10 +48,15 @@ public class RateLimiter {
     /** Counts one call and returns {@code true} while the identifier is within the limit. */
     public boolean tryAcquire(Limit limit, String identifier) {
         String key = "bs:rl:" + limit.name() + ":" + sha256(identifier);
+        if (!breaker.allows()) {
+            return true; // Redis paused after a failure: fail open without waiting for a timeout
+        }
         try {
             Long count = redis.execute(INCREMENT, List.of(key), String.valueOf(limit.window().toMillis()));
+            breaker.succeeded();
             return count == null || count <= limit.max();
         } catch (RuntimeException e) {
+            breaker.failed("rate limit", e);
             log.warn("Rate limiter unavailable for '{}', allowing the request: {}", limit.name(), e.getMessage());
             return true;
         }
@@ -63,6 +71,9 @@ public class RateLimiter {
 
     /** Forgets the count for an identifier, for example after a successful sign-in. */
     public void reset(Limit limit, String identifier) {
+        if (!breaker.allows()) {
+            return;
+        }
         try {
             redis.delete("bs:rl:" + limit.name() + ":" + sha256(identifier));
         } catch (RuntimeException e) {

@@ -1,5 +1,7 @@
 package com.blockandsole.shared.config;
 
+import com.blockandsole.shared.redis.BreakerCacheWriter;
+import com.blockandsole.shared.redis.RedisBreaker;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.slf4j.Logger;
@@ -45,10 +47,13 @@ public class CacheConfig implements CachingConfigurer {
     @Bean
     RedisCacheManagerBuilderCustomizer redisCacheManagerCustomizer(RedisCacheConfiguration base, ObjectMapper objectMapper,
                                                                     List<CacheDefinition> definitions,
-                                                                    RedisConnectionFactory connectionFactory) {
+                                                                    RedisConnectionFactory connectionFactory,
+                                                                    RedisBreaker breaker) {
         return builder -> {
             // SCAN instead of KEYS when a whole cache is cleared, so Redis never blocks on a large keyspace.
-            builder.cacheWriter(RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(500)));
+            // Wrapped so a Redis outage costs one timeout, not one per call (RedisBreaker).
+            builder.cacheWriter(new BreakerCacheWriter(
+                    RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(500)), breaker));
             builder.transactionAware(); // evictions and puts run after the surrounding commit
             builder.disableCreateOnMissingCache(); // an undeclared cache is a bug, not a cache without expiry
             for (CacheDefinition d : definitions) {

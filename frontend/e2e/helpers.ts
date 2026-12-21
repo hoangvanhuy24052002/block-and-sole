@@ -17,6 +17,11 @@ export async function settle(page: Page) {
   await page.waitForLoadState('networkidle');
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
+  // Let transitions started by a resize finish (the header's height takes 200 ms, and until then the logo is still
+  // desktop-sized, so a phone screenshot came out 10-90 px wider than 360). Endless animations are skipped.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime ?? Infinity))
+    .map((a) => a.finished.catch(() => undefined))));
 }
 
 export async function expectAccessible(page: Page) {

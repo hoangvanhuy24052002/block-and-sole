@@ -17,6 +17,10 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.context.DelegatingSecurityContextRepository;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -48,6 +52,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    /** For JSON answers: nothing may load, nothing may frame them (D119). */
+    static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
 
     private final ObjectMapper objectMapper;
     private final AppProperties properties;
@@ -93,6 +100,15 @@ public class SecurityConfig {
                                 // One-click unsubscribe from mail apps (RFC 8058, D102): the key in the link is the proof.
                                 "/api/v1/email/one-click"))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                // Security headers (D119). API answers are data, never pages: a policy that allows nothing. The shop's
+                // own policy comes from nginx (frontend/security-headers.ts). HSTS is sent on HTTPS requests only.
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.deny())
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+                                new StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY))))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
@@ -111,6 +127,8 @@ public class SecurityConfig {
                                 "/api/v1/email/unsubscribe", "/api/v1/email/unsubscribe/lookup", "/api/v1/email/one-click").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/email/c/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
+                        // Page tags, sitemap and robots.txt for crawlers (D115).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/seo/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**",
                                 "/api/v1/orders/track", "/api/v1/orders/track/**", "/api/v1/gift-cards/**").permitAll()

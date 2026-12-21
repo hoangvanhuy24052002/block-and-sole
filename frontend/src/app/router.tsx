@@ -5,13 +5,14 @@ import { HomePage } from '@/pages/HomePage';
 import { BrandListPage, CategoryListPage } from '@/pages/ProductListPage';
 import { NewArrivalsPage, SalePage, SearchPage, UnderHundredPage } from '@/pages/CataloguePages';
 import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
+// Pages people open first stay in the first download (D121): no extra round trip on a slow phone.
+import { ProductPage } from '@/pages/ProductPage';
+import { BagPage } from '@/pages/BagPage';
 import { lang, routerBasename } from '@/lib/locale';
 
 // Loaded on first visit to keep the first download small.
-const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const ReleasesPage = lazy(() => import('@/pages/ReleasesPage').then((m) => ({ default: m.ReleasesPage })));
 const BrandsPage = lazy(() => import('@/pages/BrandsPage').then((m) => ({ default: m.BrandsPage })));
-const BagPage = lazy(() => import('@/pages/BagPage').then((m) => ({ default: m.BagPage })));
 const CheckoutPage = lazy(() => import('@/pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
 const OrderConfirmationPage = lazy(() =>
   import('@/pages/OrderConfirmationPage').then((m) => ({ default: m.OrderConfirmationPage })));
@@ -297,5 +298,14 @@ export function createAppRouter() {
     window.location.replace(window.location.pathname.slice(3) + window.location.search);
   }
   // French pages are the same routes under /fr (D110); every link and navigate() gets the prefix from the basename.
-  return createBrowserRouter(routes, { basename: routerBasename() });
+  const router = createBrowserRouter(routes, { basename: routerBasename() });
+  // The server fills in this address's description, canonical and product data (D115). Once the visitor moves to
+  // another page they would describe the wrong one, so they go.
+  const firstPath = window.location.pathname;
+  const stop = router.subscribe(() => {
+    if (window.location.pathname === firstPath) return;
+    document.querySelectorAll('[data-seo]').forEach((el) => el.remove());
+    stop();
+  });
+  return router;
 }

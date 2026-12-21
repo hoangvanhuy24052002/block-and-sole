@@ -59,7 +59,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ProblemDetail> handleIntegrity(DataIntegrityViolationException ex) {
-        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        // PostgreSQL quotes the clashing value (often an email): masked before logging.
+        log.warn("Data integrity violation: {}", LogSafe.text(ex.getMostSpecificCause().getMessage()));
         return respond(Problems.of(ErrorCode.CONFLICT,
                 "The request conflicts with existing data."));
     }

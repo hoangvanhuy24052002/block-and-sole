@@ -4,6 +4,11 @@ import { AnnouncementBar, SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';
 import { BagDrawer } from '@/features/cart/BagDrawer';
 
+/** null on a reload (restore by address); otherwise a key nothing was saved under, so the page starts at the top. */
+const FRESH_LOAD_KEY = typeof performance !== 'undefined'
+  && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'
+  ? null : `load-${Date.now()}`;
+
 export function SkipLink() {
   const { t } = useTranslation();
   return (
@@ -22,12 +27,18 @@ export function StorefrontLayout() {
       <SkipLink />
       <AnnouncementBar />
       <SiteHeader />
-      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+      {/* At least a screen tall: while a page loads, the footer waits below the fold instead of jumping down. */}
+      <main id="main" tabIndex={-1} className="min-h-svh flex-1 focus:outline-none">
         <Outlet />
       </main>
       <SiteFooter />
       <BagDrawer />
-      <ScrollRestoration />
+      {/* Every freshly loaded page has the key "default", so keying by it would bring back the previous page's
+          scroll position when another address is opened in the same tab. Fresh loads are keyed by their address. */}
+      {/* React Router keys every freshly loaded page "default", so a new address opened in the same tab would get
+          the previous page's scroll position. As in a browser: a reload comes back to the same place, any other
+          fresh load starts at the top. */}
+      <ScrollRestoration getKey={(location) => (location.key === 'default' ? FRESH_LOAD_KEY ?? location.pathname : location.key)} />
     </div>
   );
 }

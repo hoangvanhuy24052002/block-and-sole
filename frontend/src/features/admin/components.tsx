@@ -81,12 +81,14 @@ const CARD_TONES = {
 } as const;
 
 /** A summary tile, as in the admin reference: tinted panel, icon, big number, label. */
-export function StatCard({ tone, icon, value, label, action }: {
+export function StatCard({ tone, icon, value, label, action, className = '' }: {
   tone: keyof typeof CARD_TONES; icon: ReactNode; value: ReactNode; label: string;
   action?: { label: string; onClick: () => void };
+  /** Extra grid classes, e.g. a column span for a long value. */
+  className?: string;
 }) {
   return (
-    <li className={`grid content-start gap-2 rounded-card border border-line p-4 ${CARD_TONES[tone][0]}`}>
+    <li className={`grid min-w-0 content-start gap-2 rounded-card border border-line p-4 ${CARD_TONES[tone][0]} ${className}`}>
       <span className={`grid size-9 place-items-center rounded-full bg-paper ${CARD_TONES[tone][1]}`}>{icon}</span>
       <p className="font-display text-2xl font-extrabold tabular-nums">{value}</p>
       <p className="text-sm font-medium text-ink">{label}</p>

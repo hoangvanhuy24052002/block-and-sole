@@ -422,6 +422,9 @@ erDiagram
 - Deletion (D113): `app_user.status` gains DELETED with `deleted_at` (set exactly when DELETED). The row stays as an empty placeholder (`deleted-<id>@deleted.invalid`, no name, an unknown password) so orders, refunds, draws and the audit log keep their links. `product_review.author_deleted` shows "Former customer". `consent_event.subscriber_id` is now nullable with `ON DELETE SET NULL`; its append-only trigger allows only cutting that link and replacing `email` with `sha256:<hash>` (D118).
 - V23 fills in the French for the seeded content: homepage rails and rewards invitation, FAQ entries (matched by the English question), footer labels (by link), the shipping, returns, privacy, terms and draw rules pages, and the French slogan, announcement and delivery note. Every update only fills an empty French field, so nothing the owner wrote is replaced. The English privacy page gains a paragraph on downloading and deleting, only if it is still the original draft.
 
+## Old addresses (Phase 16b)
+- `slug_redirect (kind PRODUCT|BRAND|CATEGORY, old_path, target_id)`, primary key `(kind, old_path)`: filled by triggers on `product.slug`, `brand.slug` and `category.path` changes (so sub-categories that follow their department are covered), emptied by triggers when the item is deleted. Lookups join to the item, so the newest slug always wins and a live item with the same address beats a redirect (D123).
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -463,4 +466,5 @@ erDiagram
 | V21 `marketing_email` | Subscribers, topics and append-only consent events; campaigns, their links and recipients; outbox priority and List-Unsubscribe; `colourway_price_now()`, wishlist `seen_price`; permission `campaign.manage` |
 | V22 `french_account_data` | Language on accounts, orders, gift card purchases, tickets and subscribers; optional French columns for admin content, categories and products; French settings; DELETED accounts with `deleted_at`; reviews by deleted accounts; consent history that outlives the subscriber |
 | V23 `french_content` | French for the seeded homepage, FAQ, footer and policy pages; privacy page paragraph on download and deletion |
+| V24 `slug_redirects` | Old product and brand slugs and category paths, kept by triggers, for redirects (D123) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

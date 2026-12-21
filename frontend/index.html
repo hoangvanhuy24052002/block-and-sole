@@ -1,12 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="<!--# echo var='page_lang' default='en-CA' -->">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#24272B" />
-    <meta name="description" content="Block &amp; Sole: sneakers and footwear for Canada. The culture. The comfort. The sole." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Block &amp; Sole</title>
+    <!-- Page tags (D115): nginx replaces the include with this address's title, description, canonical, language
+         links and product data from the API. The block is the fallback when the API does not answer. -->
+    <!--# block name="seo_default" --><title>Block &amp; Sole</title>
+    <meta name="description" content="Block &amp; Sole: sneakers and footwear for Canada. The culture. The comfort. The sole." /><!--# endblock -->
+    <!--# include virtual="/__seo/head?path=$page_path" stub="seo_default" -->
+    <script src="/early.js" async></script>
   </head>
   <body>
     <div id="root"></div>

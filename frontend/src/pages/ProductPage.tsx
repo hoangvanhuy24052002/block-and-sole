@@ -80,13 +80,17 @@ function ProductView({ slug }: { slug: string }) {
   }
   if (!product.data || !colour) {
     return (
-      <div className="mx-auto grid max-w-[90rem] gap-8 px-4 py-12 sm:px-8 lg:grid-cols-[1.2fr_1fr]">
-        <Skeleton className="aspect-square w-full" />
-        <div className="flex flex-col gap-4">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-10 w-3/4" />
-          <Skeleton className="h-6 w-24" />
-          <Skeleton className="h-40 w-full" />
+      // Same boxes as the loaded page (breadcrumb row, then the gallery grid), so nothing moves when it arrives.
+      <div className="mx-auto max-w-[90rem] px-4 pb-16 sm:px-8">
+        <div className="h-12" />
+        <div className="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:gap-14">
+          <Skeleton className="aspect-square w-full" />
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-4 w-24" />
+            <Skeleton className="h-10 w-3/4" />
+            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-40 w-full" />
+          </div>
         </div>
       </div>
     );

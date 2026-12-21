@@ -70,7 +70,7 @@ export function StockPage() {
         )}
       />
 
-      <section aria-labelledby="stock-summary" className="grid gap-4">
+      <section aria-labelledby="stock-summary" className="grid gap-4 [&>*]:min-w-0">
         <h2 id="stock-summary" className="sr-only">{t('admin.stock.summary')}</h2>
         {report.isPending ? (
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5" aria-busy="true">
@@ -92,7 +92,7 @@ export function StockPage() {
               <StatCard tone="mint" icon={<Boxes className="size-5" aria-hidden="true" />}
                 value={report.data.onOrder} label={t('admin.stock.onOrderCard')} />
               {report.data.costVisible && report.data.stockValue !== undefined && (
-                <StatCard tone="violet" icon={<Warehouse className="size-5" aria-hidden="true" />}
+                <StatCard tone="violet" icon={<Warehouse className="size-5" aria-hidden="true" />} className="col-span-2 lg:col-span-1"
                   value={formatMoney(report.data.stockValue)} label={t('admin.stock.valueCard')} />
               )}
             </ul>

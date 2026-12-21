@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 16b)
+# Prompt for the next session (Phase 17)
 
 Copy everything below the line into the new session.
 
@@ -8,24 +8,23 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Before doing anything, read in this order:**
 1. `CLAUDE.md` (project rules)
-2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 16 is section 21 item 16; 16b covers security, performance, SEO and the full end-to-end run: see section 20)
-3. `AGENTS.md` (commands and conventions)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: many items are marked for Phase 16), `docs/DECISIONS.md` (D1–D118; D115 is the SEO plan, D116 keeps BCrypt), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 17 is section 21 item 17; "a phase is done when" and "the project is done when" are at the end of section 21)
+3. `AGENTS.md` (commands and conventions; 16b added the rules for security headers, page tags and `early.js`)
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D125; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are:** Phases 1–15 and 16a are done (committed only if I said so: check `git status` and `git log` first).
-- Phase 16a (V22, V23, D109–D118): Canadian French for everything customers see at `/fr/…` (router base `/fr`, `fr.json`, `Accept-Language` on every request, per-language caches, French money and dates), the switch in the header and footer saved on the account; every customer email in the person's language; optional French fields in the admin with English fallback marked `lang="en"`; Account → Privacy with "Download my data" (JSON, password, 3 an hour) and "Delete my account" (password and DELETE, blocked while an order or return is in progress, staff refused, personal data removed, orders kept anonymised, consent history hashed).
-- Test counts now: backend 301, frontend unit 179, Playwright 50. Playwright runs one spec at a time (`workers: 1`).
-- Next migration is **V24**; next decision number is **D119**.
-- PROGRESS has a list of French text for a French speaker to check; that review is mine, not part of 16b.
+**Where we are:** Phases 1–16 are done (committed only if I said so: check `git status` and `git log` first).
+- Phase 16b (V24, D119–D125): security headers (CSP allow-list with Stripe, HSTS and others) from `frontend/security-headers.ts` in nginx and the API; log masking (`LogSafe`); a Redis breaker (`RedisBreaker`) so an outage skips Redis for 30 s; nginx fills each page's head from `/api/v1/seo/head` through SSI (titles, canonical, hreflang, Product structured data, `noindex`), `/sitemap.xml`, `/robots.txt`, old-slug redirects (V24 `slug_redirect`); nginx compression; main bundle 211 kB; `npm run speed` measures LCP, INP and CLS on a throttled phone (results in PROGRESS).
+- Test counts now: frontend unit 184, Playwright 49 (plus the speed run, which `npm run e2e` leaves out). Playwright runs one spec at a time (`workers: 1`).
+- Next migration is **V25**; next decision number is **D126**.
+- PROGRESS has a list of French text for a French speaker to check; that review is mine.
 
-**Phase 16b to build: security, performance, SEO, full end-to-end run** (spec section 20; D115).
-- Security pass: response headers (CSP, HSTS for production, frame and content-type options), rate limits on every sign-in, reset, export, tracking and public form endpoint, dependency check (ask me before any download, including a scanner), secrets and logging review (no emails, addresses, tokens or codes in logs), session and CSRF settings, file upload checks.
-- Performance: the main storefront bundle (~587 kB, Vite warns above 500 kB): split it; a short-circuit for repeated Redis failures (today up to ~4 s per cached call); slow queries on product lists and search.
-- SEO (D115): the server returns the page shell with title, description, canonical, hreflang (en-CA and fr-CA) and product structured data for product, list, brand and content addresses; `sitemap.xml` (both languages), `robots.txt`; redirects from old brand and category slugs (D48). Products already have French SEO fields (`seo_title_fr`, `seo_description_fr`).
-- Full end-to-end run of every spec with screenshots, including the phone screenshot width quirk (pages 10–30 px wider than 360 in some full-page shots) and the occasional bag.spec "Buy now" timeout.
+**Phase 17 to build: production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist** (spec section 21 item 17).
+- Production Dockerfiles and compose: today's `frontend/Dockerfile` (nginx with SSI and the security headers) and the backend image exist for `docker compose --profile app`; make them production-ready (non-root, health checks, no dev profile, secrets from the environment only).
+- Items carried from 16b: HTTP/2 and Brotli on the real server, then rerun `npm run speed` (first visits to home, lists and products are 0.2–0.4 s over the 2.5 s LCP target); `server.tomcat.remoteip.internal-proxies` for the real host; re-check the Maven libraries for advisories; decide on metrics scraping before opening `/actuator/prometheus`; `APP_PUBLIC_URL` must be the real address (canonical links, sitemap and emails use it).
+- Deployment guide, backup and restore of PostgreSQL and the uploaded files (`backend/data/private` for support images), the Spring Boot 4 upgrade decision, and a launch checklist that covers the owner's open items (legal review of policies, French review, product and campaign photos, Stripe live keys).
 
-Ask me before building (options and a recommended one), for example: which security headers and what CSP (strict with nonces or a simpler allow-list); which dependency check (OWASP dependency-check needs a large download; `npm audit` uses the registry); how far to split the bundle; how the server fills in page tags (Spring serving `index.html` with tags, or a small template); what counts as done for performance.
+Ask me before building (options and a recommended one), for example: where it will be hosted (one server with Docker Compose, or a managed platform), how TLS is set up (a proxy in front of nginx, or nginx itself), where backups go and how often, whether to move to Spring Boot 4 now or after launch.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -67,7 +66,7 @@ Ask me before building (options and a recommended one), for example: which secur
   - Do not use the old import-sorting scratch script: it drops multi-line imports. Keep imports grouped by hand (react, router, i18n, packages, `@/components`, `@/features`, `@/lib`, relative).
   - Toasts are not rendered in route unit tests: read `useToasts.getState()` instead. Zustand stores keep state between unit tests: reset them in `beforeEach`.
   - Jackson leaves out null fields. MockMvc's `csrf()` helper hides the real CSRF cookie.
-  - The main JS bundle is ~582 kB (Vite warns); lazy-load new admin pages and keep admin strings in `src/i18n/admin.en.json` so it does not grow.
+  - The main JS bundle is ~211 kB (React and the libraries are separate chunks, D125); lazy-load new admin pages and keep admin strings in `src/i18n/admin.en.json` so it does not grow.
   - Audit writes (`AuditService.record`) must run inside a transaction; `entity_id` is at most 60 characters. Store-limited staff scope comes from `StaffScope`.
   - Caches: add the name to `CacheNames` and a `CacheDefinition(name, ttl, type)` bean; caches are transaction-aware (cleared after commit).
   - The backend test database is shared by all test classes: target store-wide data (promotions, settings, homepage sections) at unique products, or put it back after each test.
@@ -81,3 +80,8 @@ Ask me before building (options and a recommended one), for example: which secur
   - E2E: in the mobile menu, scope links to `getByRole('dialog', { name: 'Menu' })`: the footer has links with the same names.
   - E2E: every page now has a second email field (the footer sign-up "Your email for news and offers"): find the main one with `getByRole('textbox', { name: 'Email', exact: true })`, never `getByLabel('Email')`. Field labels must not start with "Email" unless they are the main email field (unit tests use `/^Email/`).
   - E2E: `sqlRows()` returns query rows; `marketing.spec.ts` shows how to save and restore settings and remove what a test adds.
+  - Screenshots: `settle()` waits for finite animations; a phone screenshot taken mid-transition came out wider than 360 (16b).
+  - Security headers: change `frontend/security-headers.ts`, then `frontend/nginx-security-headers.conf` to match (`securityHeaders.test.ts` fails until they agree). The dev server sends no CSP; check with `vite preview` or the containers.
+  - Speed: `npm run build`, `npx vite preview` (with `VITE_API_PROXY_TARGET` for a spare API port), then `BASE_URL=http://localhost:4173 npm run speed`. Numbers move by a few hundred ms between runs: compare medians.
+  - nginx: inside `location = /index.html` the variable `$uri` is `/index.html`; the page address comes from `map $request_uri $page_path`. Test nginx changes in the real image (`docker build` of `frontend`, `nginx -t`).
+  - `cn()` only joins classes (no Tailwind merge): to hide a component on phones, put `hidden sm:flex` on a wrapper, not in its `className` (its own `inline-flex` wins). Grids inside grids need `[&>*]:min-w-0` at each level, and a scroll box with `sr-only` text inside needs `relative` (16b).

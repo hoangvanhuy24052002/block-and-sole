@@ -57,7 +57,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  forward-headers-strategy: framework
+  # Tomcat's RemoteIpValve: X-Forwarded-For counts only when it comes from a private-network proxy (nginx), read
+  # from the right, so visitors cannot pick their own address to dodge rate limits. Phase 17: list the load
+  # balancer in server.tomcat.remoteip.internal-proxies if it is not on a private network.
+  forward-headers-strategy: native
   error:
     include-stacktrace: never
     include-message: never

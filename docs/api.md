@@ -600,6 +600,18 @@ Public: `GET /api/v1/content/faq` (topics with visible entries), `GET /api/v1/co
 | `PUT /api/v1/admin/settings` | `{changes: [{key, value, version}]}`; all or nothing; errors use the key as `field`; stale → 409 |
 | `GET /api/v1/admin/pages`, `PUT /api/v1/admin/pages/{slug}` | `{title, body, legalReviewed, version}` |
 
+### Page tags, sitemap and robots.txt (Phase 16b): public
+For crawlers (D115, D123). nginx serves `/sitemap.xml` and `/robots.txt` from the last two and includes `/head` in every page; `vite` and `vite preview` do the same locally.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/seo/head?path=/fr/products/x` | HTML for the page's head: `<title>`, description, `noindex` for private and unknown pages, canonical, `hreflang` en-CA, fr-CA and x-default, Open Graph, and for products a `application/ld+json` Product (offers per colour in CAD, availability, review average). The language comes from the path. Old addresses get the new canonical and `<meta http-equiv="refresh">`. Tags other than the title carry `data-seo` |
+| `GET /api/v1/seo/redirect?path=…` | `{path}`: where an old product, brand or category address lives now (with `/fr` kept); 404 when it is not an old address. The shop's 404 page uses it |
+| `GET /api/v1/seo/sitemap.xml` | Every indexable address in both languages with `xhtml:link` alternates: fixed pages, live categories, brands, products, stores and help pages |
+| `GET /api/v1/seo/robots.txt` | Keeps crawlers out of private pages (both languages) and `/api/`; points to the sitemap |
+
+Every API answer carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` (D124).
+
 ### Gift cards (Phase 10b): public
 
 | Endpoint | Notes |

@@ -60,6 +60,19 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/**
+ * An answer public/early.js already asked for when the page arrived, used once and only for a plain GET within
+ * 10 seconds of loading; anything else asks the server again.
+ */
+function takeEarly(path: string, options: RequestOptions): Promise<Response> | undefined {
+  if ((options.method ?? 'GET') !== 'GET' || options.body !== undefined || options.headers) return undefined;
+  const early = (window as unknown as { __early?: Map<string, { at: number; response: Promise<Response> }> }).__early;
+  const found = early?.get(path);
+  if (!found) return undefined;
+  early?.delete(path);
+  return Date.now() - found.at < 10_000 ? found.response : undefined;
+}
+
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
   // The server answers in the page's language: content, emails it sends and customer-facing messages (D110).
@@ -74,7 +87,9 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    const early = typeof window === 'undefined' ? undefined : takeEarly(path, options);
+    response = early ? await early.catch(() => fetch(`${API_BASE}${path}`, { headers, credentials: 'same-origin' }))
+      : await fetch(`${API_BASE}${path}`, {
       method,
       headers,
       credentials: 'same-origin',

@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
+  // The throttled speed run (D122) is slow, so it runs only when named: npm run speed.
+  testIgnore: process.argv.some((arg) => arg.includes('speed.spec')) ? [] : ['**/speed.spec.ts'],
   fullyParallel: false,
   // One at a time: the specs share one database, rate limiter and test product.
   workers: 1,

@@ -216,7 +216,8 @@ function HoursForm({ store }: { store: AdminStore }) {
           <p className="text-sm text-steel">{t('admin.stores.hoursIntro', { zone: t(`admin.stores.zones.${store.timeZone}` as never) })}</p>
         </div>
         <FormAlert message={error} />
-        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t('admin.stores.hours')}>
+        {/* relative: the sr-only labels are absolutely positioned and would otherwise escape the scroll box and widen the page. */}
+        <div className="relative overflow-x-auto" tabIndex={0} role="region" aria-label={t('admin.stores.hours')}>
         <table className="w-full min-w-[30rem] max-w-xl text-sm">
           <caption className="sr-only">{t('admin.stores.hours')}</caption>
           <thead className="text-steel">

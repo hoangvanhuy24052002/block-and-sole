@@ -28,6 +28,7 @@ cd backend  && ./mvnw verify               # build + all tests (needs Docker for
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run brand               # regenerate logo SVGs from src/components/brand/geometry.ts
 cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots) + axe; needs the stack running and Mailpit
+cd frontend && npm run speed               # LCP/INP/CLS on a throttled phone; against `vite preview` (docs/setup.md)
 node seed/build.ts                         # regenerate seed catalogue JSON, image manifest and prompts
 
 docker compose --profile app up -d --build # whole app in containers on http://localhost:8088
@@ -72,6 +73,12 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - In-app notifications: call `InAppNotificationService.notify` inside the same transaction as the service email (it skips guests and switched-off topics). Optional emails check `emailAllowed` first; only RELEASE emails are optional (D100). Notification links are site paths.
 - Marketing email (Phase 15) lives in `campaign`: consent only through `SubscriptionService` (`signUp` for footer and guest checkout with double opt-in, `optIn`/`update` for accounts, `leave`/`unsubscribe`), which writes `consent_event` (append-only) on every change. Check `canSend`/`CAN_SEND` again right before queueing anything marketing. Marketing email goes through `OutboxService.enqueueMarketing` (priority 1, `List-Unsubscribe`), never `enqueue`. Campaign HTML comes only from `CampaignContent.render` (escaped plain text, store paths only). Field labels on storefront pages must not start with "Email" except the main email field: the footer sign-up and the opt-in box are worded so `getByLabel`/`/^Email/` lookups stay unique.
 - Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
+
+### Security headers, page tags and first load (Phase 16b)
+- Site headers live in `frontend/security-headers.ts` only. After changing them, regenerate `frontend/nginx-security-headers.conf` to match (a unit test fails until they agree), and every nginx `location` that sets its own `add_header` must `include` that file.
+- New storefront routes: add fixed public pages to `SeoPages.PUBLIC` (title and description in both languages, matching the page's own title) or private ones to `SeoPages.PRIVATE` and `DISALLOW`.
+- `frontend/public/early.js` starts the first page's main request before the app loads; its paths must match the app's query paths exactly (`/content/home`, `/products?category=…&page=1`, `/products/{slug}`), or the answer is simply not used.
+- Never put anything in `index.html` between the `<!--# block … endblock -->` and its `<!--# include … -->` (the local filler in `seo-head.ts` expects them together).
 
 ## Key business rules (summary; the spec wins)
 

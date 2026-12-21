@@ -108,7 +108,8 @@ describe('bag', () => {
     });
     renderAt('/bag');
     expect(await screen.findByRole('heading', { level: 1, name: 'Bag' })).toBeInTheDocument();
-    expect(screen.getByText('Price dropped from $120.00 to $99.99 since you added it.')).toBeInTheDocument();
+    // The heading shows while the bag loads (the page is in the first download, D121): wait for the lines.
+    expect(await screen.findByText('Price dropped from $120.00 to $99.99 since you added it.')).toBeInTheDocument();
     expect(screen.getByText('Only 1 left. Lower the quantity to continue.')).toBeInTheDocument();
     expect(screen.getByText('No longer available. Remove it from your bag.')).toBeInTheDocument();
     expect(screen.getByText('Some items need your attention before you can check out.')).toBeInTheDocument();
