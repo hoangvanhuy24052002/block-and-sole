@@ -13,7 +13,7 @@ test.beforeAll(resetRateLimits);
 test('the demo customer sees their orders and follows a shipment', async ({ page }) => {
   test.setTimeout(90_000);
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(CUSTOMER);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(CUSTOMER);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(DEMO_PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/account/);
@@ -52,11 +52,11 @@ test('a guest tracks an order with its number and email', async ({ page }) => {
   await shoot(page, 'phase6-track-order');
 
   await page.getByLabel('Order number').fill('BS-DEMO0002');
-  await page.getByLabel('Email').fill('someone.else@example.com');
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill('someone.else@example.com');
   await page.getByRole('button', { name: 'Find my order' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('couldn\'t find an order');
 
-  await page.getByLabel('Email').fill(CUSTOMER.toUpperCase());
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(CUSTOMER.toUpperCase());
   await page.getByRole('button', { name: 'Find my order' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Order BS-DEMO0002' })).toBeVisible();
   await expect(page.getByText('Canada Post · On its way')).toBeVisible();

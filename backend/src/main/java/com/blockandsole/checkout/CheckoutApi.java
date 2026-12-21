@@ -26,7 +26,8 @@ public final class CheckoutApi {
                                   @NotBlank @Size(max = 60) String lastName,
                                   @Size(max = 30) @Pattern(regexp = "^[0-9+() .-]*$") String phone,
                                   @NotNull @Pattern(regexp = "STANDARD|EXPRESS|PICKUP") String delivery,
-                                  AddressInput address, Long storeId, @Size(max = 40) String giftCardCode) {
+                                  AddressInput address, Long storeId, @Size(max = 40) String giftCardCode,
+                                  /** The unticked "Email me news and offers" box (D101). */ Boolean marketingOptIn) {
     }
 
     /** Delivery details only, for the order summary while the form is being filled in. */

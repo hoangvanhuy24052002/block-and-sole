@@ -285,11 +285,13 @@ export function RegisterPage() {
     lastName: z.string().trim().min(1, t('auth.required')).max(60),
     email: useEmailSchema(),
     password: usePasswordSchema(),
+    marketingOptIn: z.boolean(),
   });
   type Values = z.infer<typeof schema>;
   const { register, handleSubmit, formState, setError } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { firstName: '', lastName: '', email: '', password: '' },
+    // Never pre-ticked (D101).
+    defaultValues: { firstName: '', lastName: '', email: '', password: '', marketingOptIn: false },
   });
 
   if (session.data?.authenticated) return <Navigate to="/account" replace />;
@@ -332,6 +334,10 @@ export function RegisterPage() {
           hint={t('auth.register.passwordHint')}
           showLabel={t('auth.password.show')} hideLabel={t('auth.password.hide')}
           error={formState.errors.password?.message} {...register('password')} />
+        <div className="grid gap-1">
+          <Checkbox label={t('marketing.optInLabel')} aria-describedby="register-optin-hint" {...register('marketingOptIn')} />
+          <p id="register-optin-hint" className="pl-8 text-sm text-steel">{t('marketing.optInHint')}</p>
+        </div>
         <Button type="submit" size="lg" fullWidth loading={registerAccount.isPending}>{t('auth.register.submit')}</Button>
       </form>
       <p className="mt-8 text-steel">

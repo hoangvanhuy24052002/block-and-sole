@@ -6,7 +6,7 @@ export async function createAdmin(page: Page, email: string) {
   await page.goto('/register');
   await page.getByLabel('First name').fill('Dana');
   await page.getByLabel('Last name').fill('Admin');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -20,7 +20,7 @@ export async function signInWithNewTwoStep(page: Page, email: string) {
   // The admin area sends a visitor to sign in, then to the two-step set-up, then back.
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/sign-in\?next=%2Fadmin/);
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Set up two-step sign-in' })).toBeVisible();

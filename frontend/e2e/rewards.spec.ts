@@ -41,7 +41,7 @@ test('a member collects points, an administrator adds some, and points come off 
     await page.goto('/register');
     await page.getByLabel('First name').fill('Robin');
     await page.getByLabel('Last name').fill('Member');
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -75,7 +75,7 @@ test('a member collects points, an administrator adds some, and points come off 
 
     // The customer puts a $140 pair in the bag and uses 2,000 points: $10 off before tax.
     await page.goto('/sign-in');
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();

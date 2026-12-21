@@ -38,7 +38,8 @@ public class AnalyticsService {
             new ReportInfo("refunds", "Refunds", false),
             new ReportInfo("returns", "Returns and exchanges", false),
             new ReportInfo("inventory", "Inventory turnover", false),
-            new ReportInfo("gift-cards", "Gift cards", false));
+            new ReportInfo("gift-cards", "Gift cards", false),
+            new ReportInfo("campaigns", "Email campaigns", false));
     static final Set<String> GROUPS = Set.of("day", "week", "month", "year");
 
     private final JdbcClient jdbc;
@@ -74,6 +75,7 @@ public class AnalyticsService {
             case "returns" -> returns(p);
             case "inventory" -> inventory(p);
             case "gift-cards" -> giftCards(p);
+            case "campaigns" -> campaigns(p);
             default -> throw ApiException.notFound("Report");
         };
     }
@@ -467,6 +469,55 @@ public class AnalyticsService {
 
     // --- gift cards -------------------------------------------------------------------------------
 
+    /** Campaigns that started sending in the period, with the results defined in D105. */
+    private Report campaigns(Period p) {
+        List<Column> columns = List.of(new Column("campaign", "Campaign", "TEXT"), new Column("started", "Started", "DATE"),
+                new Column("recipients", "Recipients", "COUNT"), new Column("sent", "Sent", "COUNT"),
+                new Column("unsubscribed", "Unsubscribed", "COUNT"), new Column("clickers", "People who clicked", "COUNT"),
+                new Column("clicks", "Clicks", "COUNT"), new Column("orders", "Orders within 7 days", "COUNT"),
+                new Column("sales", "Merchandise sales", "MONEY"));
+        List<Map<String, Object>> rows = jdbc.sql("""
+                        SELECT c.name, c.started_at,
+                               (SELECT count(*) FROM campaign_recipient r WHERE r.campaign_id = c.id) AS recipients,
+                               (SELECT count(*) FROM campaign_recipient r JOIN outbox_message m ON m.id = r.outbox_message_id
+                                WHERE r.campaign_id = c.id AND m.status = 'SENT') AS sent,
+                               (SELECT count(DISTINCT e.subscriber_id) FROM consent_event e
+                                WHERE e.campaign_id = c.id AND e.action = 'WITHDRAWN') AS unsubscribed,
+                               (SELECT count(*) FROM campaign_recipient r WHERE r.campaign_id = c.id AND r.first_click_at IS NOT NULL) AS clickers,
+                               (SELECT COALESCE(sum(r.clicks), 0) FROM campaign_recipient r WHERE r.campaign_id = c.id) AS clicks,
+                               w.orders, w.sales
+                        FROM campaign c
+                        CROSS JOIN LATERAL (
+                            SELECT count(*) AS orders, COALESCE(sum(o.subtotal - o.discount), 0) AS sales FROM customer_order o
+                            WHERE o.paid_at IS NOT NULL AND o.status <> 'CANCELLED' AND o.id IN (
+                                SELECT o2.id FROM campaign_recipient r JOIN subscriber s ON s.id = r.subscriber_id
+                                JOIN customer_order o2 ON (o2.user_id = s.user_id
+                                     OR (o2.user_id IS NULL AND s.user_id IS NULL AND lower(o2.email) = s.email))
+                                WHERE r.campaign_id = c.id AND r.first_click_at IS NOT NULL
+                                  AND o2.paid_at >= r.first_click_at AND o2.paid_at < r.first_click_at + INTERVAL '7 days')) w
+                        WHERE c.started_at >= :s AND c.started_at < :e
+                        ORDER BY c.started_at, c.id
+                        """)
+                .param("s", p.start()).param("e", p.end())
+                .query((rs, n) -> {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("campaign", rs.getString("name"));
+                    row.put("started", rs.getTimestamp("started_at").toInstant().atZone(dashboard.zone()).toLocalDate().toString());
+                    for (String k : List.of("recipients", "sent", "unsubscribed", "clickers", "clicks", "orders")) {
+                        row.put(k, rs.getLong(k));
+                    }
+                    row.put("sales", rs.getBigDecimal("sales").setScale(2, RoundingMode.HALF_UP));
+                    return row;
+                })
+                .list();
+        return report("campaigns", p, null, columns, rows,
+                sum(rows, List.of("recipients", "sent", "unsubscribed", "clickers", "clicks", "orders", "sales")), List.of(
+                "Campaigns that started sending in these dates. There is no open tracking: emails carry no tracking pixel.",
+                "Clicks go through our own short link. People who clicked: recipients who followed at least one link.",
+                "Orders within 7 days: paid orders that were not cancelled, on the same account or email, placed within "
+                        + "7 days of that person's first click. Merchandise sales: their subtotal minus discounts."));
+    }
+
     private Report giftCards(Period p) {
         List<Column> columns = List.of(new Column("item", "Item", "TEXT"), new Column("count", "Count", "COUNT"),
                 new Column("amount", "Amount", "MONEY"));
@@ -531,7 +582,7 @@ public class AnalyticsService {
 
     /** Columns that hold whole numbers; every other summed column holds money. */
     static final Set<String> COUNT_KEYS = Set.of("orders", "units", "customers", "refunds", "sold", "opening", "closing", "count",
-            "returns", "exchanges", "rejected");
+            "returns", "exchanges", "rejected", "recipients", "sent", "unsubscribed", "clickers", "clicks");
 
     private static Map<String, Object> sum(List<Map<String, Object>> rows, List<String> keys) {
         Map<String, Object> totals = new LinkedHashMap<>();

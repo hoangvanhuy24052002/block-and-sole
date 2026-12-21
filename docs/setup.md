@@ -45,7 +45,7 @@ cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run e2e     # Playwright: needs the API and dev server running
 ```
 
-`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. The inventory tests add a draft "Stockroom Trainer" test shoe and archive it at the end (its stock movements, the supplier and its purchase order stay). The bag tests put a test product ("Bag Test Runner", brand "Testline") on sale and archive it again when they finish; its picture is the site's logo mark. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
+`npm run e2e` needs the API, the dev server and Docker Compose running: the account tests read emails from Mailpit, grant a staff role with `docker compose exec postgres psql`, and clear the local rate-limit counters in Redis first. The inventory tests add a draft "Stockroom Trainer" test shoe and archive it at the end (its stock movements, the supplier and its purchase order stay). The campaign tests sign up a guest in the footer, send a campaign to people who never bought (the dev subscribers, all at example addresses in Mailpit) and fill in the store address setting for the run if it is empty (it is put back after). They need the API started with `APP_JOBS_CAMPAIGN_INTERVAL=5s`. The bag tests put a test product ("Bag Test Runner", brand "Testline") on sale and archive it again when they finish; its picture is the site's logo mark. `npm run e2e` saves screenshots at 1440 and 360 px to `docs/screenshots/` and fails on any axe (WCAG 2.2 AA) violation. First time only: `npx playwright install chromium` (about 1 GB on disk).
 
 ## Ports in use?
 Change `DB_PORT`, `REDIS_PORT`, `MAIL_PORT`, `MAILPIT_UI_PORT` or `APP_PORT` in `.env`. If you move PostgreSQL, update `DB_URL` too.
@@ -102,6 +102,12 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - The Elite early window default is in Settings → Rewards ("minutes to buy releases early"); 0 turns it off.
 - Draws: choose "Draw" when scheduling and set when entries open. Sign in as a customer with a confirmed email and enter from the product page. To skip the wait, open entries with `UPDATE product_release SET entry_opens_at = now() - interval '1 hour' WHERE id = 1`, then close them with `UPDATE product_release SET release_at = now() - interval '1 minute' WHERE id = 1`; the job draws within 15 seconds (or press "Run draw" in the release's draw panel). Winners find the pair in their bag and the emails arrive in Mailpit. To end a 24-hour hold early: `UPDATE draw_entry SET pay_by = now() WHERE id = …`.
 - The draw rules at /help/draws are a draft marked "needs legal review".
+
+## Marketing email (local only)
+- Sign up from the footer form on any page: the confirmation email ("Confirm your Block & Sole emails") lands in Mailpit (http://localhost:8025); nothing else is sent until its link is opened. Signed-in customers choose topics on Account → Notifications → Settings; registration and checkout have an unticked box.
+- Campaigns: Admin → Marketing → Email campaigns (administrators). Every marketing email must carry the store's mailing address: fill in Settings → Store → Address first, or sending is refused.
+- The campaign job runs every minute (`app.jobs.campaign-interval`, env `APP_JOBS_CAMPAIGN_INTERVAL`): it starts scheduled campaigns, queues up to 300 emails a minute and, from 10:00 store time, sends the daily price-drop digest for wishlist items. For e2e runs start the API with `APP_JOBS_CAMPAIGN_INTERVAL=5s`.
+- Links in campaign emails go through `/api/v1/email/c/…` (a click count, then the store page). Each email has an unsubscribe link (`/unsubscribe#key=…`) and a `List-Unsubscribe` header for one-click leaving in mail apps; Mailpit shows the header.
 
 ## Demo login and email (local only)
 

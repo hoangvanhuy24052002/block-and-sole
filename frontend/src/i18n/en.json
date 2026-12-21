@@ -1418,5 +1418,65 @@
     "emailAlways": "Emails are always sent.",
     "save": "Save settings",
     "saved": "Notification settings saved"
+  },
+  "marketing": {
+    "optInLabel": "Send me news and offers by email",
+    "optInHint": "Occasional emails about new arrivals and offers. You can leave with one click in any email.",
+    "optInGuestHint": "We'll email you a link to confirm first. You can leave with one click in any email.",
+    "topics": {
+      "NEWS": "News and offers",
+      "RELEASES": "Release news",
+      "PRICE_DROPS": "Price drops on wishlist items"
+    },
+    "topicHints": {
+      "NEWS": "New arrivals, sales and store news, a few times a month.",
+      "RELEASES": "Upcoming launches and draws, before release day.",
+      "PRICE_DROPS": "One email a day at most, when something on your wishlist costs less."
+    },
+    "footer": {
+      "title": "Get our emails",
+      "body": "New arrivals, offers and release news. Confirm by email; leave any time.",
+      "label": "Your email for news and offers",
+      "placeholder": "you@example.com",
+      "submit": "Sign up",
+      "invalid": "Enter an email address like name@example.com.",
+      "sentTitle": "Check your inbox",
+      "sentBody": "If the address can sign up, we've sent a link to confirm. Nothing else is sent until you open it."
+    },
+    "account": {
+      "title": "Marketing emails",
+      "intro": "Choose the emails you want from us. Order, account and support emails are always sent.",
+      "legend": "Send me",
+      "saved": "Email choices saved",
+      "verifyFirst": "Confirm your email address ({{email}}) first: we don't send marketing emails to an unconfirmed address.",
+      "waiting": "Waiting for you to confirm by email.",
+      "leaveNote": "Every marketing email has an unsubscribe link. Read how we use your details in our",
+      "privacy": "privacy policy",
+      "save": "Save email choices"
+    },
+    "confirm": {
+      "title": "Confirm your emails",
+      "missingTitle": "This link is incomplete",
+      "missingBody": "Open the link from the email again, or sign up again in the footer.",
+      "failedTitle": "We couldn't confirm",
+      "done": "You're signed up.",
+      "topics": "You'll get: {{topics}}.",
+      "leave": "Every email has a link to leave.",
+      "shop": "Back to the store"
+    },
+    "unsubscribe": {
+      "title": "Email preferences",
+      "badTitle": "This link isn't valid",
+      "badBody": "Open the unsubscribe link from one of our emails again.",
+      "for": "Emails to {{email}}",
+      "current": "You get:",
+      "nothing": "You don't get any marketing emails from us.",
+      "leaveTopic": "Stop {{topic}}",
+      "leaveAll": "Leave all marketing emails",
+      "doneOne": "Done. You won't get those emails any more.",
+      "doneAll": "Done. You won't get any marketing emails from us.",
+      "service": "Order and account emails still arrive. Signed in? You can also",
+      "manage": "manage your emails in your account"
+    }
   }
 }

@@ -9,6 +9,7 @@ import { toast } from '@/components/ui/toast-store';
 import { cn } from '@/lib/cn';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
+import { MarketingSection } from '@/features/marketing/components';
 import {
   useMarkAllRead, useMarkRead, useNotifications, usePreferences, useSavePreferences,
   type Notification, type Preference,
@@ -124,6 +125,7 @@ export function NotificationSettingsPage() {
       ) : (
         <PreferencesForm initial={prefs.data} />
       )}
+      <MarketingSection />
     </section>
   );
 }

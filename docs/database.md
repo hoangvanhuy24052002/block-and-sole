@@ -405,6 +405,17 @@ erDiagram
 - `notification_preference`: (`user_id`, `topic`) key, `in_app`, `email`. No row = both on.
 - FAQ entries (exchanges, authenticity, contacting us, pickup stores) and footer links "Contact us" and "Find a store".
 
+## Marketing email and campaigns (Phase 15)
+- `subscriber`: one per person who ever gave marketing consent. `email` (lower case), `user_id` (unique, cascade; null for guests), `unsubscribe_key` (43 characters, unique; the key in every unsubscribe link), `confirm_token_hash` (SHA-256, unique) with `confirm_expires_at` (7 days) and `confirmed_at` for double opt-in, `last_digest_on` (price-drop digest). Guest rows have a unique email (partial index `WHERE user_id IS NULL`); an account's row follows the account's current email.
+- `subscriber_topic`: (`subscriber_id`, `topic` NEWS/RELEASES/PRICE_DROPS) key, `source` FOOTER/ACCOUNT/REGISTRATION/CHECKOUT/ADMIN, `subscribed_at`, `confirmed_at` (null until the emailed link is opened). Leaving deletes the row. Someone may be sent marketing only when the topic is confirmed and, for an account, the email is verified and the account active (D101).
+- `consent_event`: append-only (update trigger) record of every change: `email` at the time, `topic` (null only for CONFIRMED), `action` GRANTED/CONFIRMED/WITHDRAWN, `source` (the above plus EMAIL_LINK), `campaign_id?` (set null if the campaign goes).
+- `campaign`: `name`, `topic` NEWS/RELEASES, `subject`, `preheader`, `blocks` JSONB (at most 30), `audience` JSONB, `status` DRAFT/SCHEDULED/SENDING/PAUSED/SENT/CANCELLED, `scheduled_at`, `started_at`, `finished_at`, `created_by`, `updated_by`, `version`.
+- `campaign_link`: the store pages a campaign links to (`path` starts with `/`, not `//`; unique per campaign) and their `clicks`.
+- `campaign_recipient`: the audience fixed when sending starts: `subscriber_id` (set null), `recipient_key` (unique; in tracked links), `status` PENDING/QUEUED/SKIPPED, `outbox_message_id`, `queued_at`, `first_click_at`, `clicks`; one row per subscriber per campaign.
+- `outbox_message` gains `priority` (0 service, 1 marketing; service email always goes first) and `list_unsubscribe` (the one-click address for the header); the due index is now (`priority`, `next_attempt_at`).
+- `colourway_price_now(colourway_id)`: the price shown in the shop now (sale price while the sale runs), used by the price-drop digest; `wishlist_item.seen_price` is the price last told to the person (backfilled; set when the item is saved and after each digest).
+- Permission `campaign.manage` granted to ADMIN.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -443,4 +454,5 @@ erDiagram
 | V18 `releases` | Colourway releases with limit, members-only switch and Elite window; release and restock reminders; release purchases for limits; Elite early release setting |
 | V19 `draws` | Draw method and entry window on releases; draw entries, append-only draw events; draw rules page and footer link |
 | V20 `stores_support_notifications` | Store details, weekly and holiday hours, store photos; support tickets, guest links, messages, private attachments, append-only ticket history; `support.manage` for ORDER_MANAGER; in-app notifications and preferences; FAQ entries and footer links |
+| V21 `marketing_email` | Subscribers, topics and append-only consent events; campaigns, their links and recipients; outbox priority and List-Unsubscribe; `colourway_price_now()`, wishlist `seen_price`; permission `campaign.manage` |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

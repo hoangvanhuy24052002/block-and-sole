@@ -476,3 +476,39 @@ Store locator, support tickets, in-app notifications and notification preference
 
 ## D100. Notification preferences (Phase 14, moves this item out of D30)
 - Owner's choice: an account page (`/account/notifications/settings`) with an in-app switch for each topic (orders, support tickets, release reminders, draw results) and an email switch where the email is optional. Only release reminders (Notify me, early access, back in stock) are optional emails. Account, security, order, payment, support and draw emails are always sent: a draw email can carry a pay-by deadline, and a support reply is the answer the customer asked for. Download my data and delete account stay in Phase 16 (D30).
+
+## D101. Marketing consent: where and how (Phase 15)
+- Owner's choice: people opt in from the footer sign-up (guests too), the account's notification settings, an unticked box at registration and an unticked box at checkout. Nothing is ever pre-ticked.
+- A guest or footer sign-up is a `subscriber` waiting for confirmation: a single-use link (7 days, SHA-256 hash stored, token in the URL fragment) confirms it. Signed-in customers count as confirmed once their account email is verified. Until then nothing is sent.
+- Every grant, confirmation and withdrawal is written to an append-only `consent_event` with its time and source (FOOTER, ACCOUNT, REGISTRATION, CHECKOUT, EMAIL_LINK, ADMIN). The current state lives in `subscriber_topic`.
+- A subscriber linked to an account is emailed at the account's current address. A footer sign-up with an address that already has an account is linked to that account when the account opts in.
+- Footer sign-ups: 5 an hour per IP and per address; the answer is the same whether or not the address was already subscribed.
+
+## D102. Topics and unsubscribe (Phase 15)
+- Owner's choice: three topics: News and offers (`NEWS`: newsletter and campaigns), Release news (`RELEASES`: release campaigns), Price drops on wishlist items (`PRICE_DROPS`). Each is switched on or off on its own.
+- Every marketing email shows the sender (store name, mailing address and contact email from Settings) and a one-click unsubscribe link for its topic, with a link to leave all topics. The email also carries `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), so mail apps can unsubscribe with one POST.
+- Unsubscribe links carry a random key (the subscriber's, or the campaign recipient's), not the email address. These keys are stored as they are, because every email has to rebuild them; they only allow unsubscribing.
+
+## D103. Campaign audiences (Phase 15)
+- Owner's choice: a campaign goes to the confirmed subscribers of its topic, narrowed by any of: province (the default address of the account, otherwise the delivery province of the latest paid order), rewards level (worked out as for pricing, D79), bought in the last N days, never bought, bought a given brand (any paid order). Guests without orders match only filters they can meet (topic, never bought).
+- The editor shows how many people match before sending. The audience is fixed when sending starts (one `campaign_recipient` row each).
+
+## D104. Campaign content (Phase 15)
+- Owner's choice: ordered blocks: heading, text, image from the photo library (with alt text), button to a store page (paths starting with `/` only), and products (1 to 4 colours picked from the catalogue; live name, price and image when rendered). At most 30 blocks. Plain text only (no HTML from staff); everything is escaped and rendered with the branded template, with a plain-text copy.
+- Preview shows the email as it will be sent (in a sandboxed frame). A test send goes only to the signed-in staff member's own address, marked "[Test]", 10 an hour.
+
+## D105. Results without tracking pixels (Phase 15)
+- Owner's choice: counts for recipients, sent, failed, skipped (consent withdrawn before their turn), unsubscribed from the campaign's links, people who clicked and total clicks, and orders and merchandise sales within 7 days of someone's first click (paid orders on the same account or email, not cancelled; merchandise = subtotal minus discounts). No open tracking.
+- Links go through `/api/v1/email/c/{recipientKey}/{linkId}`, which counts the click and redirects to the stored store page. Only links saved with the campaign can be followed, so it cannot redirect anywhere else.
+- The Reports area gets a Campaigns report (campaigns that started sending in the date range, with the same numbers and CSV).
+
+## D106. Price-drop digest (Phase 15)
+- Owner's choice: once a day (from 10:00 store time), people subscribed to Price drops get one email listing wishlist items whose price is now below the price when they saved them (or when they were last told). Each item is told once per drop. Back in stock stays the Phase 13 Notify me reminder (D82).
+- Wishlist items remember the price when saved (`seen_price`); after a digest it becomes the new price. A price that goes up is not remembered, so a later drop is measured from the lower price.
+
+## D107. Scheduling and sending speed (Phase 15)
+- Owner's choice: send now, or at a date and time in the store time zone. A campaign job runs every minute and queues up to 300 emails a minute into the outbox, checking consent again for each person just before queuing (anyone who left is skipped). Marketing email waits behind service email in the outbox (lower priority).
+- States: DRAFT → SCHEDULED → SENDING ⇄ PAUSED → SENT, or CANCELLED before it finishes. Only drafts and scheduled campaigns can be edited. Every change of state is audited. `campaign.manage` (administrators) is needed.
+
+## D108. Account deletion stays in Phase 16 (Phase 15)
+- Owner's choice: download my data and delete account stay in Phase 16 with the privacy and security work. Deleting an account will also delete its subscriber rows; consent events keep only the email's hash.

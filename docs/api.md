@@ -111,7 +111,7 @@ Sessions use the `BSSESSION` cookie (HttpOnly, SameSite=Lax, Secure outside loca
 | Endpoint | Access | Body | Returns |
 |---|---|---|---|
 | `GET /api/v1/auth/session` | public | | `SessionView`, always 200 (`no-store`) |
-| `POST /api/v1/auth/register` | public | `{email, password, firstName, lastName}` | 202, also when the email already has an account (the owner gets an email instead) |
+| `POST /api/v1/auth/register` | public | `{email, password, firstName, lastName, marketingOptIn?}` (`marketingOptIn`: the unticked news box; topics start once the email is verified, D101) | 202, also when the email already has an account (the owner gets an email instead) |
 | `POST /api/v1/auth/login` | public | `{email, password, rememberMe}` | `SessionView`; new session ID |
 | `POST /api/v1/auth/logout` | public | | 204 |
 | `POST /api/v1/auth/verify-email` | public | `{token}` | `SessionView` (permissions refreshed if this browser is that user) |
@@ -233,7 +233,7 @@ Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not
 |---|---|---|
 | `GET /api/v1/checkout/options` | | `{paymentsAvailable, standardPrice, freeThreshold, expressPrice, stores: [{id, name, city, province}]}` |
 | `POST /api/v1/checkout/quote` | `{delivery, address?: {line1, line2, city, province, postalCode}, storeId?}` | `{subtotal, discount, couponCode?, shipping, shippingDiscount, taxes, tax, total, taxProvince}` |
-| `POST /api/v1/checkout` + header `Idempotency-Key` (8–100 of `A-Z a-z 0-9 _ -`) | `{email, firstName, lastName, phone?, delivery, address?, storeId?}` | `{orderNumber, clientSecret?, publishableKey, total, currency, expiresAt, status}` |
+| `POST /api/v1/checkout` + header `Idempotency-Key` (8–100 of `A-Z a-z 0-9 _ -`) | `{email, firstName, lastName, phone?, delivery, address?, storeId?, giftCardCode?, marketingOptIn?}` (`marketingOptIn`: signed in → News at once; guest → confirmation email after the order, D101) | `{orderNumber, clientSecret?, publishableKey, total, currency, expiresAt, status}` |
 | `POST /api/v1/checkout/{orderNumber}/confirm` | | `OrderView` after checking the payment with Stripe |
 
 `delivery` is `STANDARD`, `EXPRESS` or `PICKUP` (needs `storeId`). The same `Idempotency-Key` from the same bag returns the same order and payment. The browser passes `clientSecret` to Stripe's Payment Element. `OrderView`: `{orderNumber, status, paymentStatus, email, firstName, deliveryMethod, address[], pickupStore?, items: [{sku, name, brand, colourway, size, quantity, unitPrice, discount, lineTotal}], subtotal, discount, couponCode?, shipping, taxes, tax, total, currency, createdAt, paidAt?, expiresAt}`; only the account or guest bag that placed the order can read it (404 otherwise).
@@ -608,12 +608,48 @@ Checkout: `QuoteRequest` and `CheckoutRequest` accept `giftCardCode`; the quote 
 | `POST …/{id}/disable` `{reason, version}`, `POST …/{id}/enable` `{version}` | Stale version → 409; a replaced card cannot be enabled |
 | `POST …/{id}/reissue` | `{recipientName?, recipientEmail?, reason, version}` → 201 with the new card; the old one is disabled with balance 0 |
 
+### Marketing email (Phase 15): public unless noted
+
+Consent and leaving (D101, D102). Topics: `NEWS`, `RELEASES`, `PRICE_DROPS`.
+
+| Endpoint | Notes |
+|---|---|
+| `POST /api/v1/email/subscribe` | `{email}` → 202 whatever the address's state; sends "Confirm your Block & Sole emails" (link `/newsletter/confirm#token=…`, 7 days). 5 an hour per IP and per email |
+| `POST /api/v1/email/confirm` | `{token}` → `{topics}`; a bad, used or expired link → 400 `TOKEN_INVALID` |
+| `POST /api/v1/email/unsubscribe/lookup` | `{token: key}` (a subscriber's or a campaign recipient's key) → `{email (masked), topics, campaignTopic?}`; unknown → 404. Changes nothing |
+| `POST /api/v1/email/unsubscribe` | `{key, topic?, all}` → the view after leaving. 60 link requests per 10 minutes per IP |
+| `POST /api/v1/email/one-click?key=&topic=` | RFC 8058 one-click (form body `List-Unsubscribe=One-Click`), the address in every marketing email's `List-Unsubscribe` header; no CSRF token; leaves the campaign's topic |
+| `GET /api/v1/email/c/{recipientKey}/{linkId}` | Counts a click and answers 302 to the store page (`Referrer-Policy: no-referrer`); an unknown link goes to `/` |
+| `GET /api/v1/account/marketing` | `account.manage`: `{email, emailVerified, topics [{topic, label, subscribed, waiting}]}` |
+| `PUT /api/v1/account/marketing` | `account.manage`: `{topics: [...]}`, the full set wanted; confirmed at once (the account is signed in) |
+
+### Admin: email campaigns and subscribers (Phase 15): needs `campaign.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/campaigns?status` | `{items [{id, name, topic, subject, status, scheduledAt?, startedAt?, finishedAt?, recipients, sent, updatedAt}], counts {DRAFT, SCHEDULED, SENDING, PAUSED, SENT, CANCELLED}}` |
+| `POST /api/v1/admin/campaigns` | `{name, topic (NEWS, RELEASES), subject, preheader?, blocks, audience}` → 201 view. Field errors are keyed `blocks[i].field` |
+| `GET`, `PUT`, `DELETE /api/v1/admin/campaigns/{id}` | View `{…, blocks, audience, status, version, results, links [{path, clicks}], senderReady}`; PUT with `version` (DRAFT or SCHEDULED only); DELETE `?version=` (drafts only) |
+| `POST /api/v1/admin/campaigns/audience` | `{topic, audience}` → `{people}`, the live count |
+| `POST /api/v1/admin/campaigns/preview` | Campaign input → `{subject, html, text}` with the real footer |
+| `GET /api/v1/admin/campaigns/products?q` or `?ids=1,2` | Colours to pick `[{colourwayId, productName, brandName, colourName, price, imageUrl?, live}]` (20 newest matches, or the named ones) |
+| `POST …/{id}/test` | Sends "[Test] subject" to the staff member's own address → `{to (masked)}`; 10 an hour |
+| `POST …/{id}/schedule` | `{at?, version}`: a time at least a minute away → SCHEDULED; no time → sending starts now. Refused without the Settings mailing address (`sender`) or with nobody in the audience (`audience`) |
+| `POST …/{id}/unschedule`, `/pause`, `/resume`, `/cancel` | `{version}` → view; a wrong state → 409 `CONFLICT` |
+| `GET /api/v1/admin/subscribers?q&topic&page` | 25 a page, people who left included: `{items [{id, email, account, topics, waiting, createdAt}], total, topicCounts}` |
+| `GET /api/v1/admin/subscribers/{id}` | `{subscriber, history [{topic?, action (GRANTED, CONFIRMED, WITHDRAWN), source, campaign?, at}]}` |
+| `POST /api/v1/admin/subscribers/{id}/remove` | Leaves every topic (source ADMIN; audited `subscriber.remove`) |
+
+Blocks: `HEADING {text}`, `TEXT {text}`, `IMAGE {mediaId, alt}` (photo library), `BUTTON {label, path}` (a store page starting with `/`), `PRODUCTS {colourwayIds}` (1–4; live when sending). Audience: `{provinces, levels (STARTER, STREET, GOLD, ELITE), boughtWithinDays? (1–730), neverBought, brandIds}`; empty filters mean everyone on the topic (D103). Audited: campaign.create, update, delete, test, schedule, send, unschedule, pause, resume, cancel.
+
+The analytics menu (`GET /api/v1/admin/analytics`) gains `campaigns`: campaigns started in the range with recipients, sent, unsubscribed, people who clicked, clicks, orders and sales within 7 days of a click (D105).
+
 ### Admin: dashboard and analytics (Phase 10b): needs `analytics.view`
 
 | Endpoint | Notes |
 |---|---|
 | `GET /api/v1/admin/dashboard?from&to` | Dates YYYY-MM-DD in the store time zone (default last 30 days, at most 731 days; `from` after `to` → 400). `{range {from, to, previousFrom, previousTo, timeZone}, sales [Kpi], work [Kpi], chart {bucket (DAY, WEEK, MONTH), points [{start, netSales, orders}]}, topProducts, lowStock, lowStockThreshold}`; `Kpi {key, kind (MONEY, COUNT), value?, previous?}` (D72) |
-| `GET /api/v1/admin/analytics` | Report menu `[{key, title, grouped}]`: sales, products, brands, categories, sizes, customers, discounts, refunds, returns, inventory, gift-cards. The dashboard work row has `returnsOpen` instead of `refunds` (D78) |
+| `GET /api/v1/admin/analytics` | Report menu `[{key, title, grouped}]`: sales, products, brands, categories, sizes, customers, discounts, refunds, returns, inventory, gift-cards, campaigns (Phase 15). The dashboard work row has `returnsOpen` instead of `refunds` (D78) |
 | `GET /api/v1/admin/analytics/{key}?from&to&groupBy` | `{key, title, range, groupBy?, columns [{key, label, kind (TEXT, DATE, COUNT, MONEY, PERCENT, DECIMAL)}], rows, totals, notes}`; `groupBy` (sales only): day, week, month, year; unknown key → 404 |
 | `GET /api/v1/admin/analytics/{key}.csv?…` | The same table as `text/csv` (BOM, formula guard), file `{key}-{from}-to-{to}.csv` |
 

@@ -86,7 +86,7 @@ test('a members-only release: schedule, remind, open on the server clock and kee
     await page.goto('/register');
     await page.getByLabel('First name').fill('Jordan');
     await page.getByLabel('Last name').fill('Release');
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -94,7 +94,7 @@ test('a members-only release: schedule, remind, open on the server clock and kee
     await page.goto(PRODUCT_URL);
     await page.getByRole('region', { name: 'Release' }).getByRole('button', { name: 'Notify me' }).click();
     await expect(page).toHaveURL(/sign-in/);
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByRole('button', { name: 'Reminder set' })).toBeVisible();

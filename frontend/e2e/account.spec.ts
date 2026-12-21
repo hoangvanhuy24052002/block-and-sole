@@ -30,7 +30,7 @@ test('register, confirm email, sign in, manage profile, addresses and password, 
   await page.goto('/register');
   await page.getByLabel('First name').fill('Avery');
   await page.getByLabel('Last name').fill('Stone');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -42,7 +42,7 @@ test('register, confirm email, sign in, manage profile, addresses and password, 
 
   // Sign in
   await page.getByRole('link', { name: 'Sign in' }).first().click();
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();
@@ -99,13 +99,13 @@ test('forgot password emails a link that sets a new password once', async ({ pag
   await page.goto('/register');
   await page.getByLabel('First name').fill('Jordan');
   await page.getByLabel('Last name').fill('Lee');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toBeVisible();
 
   await page.goto('/forgot-password');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('button', { name: 'Send reset link' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
 

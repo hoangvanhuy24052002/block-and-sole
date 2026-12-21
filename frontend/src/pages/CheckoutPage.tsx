@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { Gift, Lock } from 'lucide-react';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@/components/ui/Button';
-import { SelectField, TextField } from '@/components/ui/Field';
+import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
 import { buttonClasses } from '@/components/ui/buttonStyles';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { cn } from '@/lib/cn';
@@ -91,6 +91,7 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
     city: z.string().trim().max(80),
     province: z.string(),
     postalCode: z.string().trim(),
+    marketingOptIn: z.boolean(),
   }).superRefine((v, ctx) => {
     if (v.delivery === 'PICKUP') {
       if (!v.storeId) ctx.addIssue({ code: 'custom', path: ['storeId'], message: t('checkout.storeRequired') });
@@ -107,6 +108,7 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
     defaultValues: {
       email: user?.email ?? '', firstName: user?.firstName ?? '', lastName: user?.lastName ?? '', phone: '',
       delivery: 'STANDARD', storeId: '', line1: '', line2: '', city: '', province: '', postalCode: '',
+      marketingOptIn: false, // never pre-ticked (D101)
     },
   });
   const e = formState.errors;
@@ -137,6 +139,7 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
         ? { storeId: Number(v.storeId) }
         : { address: { line1: v.line1, line2: v.line2, city: v.city, province: v.province, postalCode: v.postalCode } }),
       ...(giftCode ? { giftCardCode: giftCode } : {}),
+      ...(v.marketingOptIn ? { marketingOptIn: true } : {}),
     };
     try {
       const view = await start.mutateAsync({ key: attemptKey, request });
@@ -194,6 +197,10 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
                 <TextField label={t('account.addresses.lastName')} autoComplete="family-name" required error={e.lastName?.message} {...register('lastName')} />
               </div>
               <TextField label={t('checkout.phone')} type="tel" autoComplete="tel" hint={t('checkout.phoneHint')} error={e.phone?.message} {...register('phone')} />
+              <div className="grid gap-1">
+                <Checkbox label={t('marketing.optInLabel')} aria-describedby="checkout-optin-hint" {...register('marketingOptIn')} />
+                <p id="checkout-optin-hint" className="pl-8 text-sm text-steel">{user ? t('marketing.optInHint') : t('marketing.optInGuestHint')}</p>
+              </div>
             </fieldset>
 
             <fieldset disabled={locked} className="grid gap-4">

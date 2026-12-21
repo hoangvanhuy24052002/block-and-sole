@@ -207,12 +207,12 @@ test('a customer cannot open the admin area', async ({ page }) => {
   await page.goto('/register');
   await page.getByLabel('First name').fill('Robin');
   await page.getByLabel('Last name').fill('Stone');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
   await page.goto('/sign-in?next=%2Fadmin');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'No access' })).toBeVisible();

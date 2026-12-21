@@ -81,7 +81,7 @@ test('staff fulfil, refund, hand over pickups and manage customers and staff', a
   await shopper.goto('/register');
   await shopper.getByLabel('First name').fill('Riley');
   await shopper.getByLabel('Last name').fill('Tester');
-  await shopper.getByLabel('Email').fill(buyer);
+  await shopper.getByRole('textbox', { name: 'Email', exact: true }).fill(buyer);
   await shopper.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await shopper.getByRole('button', { name: 'Create account' }).click();
   await expect(shopper.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -213,7 +213,7 @@ test('staff fulfil, refund, hand over pickups and manage customers and staff', a
     await staff.getByRole('textbox', { name: 'Confirm new password' }).fill(PASSWORD);
     await staff.getByRole('button', { name: 'Create my password' }).click();
     await expect(staff).toHaveURL(/\/sign-in\?next=%2Fadmin/);
-    await staff.getByLabel('Email').fill(recruit);
+    await staff.getByRole('textbox', { name: 'Email', exact: true }).fill(recruit);
     await staff.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await staff.getByRole('button', { name: 'Sign in' }).click();
     await staff.getByRole('button', { name: 'Show QR code' }).click();

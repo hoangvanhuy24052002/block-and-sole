@@ -22,6 +22,8 @@ export interface CheckoutRequest extends QuoteRequest {
   firstName: string;
   lastName: string;
   phone?: string;
+  /** The unticked "Email me news and offers" box (D101). */
+  marketingOptIn?: boolean;
 }
 
 export interface TaxLine {

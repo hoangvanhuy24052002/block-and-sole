@@ -89,7 +89,9 @@ public class SecurityConfig {
                         .csrfTokenRepository(csrfRepository)
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler())
                         // The only CSRF exemption: the payment webhook, whose signature is verified instead.
-                        .ignoringRequestMatchers("/api/v1/payments/stripe/webhook"))
+                        .ignoringRequestMatchers("/api/v1/payments/stripe/webhook",
+                                // One-click unsubscribe from mail apps (RFC 8058, D102): the key in the link is the proof.
+                                "/api/v1/email/one-click"))
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -105,6 +107,9 @@ public class SecurityConfig {
                                 "/api/v1/stores/*/stock", "/api/v1/support/contact-options").permitAll()
                         // The contact form works for guests; a signed-in customer's ticket goes to their account (D94).
                         .requestMatchers(HttpMethod.POST, "/api/v1/support/contact", "/api/v1/support/guest/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/email/subscribe", "/api/v1/email/confirm",
+                                "/api/v1/email/unsubscribe", "/api/v1/email/unsubscribe/lookup", "/api/v1/email/one-click").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/email/c/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**",

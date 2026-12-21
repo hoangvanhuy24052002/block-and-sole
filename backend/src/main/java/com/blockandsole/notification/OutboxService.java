@@ -54,4 +54,22 @@ public class OutboxService {
                 .param("now", java.sql.Timestamp.from(now))
                 .update();
     }
+
+    /**
+     * Queues a marketing email (D102, D107): already rendered, sent after any waiting service email, with a
+     * one-click unsubscribe address. Returns the outbox row's id.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long enqueueMarketing(String recipient, String subject, String text, String html, String listUnsubscribe) {
+        java.sql.Timestamp now = java.sql.Timestamp.from(clock.instant());
+        return jdbc.sql("""
+                        INSERT INTO outbox_message (kind, recipient, subject, body_text, body_html, next_attempt_at, created_at,
+                                                    priority, list_unsubscribe)
+                        VALUES ('EMAIL', :recipient, :subject, :text, :html, :now, :now, 1, :unsub)
+                        RETURNING id
+                        """)
+                .param("recipient", recipient).param("subject", subject).param("text", text).param("html", html)
+                .param("now", now).param("unsub", listUnsubscribe)
+                .query(Long.class).single();
+    }
 }

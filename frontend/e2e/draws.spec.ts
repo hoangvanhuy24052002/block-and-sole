@@ -88,7 +88,7 @@ test('a release draw: enter with a size, draw on the server clock, the winner pa
     await page.goto('/register');
     await page.getByLabel('First name').fill('Robin');
     await page.getByLabel('Last name').fill('Draw');
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Create account' }).click();
     await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -98,7 +98,7 @@ test('a release draw: enter with a size, draw on the server clock, the winner pa
     await expect(panel.getByText('Entries close and the draw runs')).toBeVisible();
     await expect(page.getByRole('button', { name: /Add to bag/ })).toHaveCount(0);
     await panel.getByRole('link', { name: 'Sign in to enter' }).click();
-    await page.getByLabel('Email').fill(email);
+    await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
     await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page).toHaveURL(/colour=E2E-BAG-BLK/);

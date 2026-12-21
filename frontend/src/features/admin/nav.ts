@@ -1,5 +1,5 @@
 import {
-  BadgePercent, BarChart3, Boxes, CalendarClock, Gift, LayoutDashboard, ClipboardList, Headset, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
+  BadgePercent, BarChart3, Boxes, CalendarClock, Gift, LayoutDashboard, ClipboardList, Headset, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, Mail, MailCheck, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
   Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -10,7 +10,7 @@ export { canUseAdmin, hasPermission } from './access';
 
 export type AdminGroup = 'overview' | 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'reports' | 'system';
 export type AdminPage = 'dashboard' | 'releases' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'support' | 'stores' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
-  | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'settings' | 'audit';
+  | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'campaigns' | 'subscribers' | 'settings' | 'audit';
 
 export interface AdminNavItem {
   id: AdminPage;
@@ -46,6 +46,8 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'coupons', group: 'marketing', path: '/admin/coupons', icon: BadgePercent, permission: 'pricing.manage' },
   { id: 'promotions', group: 'marketing', path: '/admin/promotions', icon: Megaphone, permission: 'pricing.manage' },
   { id: 'giftCards', group: 'marketing', path: '/admin/gift-cards', icon: Gift, permission: 'pricing.manage' },
+  { id: 'campaigns', group: 'marketing', path: '/admin/campaigns', icon: Mail, permission: 'campaign.manage' },
+  { id: 'subscribers', group: 'marketing', path: '/admin/subscribers', icon: MailCheck, permission: 'campaign.manage' },
   { id: 'homepage', group: 'marketing', path: '/admin/homepage', icon: LayoutTemplate, permission: 'content.manage' },
   { id: 'helpContent', group: 'marketing', path: '/admin/help-content', icon: LifeBuoy, permission: 'content.manage' },
   { id: 'customers', group: 'people', path: '/admin/customers', icon: Users, permission: 'customer.manage' },

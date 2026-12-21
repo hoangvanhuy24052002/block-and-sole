@@ -70,8 +70,12 @@ public class CheckoutService {
     private final GiftCardService giftCards;
     private final RewardsService rewards;
 
+    private final com.blockandsole.campaign.SubscriptionService subscriptions;
+
     CheckoutService(CartService carts, PricingService pricing, OrderService orders, PaymentService payments,
-                    PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards, RewardsService rewards) {
+                    PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards, RewardsService rewards,
+                    com.blockandsole.campaign.SubscriptionService subscriptions) {
+        this.subscriptions = subscriptions;
         this.rewards = rewards;
         this.giftCards = giftCards;
         this.carts = carts;
@@ -239,6 +243,16 @@ public class CheckoutService {
             // A simultaneous request with the same key won: return its order.
             placed = orders.findByRequest(ownerKey, idempotencyKey).orElseThrow(() -> e);
             return resume(placed);
+        }
+        if (Boolean.TRUE.equals(r.marketingOptIn())) {
+            // The unticked box at checkout (D101): an account counts at once, a guest confirms by email.
+            var topic = java.util.Set.of(com.blockandsole.campaign.MarketingApi.Topic.NEWS);
+            if (owner.userId() != null) {
+                subscriptions.optIn(owner.userId(), topic, com.blockandsole.campaign.MarketingApi.Source.CHECKOUT);
+            } else {
+                subscriptions.signUp(r.email(), com.blockandsole.campaign.MarketingApi.Topic.NEWS,
+                        com.blockandsole.campaign.MarketingApi.Source.CHECKOUT);
+            }
         }
         return resume(placed);
     }

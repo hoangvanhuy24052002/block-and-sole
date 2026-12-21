@@ -153,7 +153,7 @@ class AnalyticsTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.chart.bucket").value("MONTH"))
                 .andExpect(jsonPath("$.chart.points.length()").value(12));
         admin.perform(get("/api/v1/admin/analytics/nope")).andExpect(status().isNotFound());
-        admin.perform(get("/api/v1/admin/analytics")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(11));
+        admin.perform(get("/api/v1/admin/analytics")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(12)); // Phase 15 added "campaigns"
 
         Browser orderManager = new Browser(mvc);
         AuthTestSupport.signInStaff(orderManager, jdbc, AuthTestSupport.newEmail(), "ORDER_MANAGER");

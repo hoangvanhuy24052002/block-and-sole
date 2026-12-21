@@ -59,6 +59,7 @@ public class AuthService {
             "Too many sign-in attempts. Wait 15 minutes and try again, or reset your password.";
     private static final String WRONG_CREDENTIALS = "The email or password is incorrect.";
 
+    private final com.blockandsole.campaign.SubscriptionService subscriptions;
     private final UserRepository users;
     private final PasswordEncoder encoder;
     private final PasswordPolicy policy;
@@ -77,7 +78,9 @@ public class AuthService {
 
     AuthService(UserRepository users, PasswordEncoder encoder, PasswordPolicy policy, TokenService tokens,
                 AuthorityService authorities, SessionManager sessions, AccountMailer mailer, RateLimiter limiter,
-                AuthProperties properties, JdbcClient jdbc, MfaService mfa, Clock clock, RewardsService rewards) {
+                AuthProperties properties, JdbcClient jdbc, MfaService mfa, Clock clock, RewardsService rewards,
+                com.blockandsole.campaign.SubscriptionService subscriptions) {
+        this.subscriptions = subscriptions;
         this.rewards = rewards;
         this.users = users;
         this.encoder = encoder;
@@ -123,6 +126,11 @@ public class AuthService {
                 .param("now", java.sql.Timestamp.from(now))
                 .update();
         mailer.verifyEmail(user, tokens.issue(user.id(), Purpose.VERIFY_EMAIL, properties.verifyTokenTtl()));
+        if (Boolean.TRUE.equals(request.marketingOptIn())) {
+            // Sent only once the email is verified (D101).
+            subscriptions.optIn(user.id(), java.util.Set.of(com.blockandsole.campaign.MarketingApi.Topic.NEWS),
+                    com.blockandsole.campaign.MarketingApi.Source.REGISTRATION);
+        }
         log.info("Account {} registered", user.id());
     }
 

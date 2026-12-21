@@ -19,7 +19,8 @@ public final class AuthApi {
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 200) String password,
             @NotBlank @Size(max = 60) @Pattern(regexp = NAME_PATTERN) String firstName,
-            @NotBlank @Size(max = 60) @Pattern(regexp = NAME_PATTERN) String lastName) {
+            @NotBlank @Size(max = 60) @Pattern(regexp = NAME_PATTERN) String lastName,
+            /** The unticked "Email me news and offers" box (D101). */ Boolean marketingOptIn) {
     }
 
     public record LoginRequest(

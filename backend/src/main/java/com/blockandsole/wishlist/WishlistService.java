@@ -118,8 +118,8 @@ public class WishlistService {
                         "Your wishlist is full (" + MAX_ITEMS + " items). Remove something to save this.");
             }
             jdbc.sql("""
-                            INSERT INTO wishlist_item (wishlist_id, colourway_id, variant_id, created_at)
-                            VALUES (:w, :cw, :v, :now)
+                            INSERT INTO wishlist_item (wishlist_id, colourway_id, variant_id, created_at, seen_price)
+                            VALUES (:w, :cw, :v, :now, colourway_price_now(:cw))
                             """)
                     .param("w", wishlistId)
                     .param("cw", colourwayId)

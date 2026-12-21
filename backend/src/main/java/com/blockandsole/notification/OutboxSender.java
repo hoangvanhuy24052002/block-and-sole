@@ -43,7 +43,8 @@ public class OutboxSender {
         this.clock = clock;
     }
 
-    record Claimed(long id, String kind, String recipient, String subject, String bodyText, String bodyHtml, int attempts) {
+    record Claimed(long id, String kind, String recipient, String subject, String bodyText, String bodyHtml, int attempts,
+                   String listUnsubscribe) {
     }
 
     /** Sends every message that is due now. Returns how many were delivered. */
@@ -55,10 +56,10 @@ public class OutboxSender {
                             SELECT id FROM outbox_message
                             WHERE status = 'PENDING' AND next_attempt_at <= :now
                               AND (claimed_until IS NULL OR claimed_until < :now)
-                            ORDER BY next_attempt_at, id
+                            ORDER BY priority, next_attempt_at, id
                             LIMIT :limit
                             FOR UPDATE SKIP LOCKED)
-                        RETURNING id, kind, recipient, subject, body_text, body_html, attempts
+                        RETURNING id, kind, recipient, subject, body_text, body_html, attempts, list_unsubscribe
                         """)
                 .param("claimedUntil", Timestamp.from(now.plus(CLAIM)))
                 .param("now", Timestamp.from(now))
@@ -94,6 +95,11 @@ public class OutboxSender {
         helper.setTo(message.recipient());
         helper.setSubject(message.subject());
         helper.setText(message.bodyText(), message.bodyHtml());
+        if (message.listUnsubscribe() != null) {
+            // One-click unsubscribe for marketing email (RFC 8058, D102).
+            mime.setHeader("List-Unsubscribe", "<" + message.listUnsubscribe() + ">");
+            mime.setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+        }
         mailSender.send(mime);
     }
 

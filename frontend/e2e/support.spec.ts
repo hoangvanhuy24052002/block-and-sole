@@ -76,14 +76,14 @@ test('a customer opens a ticket; staff add a note and reply; the customer sees t
   await page.goto('/register');
   await page.getByLabel('First name').fill('Casey');
   await page.getByLabel('Last name').fill('Tester');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
   await page.goto(await linkFromEmail(page, email, 'Confirm your email'));
   await expect(page.getByRole('heading', { level: 1, name: 'Email confirmed' })).toBeVisible();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Profile' })).toBeVisible();

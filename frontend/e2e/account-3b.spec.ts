@@ -12,7 +12,7 @@ async function registerAndConfirm(page: Page, email: string, firstName = 'Avery'
   await page.goto('/register');
   await page.getByLabel('First name').fill(firstName);
   await page.getByLabel('Last name').fill('Stone');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -22,7 +22,7 @@ async function registerAndConfirm(page: Page, email: string, firstName = 'Avery'
 
 async function signIn(page: Page, email: string) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }

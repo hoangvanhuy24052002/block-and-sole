@@ -86,6 +86,13 @@ const AdminHomepagePage = lazy(() => import('@/pages/admin/HomepagePage').then((
 const AdminHelpContentPage = lazy(() => import('@/pages/admin/HelpContentPage').then((m) => ({ default: m.HelpContentPage })));
 const AdminStoresPage = lazy(() => import('@/pages/admin/StoresAdminPage').then((m) => ({ default: m.StoresAdminPage })));
 const AdminStoreEditor = lazy(() => import('@/pages/admin/StoresAdminPage').then((m) => ({ default: m.StoreEditorPage })));
+const campaignPages = () => import('@/pages/admin/CampaignsPage');
+const AdminCampaignsPage = lazy(() => campaignPages().then((m) => ({ default: m.CampaignsPage })));
+const AdminCampaignPage = lazy(() => campaignPages().then((m) => ({ default: m.CampaignPage })));
+const AdminSubscribersPage = lazy(() => import('@/pages/admin/SubscribersPage').then((m) => ({ default: m.SubscribersPage })));
+const marketingPages = () => import('@/pages/MarketingPages');
+const ConfirmSubscriptionPage = lazy(() => marketingPages().then((m) => ({ default: m.ConfirmSubscriptionPage })));
+const UnsubscribePage = lazy(() => marketingPages().then((m) => ({ default: m.UnsubscribePage })));
 const AdminSupportPage = lazy(() => import('@/pages/admin/SupportInboxPage').then((m) => ({ default: m.SupportInboxPage })));
 const AdminSupportTicket = lazy(() => import('@/pages/admin/SupportInboxPage').then((m) => ({ default: m.SupportTicketAdminPage })));
 const AdminSettingsPage = lazy(() => import('@/pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -186,6 +193,9 @@ export const routes: RouteObject[] = [
           { path: 'gift-cards/:id', element: <RequirePermission permission="pricing.manage"><AdminGiftCardDetail /></RequirePermission> },
           { path: 'homepage', element: <RequirePermission permission="content.manage"><AdminHomepagePage /></RequirePermission> },
           { path: 'help-content', element: <RequirePermission permission="content.manage"><AdminHelpContentPage /></RequirePermission> },
+          { path: 'campaigns', element: <RequirePermission permission="campaign.manage"><AdminCampaignsPage /></RequirePermission> },
+          { path: 'campaigns/:id', element: <RequirePermission permission="campaign.manage"><AdminCampaignPage /></RequirePermission> },
+          { path: 'subscribers', element: <RequirePermission permission="campaign.manage"><AdminSubscribersPage /></RequirePermission> },
           { path: 'settings', element: <RequirePermission permission="settings.manage"><AdminSettingsPage /></RequirePermission> },
           { path: 'audit', element: <RequirePermission permission="audit.view"><AdminAuditPage /></RequirePermission> },
           { path: '*', element: <NotFoundPage /> },
@@ -220,6 +230,8 @@ export const routes: RouteObject[] = [
           { path: 'checkout', element: <CheckoutPage /> },
           { path: 'checkout/confirmation/:orderNumber', element: <OrderConfirmationPage /> },
           { path: 'track-order', element: <TrackOrderPage /> },
+          { path: 'newsletter/confirm', element: <ConfirmSubscriptionPage /> },
+          { path: 'unsubscribe', element: <UnsubscribePage /> },
           { path: 'rewards', element: <RewardsPage /> },
           { path: 'gift-cards', element: <GiftCardsPage /> },
           { path: 'gift-cards/balance', element: <GiftCardBalancePage /> },

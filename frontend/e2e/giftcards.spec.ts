@@ -93,7 +93,7 @@ test('an administrator issues a gift card that pays for a whole order, and reads
   await guest.getByRole('radio', { name: /^11/ }).check({ force: true });
   await guest.getByRole('button', { name: 'Buy now' }).click();
   await expect(guest.getByRole('heading', { level: 1, name: 'Checkout' })).toBeVisible();
-  await guest.getByRole('textbox', { name: 'Email' }).fill(`e2e-gift-buyer-${Date.now()}@example.com`);
+  await guest.getByRole('textbox', { name: 'Email', exact: true }).fill(`e2e-gift-buyer-${Date.now()}@example.com`);
   await guest.getByLabel('First name').fill('Sam');
   await guest.getByLabel('Last name').fill('Rivers');
   await guest.getByRole('textbox', { name: /Street address|Address line 1/ }).fill('1 King St W');

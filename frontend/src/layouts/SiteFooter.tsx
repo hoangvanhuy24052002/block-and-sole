@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { Skeleton } from '@/components/ui/States';
+import { FooterSignUp } from '@/features/marketing/components';
 import { useFooter } from '@/features/site/content';
 import { useSiteInfo } from '@/features/site/useSiteInfo';
 
@@ -67,6 +68,7 @@ export function SiteFooter() {
               ))}
             </ul>
           )}
+          <FooterSignUp />
         </div>
 
         <div className="grid gap-8 sm:grid-cols-3">

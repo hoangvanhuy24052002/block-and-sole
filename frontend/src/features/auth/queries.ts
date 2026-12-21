@@ -51,6 +51,8 @@ export interface RegisterInput {
   password: string;
   firstName: string;
   lastName: string;
+  /** The unticked "Email me news and offers" box (D101). */
+  marketingOptIn?: boolean;
 }
 
 export function useRegister() {

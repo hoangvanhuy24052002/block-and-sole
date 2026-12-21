@@ -30,7 +30,7 @@ async function registerAndConfirm(page: Page, email: string) {
   await page.goto('/register');
   await page.getByLabel('First name').fill('Robin');
   await page.getByLabel('Last name').fill('Hale');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('main').getByRole('status')).toContainText('Check your inbox');
@@ -96,7 +96,7 @@ test('a guest fills the bag, edits it, and keeps it after signing in', async ({ 
   const email = `e2e-bag-${Date.now()}@blockandsole.test`;
   await registerAndConfirm(page, email);
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('link', { name: 'Bag, 2 items' })).toBeVisible();
@@ -213,7 +213,7 @@ test('a signed-in customer reviews a shoe and others can see it (Phase 6)', asyn
   const email = `e2e-review-${Date.now()}@example.com`;
   await registerAndConfirm(page, email);
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
   await page.getByRole('textbox', { name: 'Password', exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/account/);
