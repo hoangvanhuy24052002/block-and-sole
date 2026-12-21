@@ -30,6 +30,7 @@ import com.blockandsole.order.OrderAdminApi.Store;
 import com.blockandsole.order.OrderApi.TaxView;
 import com.blockandsole.order.OrderService.OrderRow;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
 import com.blockandsole.shipping.CarrierProvider;
@@ -124,7 +125,7 @@ public class OrderAdminService {
     }
 
     record Head(long id, String number, String status, String payment, String delivery, Long pickupLocationId,
-                Long userId, String email, String firstName) {
+                Long userId, String email, String firstName, Lang lang) {
     }
 
     // --- list -----------------------------------------------------------------------------------
@@ -269,13 +270,19 @@ public class OrderAdminService {
         OrderView view = step(number, "PACKED", "READY_FOR_PICKUP", "Ready for pickup", "order.ready",
                 "Pack the order before marking it ready.");
         Store store = view.pickupStore();
-        outbox.enqueueEmail(h.email(), new EmailContent("Order " + h.number() + " is ready for pickup",
-                "Hi " + h.firstName() + ",",
-                List.of("Good news: order " + h.number() + " is ready to collect at " + store.name() + ", " + store.city() + ".",
-                        "Bring your order number. We'll check the name on the order before handing it over."),
-                "View your order", orderLink(h), "Questions? Just reply to this email."));
-        notifyOwner(h, "Order " + h.number() + " is ready for pickup",
-                "Collect it at " + store.name() + ", " + store.city() + ". Bring your order number.");
+        Lang l = h.lang();
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("Order " + h.number() + " is ready for pickup", "La commande " + h.number() + " est prête à ramasser"),
+                EmailContent.hi(l, h.firstName()),
+                List.of(l.t("Good news: order " + h.number() + " is ready to collect at " + store.name() + ", " + store.city() + ".",
+                                "Bonne nouvelle : la commande " + h.number() + " est prête à ramasser à " + store.name() + ", "
+                                + store.city() + "."),
+                        l.t("Bring your order number. We'll check the name on the order before handing it over.",
+                                "Apportez votre numéro de commande. Nous vérifierons le nom inscrit sur la commande avant de vous la remettre.")),
+                OrderService.viewOrder(l), orderLink(h), OrderService.questions(l), l));
+        notifyOwner(h, l.t("Order " + h.number() + " is ready for pickup", "La commande " + h.number() + " est prête à ramasser"),
+                l.t("Collect it at " + store.name() + ", " + store.city() + ". Bring your order number.",
+                        "Ramassez-la à " + store.name() + ", " + store.city() + ". Apportez votre numéro de commande."));
         return view;
     }
 
@@ -362,18 +369,29 @@ public class OrderAdminService {
         int ordered = jdbc.sql("SELECT COALESCE(SUM(quantity - cancelled_quantity), 0) FROM order_item WHERE order_id = :o")
                 .param("o", h.id()).query(Integer.class).single();
         boolean firstBox = left.values().stream().mapToInt(Integer::intValue).sum() == ordered;
+        Lang l = h.lang();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add(complete && firstBox ? "Order " + h.number() + " is on its way."
-                : complete ? "The last part of order " + h.number() + " is on its way."
-                : "Part of order " + h.number() + " is on its way. The rest will follow in another box.");
+        paragraphs.add(complete && firstBox
+                ? l.t("Order " + h.number() + " is on its way.", "La commande " + h.number() + " est en route.")
+                : complete
+                ? l.t("The last part of order " + h.number() + " is on its way.",
+                        "La dernière partie de la commande " + h.number() + " est en route.")
+                : l.t("Part of order " + h.number() + " is on its way. The rest will follow in another box.",
+                        "Une partie de la commande " + h.number() + " est en route. Le reste suivra dans une autre boîte."));
         for (ShipmentItem item : shipmentItems(shipmentId)) {
-            paragraphs.add(item.quantity() + " × " + item.productName() + ", size " + item.sizeLabel());
+            paragraphs.add(item.quantity() + " × " + item.productName() + l.t(", size ", ", pointure ") + item.sizeLabel());
         }
-        paragraphs.add(carrier + " tracking number: " + tracking);
-        outbox.enqueueEmail(h.email(), new EmailContent("Order " + h.number() + " has shipped",
-                "Hi " + h.firstName() + ",", paragraphs, link == null ? "View your order" : "Track your package",
-                link == null ? orderLink(h) : link, "Tracking can take a few hours to show the first scan."));
-        notifyOwner(h, "Order " + h.number() + " has shipped", paragraphs.get(0) + " " + carrier + " tracking number: " + tracking);
+        String trackingLine = l.t(carrier + " tracking number: " + tracking, "Numéro de suivi " + carrier + " : " + tracking);
+        paragraphs.add(trackingLine);
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("Order " + h.number() + " has shipped", "La commande " + h.number() + " a été expédiée"),
+                EmailContent.hi(l, h.firstName()), paragraphs,
+                link == null ? OrderService.viewOrder(l) : l.t("Track your package", "Suivre votre colis"),
+                link == null ? orderLink(h) : link,
+                l.t("Tracking can take a few hours to show the first scan.",
+                        "Le suivi peut prendre quelques heures avant d’afficher le premier balayage."), l));
+        notifyOwner(h, l.t("Order " + h.number() + " has shipped", "La commande " + h.number() + " a été expédiée"),
+                paragraphs.get(0) + " " + trackingLine);
         log.info("Order {}: box {} shipped ({})", h.number(), shipmentId, complete ? "complete" : "partial");
         return view(head(number), a);
     }
@@ -402,12 +420,17 @@ public class OrderAdminService {
                     .param("o", h.id()).query(Boolean.class).single();
             if (allDelivered && Set.of("SHIPPED", "OUT_FOR_DELIVERY").contains(o.status())) {
                 orders.moveOrder(o, "DELIVERED", "Delivered", a.id());
-                outbox.enqueueEmail(h.email(), new EmailContent("Order " + h.number() + " was delivered",
-                        "Hi " + h.firstName() + ",",
-                        List.of("The carrier says order " + h.number() + " was delivered. Enjoy your new pair.",
-                                "If anything is missing or not right, reply to this email and we'll sort it out."),
-                        "View your order", orderLink(h), null));
-                notifyOwner(h, "Order " + h.number() + " was delivered", "Enjoy your new pair.");
+                Lang l = h.lang();
+                outbox.enqueueEmail(h.email(), new EmailContent(
+                        l.t("Order " + h.number() + " was delivered", "La commande " + h.number() + " a été livrée"),
+                        EmailContent.hi(l, h.firstName()),
+                        List.of(l.t("The carrier says order " + h.number() + " was delivered. Enjoy your new pair.",
+                                        "Le transporteur indique que la commande " + h.number() + " a été livrée. Profitez de votre nouvelle paire."),
+                                l.t("If anything is missing or not right, reply to this email and we'll sort it out.",
+                                        "S’il manque quelque chose ou si un article ne convient pas, répondez à ce courriel et nous réglerons la situation.")),
+                        OrderService.viewOrder(l), orderLink(h), null, l));
+                notifyOwner(h, l.t("Order " + h.number() + " was delivered", "La commande " + h.number() + " a été livrée"),
+                        l.t("Enjoy your new pair.", "Profitez de votre nouvelle paire."));
             }
         }
         audit.record(a.id(), new Change("order.shipment", "order", h.number(),
@@ -467,14 +490,21 @@ public class OrderAdminService {
         after.put("refundedTotal", before.add(amount));
         audit.record(a.id(), new Change("order.refund", "order", h.number(), text + " on " + h.number(),
                 Map.of("paymentStatus", o.paymentStatus()), after));
-        outbox.enqueueEmail(h.email(), new EmailContent("We've refunded " + OrderService.money(amount) + " on order " + h.number(),
-                "Hi " + h.firstName() + ",",
-                List.of("We've refunded " + OrderService.money(amount) + " on order " + h.number()
-                                + orders.refundDestination(h.id(), done.cardPart(), done.giftPart()) + ".",
-                        done.cardPart().signum() > 0 ? "Card refunds can take 5 to 10 business days to appear on your statement."
-                                : "The amount is back on your gift card now."),
-                "View your order", orderLink(h), "Questions? Just reply to this email."));
-        notifyOwner(h, "Refund on order " + h.number(), "We've refunded " + OrderService.money(amount) + ".");
+        Lang l = h.lang();
+        String where = orders.refundDestination(l, h.id(), done.cardPart(), done.giftPart());
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("We've refunded " + l.money(amount) + " on order " + h.number(),
+                        "Nous avons remboursé " + l.money(amount) + " sur la commande " + h.number()),
+                EmailContent.hi(l, h.firstName()),
+                List.of(l.t("We've refunded " + l.money(amount) + " on order " + h.number() + where + ".",
+                                "Nous avons remboursé " + l.money(amount) + " sur la commande " + h.number() + where + "."),
+                        done.cardPart().signum() > 0
+                                ? l.t("Card refunds can take 5 to 10 business days to appear on your statement.",
+                                        "Les remboursements sur carte peuvent prendre de 5 à 10 jours ouvrables à paraître sur votre relevé.")
+                                : l.t("The amount is back on your gift card now.", "Le montant est déjà de retour sur votre carte-cadeau.")),
+                OrderService.viewOrder(l), orderLink(h), OrderService.questions(l), l));
+        notifyOwner(h, l.t("Refund on order " + h.number(), "Remboursement sur la commande " + h.number()),
+                l.t("We've refunded " + l.money(amount) + ".", "Nous avons remboursé " + l.money(amount) + "."));
         return view(head(number), a);
     }
 
@@ -535,13 +565,13 @@ public class OrderAdminService {
     Head head(String number) {
         return jdbc.sql("""
                         SELECT id, order_number, status, payment_status, delivery_method, pickup_location_id, user_id,
-                               email, first_name FROM customer_order WHERE order_number = :n
+                               email, first_name, locale FROM customer_order WHERE order_number = :n
                         """)
                 .param("n", number.trim().toUpperCase(Locale.ROOT))
                 .query((rs, n) -> new Head(rs.getLong("id"), rs.getString("order_number"), rs.getString("status"),
                         rs.getString("payment_status"), rs.getString("delivery_method"),
                         (Long) rs.getObject("pickup_location_id"), (Long) rs.getObject("user_id"),
-                        rs.getString("email"), rs.getString("first_name")))
+                        rs.getString("email"), rs.getString("first_name"), Lang.of(rs.getString("locale"))))
                 .optional().orElseThrow(() -> ApiException.notFound("Order"));
     }
 
@@ -706,7 +736,7 @@ public class OrderAdminService {
     }
 
     private String orderLink(Head h) {
-        return mail.link(h.userId() == null ? "/track-order" : "/account/orders/" + h.number());
+        return mail.link(h.lang(), h.userId() == null ? "/track-order" : "/account/orders/" + h.number());
     }
 
     private static void requireHandles(Actor a, Head h) {

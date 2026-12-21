@@ -99,3 +99,18 @@ export function StatCard({ tone, icon, value, label, action }: {
     </li>
   );
 }
+
+/**
+ * The optional French of an admin-written text (D112). Give its inputs lang="fr"; anything left empty shows the
+ * English on French pages.
+ */
+export function FrenchFields({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="grid gap-4 rounded-control border border-line p-3">
+      <legend className="px-1 text-sm font-semibold">{t('admin.french.legend')}</legend>
+      <p className="text-sm text-steel">{t('admin.french.hint')}</p>
+      {children}
+    </fieldset>
+  );
+}

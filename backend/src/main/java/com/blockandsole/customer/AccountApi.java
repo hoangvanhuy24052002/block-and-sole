@@ -44,4 +44,20 @@ public final class AccountApi {
                               String city, String province, String postalCode, String country, String phone,
                               boolean isDefault) {
     }
+
+    /** The language the person reads the store in (D110). */
+    public record LanguageRequest(@NotBlank @Pattern(regexp = "en|fr") String locale) {
+    }
+
+    /** The password again, before a data download (D114). */
+    public record PasswordRequest(@NotBlank @Size(max = 128) String password) {
+    }
+
+    /** The password again and the word DELETE (D113). */
+    public record DeleteAccountRequest(@NotBlank @Size(max = 128) String password, @Size(max = 20) String confirm) {
+    }
+
+    /** What would stop the account being deleted now. */
+    public record DeletionView(boolean allowed, boolean staff, java.util.List<String> orders, java.util.List<String> returns) {
+    }
 }

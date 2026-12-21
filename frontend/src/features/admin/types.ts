@@ -46,6 +46,8 @@ export interface AdminCategory {
   childCount: number;
   version: number;
   updatedAt: string;
+  nameFr?: string;
+  descriptionFr?: string;
 }
 
 export interface CategoryInput {
@@ -56,6 +58,8 @@ export interface CategoryInput {
   featured: boolean;
   active: boolean;
   version?: number;
+  nameFr?: string;
+  descriptionFr?: string;
 }
 
 export type ModerationFilter = 'reported' | 'hidden' | 'all';
@@ -229,6 +233,15 @@ export interface AdminProduct {
   deletable: boolean;
   version: number;
   updatedAt: string;
+  fr?: ProductFr;
+}
+
+/** A product's optional French (D112). Names and spec values are never translated. */
+export interface ProductFr {
+  description?: string;
+  fitNote?: string;
+  seoTitle?: string;
+  seoDescription?: string;
 }
 
 export interface ProductInput {
@@ -254,6 +267,7 @@ export interface ProductInput {
   seoDescription: string;
   featured: boolean;
   version?: number;
+  fr?: ProductFr;
 }
 
 export interface ColourwayInput {

@@ -47,7 +47,7 @@ export interface InviteInput {
   storeId?: number;
 }
 
-export type CustomerStatus = 'ACTIVE' | 'SUSPENDED' | 'DISABLED';
+export type CustomerStatus = 'ACTIVE' | 'SUSPENDED' | 'DISABLED' | 'DELETED';
 
 export interface CustomerRow {
   id: number;

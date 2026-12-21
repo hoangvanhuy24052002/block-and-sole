@@ -29,4 +29,9 @@ public record MailSettings(
         String base = publicUrl.endsWith("/") ? publicUrl.substring(0, publicUrl.length() - 1) : publicUrl;
         return base + path;
     }
+
+    /** A storefront link in the reader's language: French pages live under /fr (D110). */
+    public String link(com.blockandsole.shared.i18n.Lang lang, String path) {
+        return link(lang.path(path));
+    }
 }

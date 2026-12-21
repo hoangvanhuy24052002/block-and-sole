@@ -512,3 +512,41 @@ Store locator, support tickets, in-app notifications and notification preference
 
 ## D108. Account deletion stays in Phase 16 (Phase 15)
 - Owner's choice: download my data and delete account stay in Phase 16 with the privacy and security work. Deleting an account will also delete its subscriber rows; consent events keep only the email's hash.
+
+## D109. Phase 16 in two parts (Phase 16)
+- Owner's choice: 16a is French plus "download my data" and "delete account"; 16b is the security pass, performance, SEO and the full end-to-end run. The owner reviews and says "next" between them.
+
+## D110. French for customers, at /fr/ addresses (Phase 16a)
+- Owner's choice: everything customers see is in Canadian French (fr-CA): storefront, account, checkout, every customer email, help pages, FAQ, policies, homepage text and footer. The staff admin stays English only.
+- French pages live under `/fr/` (for example `/fr/products/…`); English keeps today's addresses. A switch in the header and footer moves to the same page in the other language; links inside a page stay in its language. Nobody is redirected by browser language.
+- The language is saved on the account (`app_user.locale`) when a signed-in person switches, and on each order and support ticket, so emails go out in the person's language (guests: the language of the page they used). Marketing email uses the subscriber's language.
+- Prices, dates and numbers use French formats on French pages ("1 234,50 $", "20 déc. 2026").
+
+## D111. French text drafted by Claude, reviewed by the owner (Phase 16a)
+- Owner's choice: Claude drafts the French for every string, email and content page. French policy pages carry the same "needs legal review" mark as the English ones. PROGRESS lists what a French speaker should check before launch.
+
+## D112. French database content (Phase 16a)
+- Content written in the admin (homepage sections, FAQ, footer links, policy pages, help text, product descriptions) gets optional French fields next to the English ones. An empty French field falls back to the English text, marked `lang="en"` for screen readers. Brand and product names are not translated.
+
+## D113. Deleting an account (Phase 16a)
+- Owner's choice: deletion happens at once after the person re-enters their password and types DELETE. Sign-in, sessions, addresses, wishlist, reminders, draw entries not yet run, notifications, marketing subscriptions (subscriber rows), points balance and profile go. Reviews stay, shown as "Former customer".
+- Orders, invoices, refunds, returns and gift card ledgers are kept for tax records (7 years in Canada) with name, email, phone and address replaced by placeholders. Consent events and the rewards ledger keep only a hash of the email or no link to a person (D79, D108).
+- Not allowed while an order is unpaid, being prepared, shipped but not delivered, or a return is open; the page says what to wait for. Staff accounts cannot delete themselves (an administrator disables them). The audit log records `account.delete` without personal details.
+
+## D114. Download my data (Phase 16a)
+- Owner's choice: a button on the account page downloads one JSON file at once: profile, addresses, orders, returns, reviews, wishlist, reminders, points history, support tickets (without staff notes), notification and marketing choices, consent history. It asks for the password again and is limited to 3 an hour. Payment card data is never held, so it is not included.
+
+## D115. SEO: the server fills in page tags (Phase 16b)
+- Owner's choice: for product, list, brand and content addresses (English and French) the server returns the page shell with the title, description, canonical, hreflang and product structured data already in it, so crawlers and link previews that do not run JavaScript see them. Plus `sitemap.xml`, `robots.txt` and redirects from old brand and category slugs (D48). The storefront stays client-rendered (replaces the open question in "SEO limits of client-side rendering").
+
+## D116. Passwords stay on BCrypt (Phase 16)
+- Owner's choice: keep BCrypt (cost 12); the spec allows BCrypt or Argon2id and moving would need a new library. Replaces the "Argon2id later" part of D25.
+
+## D117. Which language each French thing follows (Phase 16a)
+- Pages and API answers follow the page's address (`/fr/…` sends `Accept-Language: fr-CA`); caches are kept per language. Emails follow the saved language: the account's (`app_user.locale`, set by the header or footer switch), else the order's, ticket's or subscriber's (the page they used). Invoices follow the page they are downloaded from, so a French customer can still get an English copy for an English-speaking accountant.
+- French policy pages show only when both the French title and body are filled in, so a page never mixes languages. Homepage sections, FAQ entries, footer links and category names fall back field by field, and the fallback is marked `lang="en"`.
+- Still English on French pages, for now: brand descriptions, product materials and spec values, and the text staff write in campaign emails (campaign headers, footers and product prices are French). The owner can ask for French fields on these later.
+- The delete confirmation word stays DELETE for the server; the French page asks for SUPPRIMER and sends DELETE.
+
+## D118. Consent history stays append-only, with one exception (Phase 16a)
+- Deleting an account may cut a consent event's link to the subscriber and replace its address with `sha256:` and the hash. The database trigger refuses every other change, as before (D101, D108, D113).

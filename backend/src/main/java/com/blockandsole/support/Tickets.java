@@ -8,6 +8,7 @@ import com.blockandsole.notification.OutboxService;
 import com.blockandsole.support.AttachmentStore.Checked;
 import com.blockandsole.support.SupportApi.AttachmentView;
 import com.blockandsole.support.SupportApi.StoreRef;
+import com.blockandsole.shared.i18n.Lang;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -71,13 +72,13 @@ class Tickets {
     /** The facts every step needs. {@code email}: the account's current email, or the guest's. */
     record Facts(long id, String number, Long userId, boolean guest, String email, String name, String category,
                  String priority, String status, String subject, String orderNumber, Long locationId, Long assignedTo,
-                 long version) {
+                 long version, Lang lang) {
     }
 
     private static final String FACTS = """
             SELECT t.id, t.ticket_number, t.user_id, t.guest, COALESCE(u.email, t.email) AS email,
                    COALESCE(u.first_name, t.name) AS name, t.category, t.priority, t.status, t.subject, t.order_number,
-                   t.location_id, t.assigned_to, t.version
+                   t.location_id, t.assigned_to, t.version, COALESCE(u.locale, t.locale) AS locale
             FROM support_ticket t LEFT JOIN app_user u ON u.id = t.user_id
             """;
 
@@ -87,7 +88,7 @@ class Tickets {
                         (Long) rs.getObject("user_id"), rs.getBoolean("guest"), rs.getString("email"), rs.getString("name"),
                         rs.getString("category"), rs.getString("priority"), rs.getString("status"), rs.getString("subject"),
                         rs.getString("order_number"), (Long) rs.getObject("location_id"), (Long) rs.getObject("assigned_to"),
-                        rs.getLong("version")))
+                        rs.getLong("version"), Lang.of(rs.getString("locale"))))
                 .single();
     }
 
@@ -110,14 +111,15 @@ class Tickets {
         Timestamp now = Timestamp.from(clock.instant());
         return jdbc.sql("""
                         INSERT INTO support_ticket (ticket_number, user_id, guest, email, name, category, priority, subject,
-                                                    order_number, location_id, last_message_at, created_at, updated_at)
-                        VALUES (:n, :u, :guest, :email, :name, :cat, :prio, :subject, :order, :loc, :now, :now, :now)
+                                                    order_number, location_id, locale, last_message_at, created_at, updated_at)
+                        VALUES (:n, :u, :guest, :email, :name, :cat, :prio, :subject, :order, :loc, :locale, :now, :now, :now)
                         RETURNING id
                         """)
                 .param("n", newNumber()).param("u", userId, java.sql.Types.BIGINT).param("guest", guest)
                 .param("email", email).param("name", name).param("cat", category).param("prio", startingPriority(category))
                 .param("subject", subject).param("order", orderNumber, java.sql.Types.VARCHAR)
                 .param("loc", locationId, java.sql.Types.BIGINT).param("now", now)
+                .param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code())
                 .query(Long.class).single();
     }
 
@@ -272,9 +274,9 @@ class Tickets {
     /** Where the customer reads the ticket: their account page, or a fresh private link for a guest. */
     private String link(Facts t) {
         if (t.guest() || t.userId() == null) {
-            return mail.link("/help/contact/ticket#token=" + newLink(t.id()));
+            return mail.link(t.lang(), "/help/contact/ticket#token=" + newLink(t.id()));
         }
-        return mail.link("/account/support/" + t.number());
+        return mail.link(t.lang(), "/account/support/" + t.number());
     }
 
     private static String accountPath(Facts t) {
@@ -282,36 +284,61 @@ class Tickets {
     }
 
     void emailReceived(Facts t) {
-        outbox.enqueueEmail(t.email(), new EmailContent("We've received your message " + t.number(),
-                "Hi " + t.name() + ",",
-                List.of("Thanks for getting in touch about \"" + t.subject() + "\". Your ticket number is " + t.number() + ".",
-                        "We usually reply within one business day. We'll email you as soon as we do."),
-                "View your ticket", link(t),
-                t.guest() ? "This link opens your ticket only. Keep it private." : "You can follow every ticket in your account."));
+        Lang l = t.lang();
+        outbox.enqueueEmail(t.email(), new EmailContent(
+                l.t("We've received your message " + t.number(), "Nous avons reçu votre message " + t.number()),
+                EmailContent.hi(l, t.name()),
+                List.of(l.t("Thanks for getting in touch about \"" + t.subject() + "\". Your ticket number is " + t.number() + ".",
+                                "Merci de nous avoir écrit au sujet de « " + t.subject() + " ». Votre numéro de demande est "
+                                + t.number() + "."),
+                        l.t("We usually reply within one business day. We'll email you as soon as we do.",
+                                "Nous répondons habituellement en un jour ouvrable. Nous vous écrirons dès que ce sera fait.")),
+                viewTicket(l), link(t),
+                t.guest()
+                        ? l.t("This link opens your ticket only. Keep it private.", "Ce lien ouvre seulement votre demande. Gardez-le privé.")
+                        : l.t("You can follow every ticket in your account.", "Vous pouvez suivre toutes vos demandes dans votre compte."),
+                l));
+    }
+
+    private static String viewTicket(Lang l) {
+        return l.t("View your ticket", "Voir votre demande");
     }
 
     void emailReply(Facts t, String staffName, String body) {
+        Lang l = t.lang();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add(staffName + " from Block & Sole replied to your ticket " + t.number() + " (\"" + t.subject() + "\"):");
+        paragraphs.add(l.t(staffName + " from Block & Sole replied to your ticket " + t.number() + " (\"" + t.subject() + "\"):",
+                staffName + ", de Block & Sole, a répondu à votre demande " + t.number() + " (« " + t.subject() + " ») :"));
         for (String p : body.strip().split("\\R\\s*\\R")) {
             if (!p.isBlank()) {
                 paragraphs.add(p.strip());
             }
         }
-        paragraphs.add("Reply from your ticket page so the whole conversation stays together.");
-        outbox.enqueueEmail(t.email(), new EmailContent("New reply on your ticket " + t.number(), "Hi " + t.name() + ",",
-                paragraphs, "View and reply", link(t), null));
-        notifications.notify(t.guest() ? null : t.userId(), Topic.SUPPORT, "New reply on " + t.number(),
-                staffName + " replied to \"" + t.subject() + "\".", accountPath(t));
+        paragraphs.add(l.t("Reply from your ticket page so the whole conversation stays together.",
+                "Répondez depuis la page de votre demande pour garder toute la conversation au même endroit."));
+        outbox.enqueueEmail(t.email(), new EmailContent(
+                l.t("New reply on your ticket " + t.number(), "Nouvelle réponse à votre demande " + t.number()),
+                EmailContent.hi(l, t.name()), paragraphs, l.t("View and reply", "Voir et répondre"), link(t), null, l));
+        notifications.notify(t.guest() ? null : t.userId(), Topic.SUPPORT,
+                l.t("New reply on " + t.number(), "Nouvelle réponse : " + t.number()),
+                l.t(staffName + " replied to \"" + t.subject() + "\".", staffName + " a répondu à « " + t.subject() + " »."),
+                accountPath(t));
     }
 
     void emailResolved(Facts t) {
-        outbox.enqueueEmail(t.email(), new EmailContent("Your ticket " + t.number() + " is resolved",
-                "Hi " + t.name() + ",",
-                List.of("We've marked your ticket \"" + t.subject() + "\" as resolved.",
-                        "Not sorted yet? Reply within 14 days and we'll pick it up again. After that the ticket closes."),
-                "View your ticket", link(t), null));
-        notifications.notify(t.guest() ? null : t.userId(), Topic.SUPPORT, t.number() + " is resolved",
-                "We've marked \"" + t.subject() + "\" as resolved. Reply within 14 days to reopen it.", accountPath(t));
+        Lang l = t.lang();
+        outbox.enqueueEmail(t.email(), new EmailContent(
+                l.t("Your ticket " + t.number() + " is resolved", "Votre demande " + t.number() + " est résolue"),
+                EmailContent.hi(l, t.name()),
+                List.of(l.t("We've marked your ticket \"" + t.subject() + "\" as resolved.",
+                                "Nous avons marqué votre demande « " + t.subject() + " » comme résolue."),
+                        l.t("Not sorted yet? Reply within 14 days and we'll pick it up again. After that the ticket closes.",
+                                "Ce n’est pas réglé? Répondez d’ici 14 jours et nous reprendrons le dossier. Ensuite, la demande se ferme.")),
+                viewTicket(l), link(t), null, l));
+        notifications.notify(t.guest() ? null : t.userId(), Topic.SUPPORT,
+                l.t(t.number() + " is resolved", t.number() + " est résolue"),
+                l.t("We've marked \"" + t.subject() + "\" as resolved. Reply within 14 days to reopen it.",
+                        "Nous avons marqué « " + t.subject() + " » comme résolue. Répondez d’ici 14 jours pour la rouvrir."),
+                accountPath(t));
     }
 }

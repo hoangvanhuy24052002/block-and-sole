@@ -149,6 +149,8 @@ export interface ProductDetail {
   seoTitle?: string;
   seoDescription?: string;
   related: ProductCard[];
+  /** "en" on a French page when the description has no French yet (D112). */
+  descriptionLang?: 'en';
 }
 
 export interface SkuAvailability {
@@ -198,6 +200,8 @@ export interface HomeSection {
   ctaHref?: string;
   primary?: HomeMedia;
   secondary?: HomeMedia;
+  /** "en" on a French page when this block has no French yet (D112). */
+  lang?: 'en';
 }
 
 export interface HomeContent {

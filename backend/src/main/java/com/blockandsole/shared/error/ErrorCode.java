@@ -37,6 +37,8 @@ public enum ErrorCode {
     IN_USE(HttpStatus.CONFLICT),
     /** The product does not meet the publish rules; {@code errors} lists what is missing (field = add-a-shoe step). */
     PUBLISH_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
+    /** The account has an order or return in progress, so it cannot be deleted yet (D113). */
+    ACCOUNT_DELETE_BLOCKED(HttpStatus.CONFLICT),
     /** A release that is not on sale for this buyer now: not open yet, delayed or cancelled (D81). */
     RELEASE_CLOSED(HttpStatus.CONFLICT),
     /** More pairs of a release than one customer may buy (D83). */

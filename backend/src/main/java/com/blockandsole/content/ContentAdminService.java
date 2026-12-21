@@ -3,6 +3,7 @@ package com.blockandsole.content;
 import com.blockandsole.admin.AuditService;
 import com.blockandsole.admin.AuditService.Change;
 import com.blockandsole.content.ContentAdminApi.MediaView;
+import com.blockandsole.content.ContentAdminApi.SectionFr;
 import com.blockandsole.content.ContentAdminApi.SectionInput;
 import com.blockandsole.content.ContentAdminApi.SectionView;
 import com.blockandsole.content.MediaAssetService.NewAsset;
@@ -96,9 +97,11 @@ public class ContentAdminService {
         String key = in.type().toLowerCase() + "-" + UUID.randomUUID().toString().substring(0, 8);
         long id = jdbc.sql("""
                         INSERT INTO content_section (section_key, section_type, position, visible, starts_at, ends_at,
-                            eyebrow, headline, vertical_text, panel_title, body, cta_label, cta_href, primary_asset_id)
+                            eyebrow, headline, vertical_text, panel_title, body, cta_label, cta_href, primary_asset_id,
+                            eyebrow_fr, headline_fr, vertical_text_fr, panel_title_fr, body_fr, cta_label_fr)
                         VALUES (:key, :type, (SELECT coalesce(max(position) + 1, 0) FROM content_section), :visible,
-                            :starts, :ends, :eyebrow, :headline, :vertical, :panel, :body, :ctaLabel, :ctaHref, :asset)
+                            :starts, :ends, :eyebrow, :headline, :vertical, :panel, :body, :ctaLabel, :ctaHref, :asset,
+                            :eyebrowFr, :headlineFr, :verticalFr, :panelFr, :bodyFr, :ctaLabelFr)
                         RETURNING id
                         """)
                 .params(params(fields)).param("key", key).param("type", in.type()).query(Long.class).single();
@@ -120,6 +123,8 @@ public class ContentAdminService {
                         UPDATE content_section SET visible = :visible, starts_at = :starts, ends_at = :ends,
                             eyebrow = :eyebrow, headline = :headline, vertical_text = :vertical, panel_title = :panel,
                             body = :body, cta_label = :ctaLabel, cta_href = :ctaHref, primary_asset_id = :asset,
+                            eyebrow_fr = :eyebrowFr, headline_fr = :headlineFr, vertical_text_fr = :verticalFr,
+                            panel_title_fr = :panelFr, body_fr = :bodyFr, cta_label_fr = :ctaLabelFr,
                             version = version + 1, updated_at = :now
                         WHERE id = :id
                         """)
@@ -238,8 +243,10 @@ public class ContentAdminService {
                 .query(Boolean.class).single()) {
             errors.add(new FieldErrorDto("primaryAssetId", "NOT_FOUND", "This photo no longer exists. Choose another."));
         }
+        SectionFr fr = in.fr() == null ? new SectionFr(null, null, null, null, null, null) : in.fr();
         for (var text : List.of(in.headline(), nz(in.eyebrow()), nz(in.body()), nz(in.verticalText()), nz(in.panelTitle()),
-                nz(in.ctaLabel()))) {
+                nz(in.ctaLabel()), nz(fr.eyebrow()), nz(fr.headline()), nz(fr.verticalText()), nz(fr.panelTitle()),
+                nz(fr.body()), nz(fr.ctaLabel()))) {
             if (text.contains("<") || text.contains(">")) {
                 errors.add(new FieldErrorDto("headline", "INVALID", "Use plain text without < or >."));
                 break;
@@ -260,6 +267,13 @@ public class ContentAdminService {
         m.put("ctaLabel", ctaLabel);
         m.put("ctaHref", ctaHref);
         m.put("asset", asset);
+        // The French follows the same rules: a field the type doesn't use is cleared.
+        m.put("eyebrowFr", campaign && !type.equals("BANNER") ? blank(fr.eyebrow()) : null);
+        m.put("headlineFr", blank(fr.headline()));
+        m.put("verticalFr", hero ? blank(fr.verticalText()) : null);
+        m.put("panelFr", hero ? blank(fr.panelTitle()) : null);
+        m.put("bodyFr", blank(fr.body()));
+        m.put("ctaLabelFr", ctaLabel == null ? null : blank(fr.ctaLabel()));
         return m;
     }
 
@@ -286,6 +300,12 @@ public class ContentAdminService {
                     m.put("ctaLabel", rs.getString("cta_label"));
                     m.put("ctaHref", rs.getString("cta_href"));
                     m.put("asset", rs.getObject("primary_asset_id"));
+                    m.put("eyebrowFr", rs.getString("eyebrow_fr"));
+                    m.put("headlineFr", rs.getString("headline_fr"));
+                    m.put("verticalFr", rs.getString("vertical_text_fr"));
+                    m.put("panelFr", rs.getString("panel_title_fr"));
+                    m.put("bodyFr", rs.getString("body_fr"));
+                    m.put("ctaLabelFr", rs.getString("cta_label_fr"));
                     return m;
                 }).single();
     }
@@ -313,7 +333,9 @@ public class ContentAdminService {
                 rs.getBoolean("visible"), starts, ends, status, rs.getString("eyebrow"), rs.getString("headline"),
                 rs.getString("vertical_text"), rs.getString("panel_title"), rs.getString("body"), rs.getString("cta_label"),
                 rs.getString("cta_href"), rs.getObject("a_id") == null ? null : media(rs), CAMPAIGN.contains(type),
-                rs.getLong("version"));
+                rs.getLong("version"), new SectionFr(rs.getString("eyebrow_fr"), rs.getString("headline_fr"),
+                rs.getString("vertical_text_fr"), rs.getString("panel_title_fr"), rs.getString("body_fr"),
+                rs.getString("cta_label_fr")));
     }
 
     private MediaView media(ResultSet rs) throws SQLException {

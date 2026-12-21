@@ -10,6 +10,7 @@ const CODE_KEYS: Record<string, string> = {
   ACCOUNT_DISABLED: 'auth.errors.accountDisabled',
   NETWORK_ERROR: 'errors.network',
   CSRF_INVALID: 'auth.errors.sessionExpired',
+  ACCOUNT_DELETE_BLOCKED: 'account.privacy.blocked',
 };
 
 const FIELD_CODE_KEYS: Record<string, string> = {
@@ -28,6 +29,8 @@ const FIELD_SPECIFIC_KEYS: Record<string, string> = {
   'code.Incorrect': 'auth.twoStep.codeIncorrect',
   'recoveryCode.Incorrect': 'auth.twoStep.recoveryIncorrect',
   'newEmail.Unchanged': 'account.email.unchanged',
+  'password.Incorrect': 'account.privacy.passwordIncorrect',
+  'confirm.Mismatch': 'account.privacy.typeDelete',
 };
 
 export function errorMessage(t: TFunction, error: unknown): string {

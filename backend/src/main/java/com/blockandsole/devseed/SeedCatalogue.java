@@ -8,7 +8,7 @@ record SeedCatalogue(List<Brand> brands, List<Category> categories, List<Product
     record Brand(String slug, String name, String description, boolean featured) {
     }
 
-    record Category(String path, String slug, String name, String parent, int position) {
+    record Category(String path, String slug, String name, String nameFr, String parent, int position) {
     }
 
     record Product(String slug, String name, String brand, String gender, String ageGroup, List<String> categories,

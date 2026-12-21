@@ -11,7 +11,13 @@
       "body": "Fresh pairs for city streets, long runs and cold mornings, with free standard shipping on orders of $99 or more.",
       "ctaLabel": "Shop new arrivals",
       "ctaHref": "/new-arrivals",
-      "primaryImage": "hero-street.jpg"
+      "primaryImage": "hero-street.jpg",
+      "eyebrowFr": "Nouvelle saison",
+      "headlineFr": "Avancez vers la suite.",
+      "verticalTextFr": "La culture. Le confort.",
+      "panelTitleFr": "La semelle.",
+      "bodyFr": "De nouvelles paires pour la ville, les longues courses et les matins froids, avec la livraison standard gratuite sur les commandes de 99 $ ou plus.",
+      "ctaLabelFr": "Voir les nouveautés"
     },
     {
       "key": "editorial-winter",
@@ -22,7 +28,11 @@
       "body": "Waterproof boots rated for real Canadian winters, from snowbank to subway.",
       "ctaLabel": "Shop winter boots",
       "ctaHref": "/men/winter-boots",
-      "primaryImage": "editorial-winter.jpg"
+      "primaryImage": "editorial-winter.jpg",
+      "eyebrowFr": "Faites pour le froid",
+      "headlineFr": "L’hiver, maîtrisé.",
+      "bodyFr": "Des bottes imperméables conçues pour les vrais hivers canadiens, du banc de neige au métro.",
+      "ctaLabelFr": "Voir les bottes d’hiver"
     },
     {
       "key": "editorial-run",
@@ -33,7 +43,11 @@
       "body": "Cushioned road shoes and grippy trail pairs for every pace.",
       "ctaLabel": "Shop running",
       "ctaHref": "/men/running",
-      "primaryImage": "editorial-run.jpg"
+      "primaryImage": "editorial-run.jpg",
+      "eyebrowFr": "Courez votre ville",
+      "headlineFr": "Les kilomètres commencent ici.",
+      "bodyFr": "Des chaussures de route coussinées et des paires de sentier adhérentes pour tous les rythmes.",
+      "ctaLabelFr": "Voir la course"
     }
   ]
 }

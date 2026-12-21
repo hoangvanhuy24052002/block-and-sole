@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 16)
+# Prompt for the next session (Phase 16b)
 
 Copy everything below the line into the new session.
 
@@ -8,22 +8,24 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Before doing anything, read in this order:**
 1. `CLAUDE.md` (project rules)
-2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 16 is section 21 item 16: French, accessibility, security, performance, SEO, full end-to-end run; see also section 20 for security, performance and testing, and section 8 for the account extras)
+2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 16 is section 21 item 16; 16b covers security, performance, SEO and the full end-to-end run: see section 20)
 3. `AGENTS.md` (commands and conventions)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: many items are marked for Phase 16), `docs/DECISIONS.md` (D1–D108), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: many items are marked for Phase 16), `docs/DECISIONS.md` (D1–D118; D115 is the SEO plan, D116 keeps BCrypt), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are:** Phases 1–15 are done (committed only if I said so: check `git status` and `git log` first).
-- Phase 15 (V21, D101–D108), one phase: marketing consent (footer sign-up on every page with double opt-in for guests, account topics on Account → Notifications → Settings, unticked boxes at registration and checkout; append-only `consent_event`); three topics (News and offers, Release news, Price drops); `/unsubscribe` page and RFC 8058 one-click; admin Marketing → Email campaigns (blocks with photos and products, audience filters with a live count, preview, test send, schedule or send now, pause, resume, cancel, results with tracked clicks and orders within 7 days) and Subscribers (consent history, remove); `CampaignJob` sends 300 a minute through the outbox with marketing priority and rechecks consent per person; daily price-drop digest for wishlists; "Email campaigns" analytics report.
-- Test counts now: backend 296, frontend unit 172, Playwright 45. Playwright runs one spec at a time (`workers: 1`).
-- Next migration is **V22**; next decision number is **D109**.
+**Where we are:** Phases 1–15 and 16a are done (committed only if I said so: check `git status` and `git log` first).
+- Phase 16a (V22, V23, D109–D118): Canadian French for everything customers see at `/fr/…` (router base `/fr`, `fr.json`, `Accept-Language` on every request, per-language caches, French money and dates), the switch in the header and footer saved on the account; every customer email in the person's language; optional French fields in the admin with English fallback marked `lang="en"`; Account → Privacy with "Download my data" (JSON, password, 3 an hour) and "Delete my account" (password and DELETE, blocked while an order or return is in progress, staff refused, personal data removed, orders kept anonymised, consent history hashed).
+- Test counts now: backend 301, frontend unit 179, Playwright 50. Playwright runs one spec at a time (`workers: 1`).
+- Next migration is **V24**; next decision number is **D119**.
+- PROGRESS has a list of French text for a French speaker to check; that review is mine, not part of 16b.
 
-**Phase 16 to build: French, accessibility, security, performance, SEO, full end-to-end run** (spec sections 8, 20 and 21).
-- French: the whole storefront and emails in French (i18next already holds every string in `en.json` / `admin.en.json`); database content (homepage, help, policies, product text) is English only today.
-- Account extras moved here (D30, D108): download my data and delete account. Deleting must anonymise accounts with points (rewards ledger is append-only, D79), delete the person's `subscriber` row and keep only the email's hash in `consent_event`.
-- Security pass (headers, rate limits, dependency check, secrets), performance (main bundle ~582 kB: split it; Redis outage short-circuit), SEO (titles, descriptions, sitemap, structured data, old slug redirects D48), and a full end-to-end run with screenshots, including the phone screenshot width quirk.
+**Phase 16b to build: security, performance, SEO, full end-to-end run** (spec section 20; D115).
+- Security pass: response headers (CSP, HSTS for production, frame and content-type options), rate limits on every sign-in, reset, export, tracking and public form endpoint, dependency check (ask me before any download, including a scanner), secrets and logging review (no emails, addresses, tokens or codes in logs), session and CSRF settings, file upload checks.
+- Performance: the main storefront bundle (~587 kB, Vite warns above 500 kB): split it; a short-circuit for repeated Redis failures (today up to ~4 s per cached call); slow queries on product lists and search.
+- SEO (D115): the server returns the page shell with title, description, canonical, hreflang (en-CA and fr-CA) and product structured data for product, list, brand and content addresses; `sitemap.xml` (both languages), `robots.txt`; redirects from old brand and category slugs (D48). Products already have French SEO fields (`seo_title_fr`, `seo_description_fr`).
+- Full end-to-end run of every spec with screenshots, including the phone screenshot width quirk (pages 10–30 px wider than 360 in some full-page shots) and the occasional bag.spec "Buy now" timeout.
 
-Ask me before building (options and a recommended one for each), for example: French scope (storefront only or admin too; machine-drafted French for me to review, or English placeholders); how database content gets French (second columns or a translations table); data download format and delivery (JSON by email link or in the account); deletion (immediate or after a grace period, what is kept for tax records); which security and performance checks count as done; split into 16a and 16b or one phase.
+Ask me before building (options and a recommended one), for example: which security headers and what CSP (strict with nonces or a simpler allow-list); which dependency check (OWASP dependency-check needs a large download; `npm audit` uses the registry); how far to split the bundle; how the server fills in page tags (Spring serving `index.html` with tags, or a small template); what counts as done for performance.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -55,6 +57,10 @@ Ask me before building (options and a recommended one for each), for example: Fr
 - Rewards (Phase 12): backend `rewards/RewardsTest` shows delivery through the admin shipment steps, simultaneous redemptions and the jobs (`birthdays()`, `expire()`); `e2e/rewards.spec.ts` adjusts points through the admin (wait for the customer search URL before clicking a name: earlier runs leave customers with the same name). Staff accounts have no points.
 - Returns (Phase 11): `e2e/returns.spec.ts` writes a delivered order with SQL (order history needs a DELIVERED row: the return window counts from it). Backend: `returns/ReturnTest` shows how to deliver an order and run a return end to end.
 - Gotchas we hit:
+  - Node scripted edits: `String.replace` treats `$$`, `$'` and `` $` `` in the replacement as patterns (it broke SQL and docs once). Use `split(a).join(b)` or index slicing when the new text contains `$`.
+  - Flyway: write PL/pgSQL bodies with a named tag (`AS $fn$ … $fn$`).
+  - French (16a): storefront keys go in both `en.json` and `fr.json` (`fr.test.ts`); backend text uses `Lang.ofRequest().t(en, fr)`, emails the saved language; public caches are keyed by `Lang` (`SiteControllerTest` reads the key `Lang.EN`). E2E for French lives in `e2e/french.spec.ts`.
+  - Clearing the session right after `navigate()` lets the old page's `RequireAuth` send people to sign-in (pages load lazily): see `useForgetAccountOnLeave`.
   - Windows treats file names that differ only in case as the same file.
   - i18n keys are typed: `t(\`orders.status.${x}\`)` needs `x` to be a string union, not `string` (cast to the union type).
   - Lint forbids `api<void>` (use `api<undefined>`), non-null assertions, exporting non-components from component files (react-refresh), and reading refs or calling impure functions during render.

@@ -484,12 +484,19 @@ public class ReviewService {
                 .orElseThrow(() -> ApiException.notFound("Review"));
     }
 
+    /** A deleted account's reviews stay, signed "Former customer" in the page's language (D113). */
+    private static String author(ResultSet rs) throws SQLException {
+        return rs.getBoolean("author_deleted")
+                ? com.blockandsole.shared.i18n.Lang.ofRequest().t("Former customer", "Ancien client")
+                : rs.getString("author_name");
+    }
+
     private ReviewView review(ResultSet rs, Long viewerId) throws SQLException {
         Timestamp created = rs.getTimestamp("created_at");
         Timestamp updated = rs.getTimestamp("updated_at");
         Long author = (Long) rs.getObject("user_id");
         return new ReviewView(rs.getLong("id"), rs.getInt("rating"), rs.getString("title"), rs.getString("body"),
-                rs.getString("fit"), rs.getString("size_label"), rs.getString("author_name"), rs.getBoolean("verified"),
+                rs.getString("fit"), rs.getString("size_label"), author(rs), rs.getBoolean("verified"),
                 rs.getBoolean("demo"), rs.getInt("helpful_count"), rs.getBoolean("voted"),
                 viewerId != null && viewerId.equals(author), created.toInstant(),
                 updated.toInstant().isAfter(created.toInstant().plusSeconds(60)), List.of(), rs.getBoolean("rewarded"));

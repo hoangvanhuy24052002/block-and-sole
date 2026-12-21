@@ -18,20 +18,26 @@ public class SettingService {
     }
 
     /** Public store details. Cached for 5 minutes; Phase 10 admin edits evict after commit. */
-    @Cacheable(CacheNames.SITE_INFO)
+    @Cacheable(cacheNames = CacheNames.SITE_INFO, key = "T(com.blockandsole.shared.i18n.Lang).ofRequest()")
     @Transactional(readOnly = true)
     public SiteInfo siteInfo() {
         Map<String, String> values = repository.findAllByPublicValueTrue().stream()
                 .collect(Collectors.toMap(Setting::getKey, Setting::getValue));
-        String announcement = values.get("store.announcement");
+        // French pages use the ".fr" text when it is filled in, otherwise the English (D112).
+        boolean fr = com.blockandsole.shared.i18n.Lang.ofRequest().fr();
+        java.util.function.Function<String, String> pick = key -> {
+            String french = fr ? blankToNull(values.get(key + ".fr")) : null;
+            return french != null ? french : values.get(key);
+        };
+        String announcement = pick.apply("store.announcement");
         return new SiteInfo(
                 required(values, "store.name"),
-                required(values, "store.slogan"),
+                pick.apply("store.slogan"),
                 announcement == null || announcement.isBlank() ? null : announcement,
                 required(values, "store.support-email"),
                 required(values, "store.country"),
                 required(values, "store.currency"),
-                required(values, "store.delivery-note"),
+                pick.apply("store.delivery-note"),
                 blankToNull(values.get("store.phone")),
                 blankToNull(values.get("store.address")),
                 Integer.parseInt(values.getOrDefault("returns.window-days", "30").trim()),

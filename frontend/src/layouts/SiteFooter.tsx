@@ -3,16 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { LogoMark } from '@/components/brand/Logo';
 import { Skeleton } from '@/components/ui/States';
 import { FooterSignUp } from '@/features/marketing/components';
+import { LanguageSwitch } from '@/features/site/LanguageSwitch';
 import { useFooter } from '@/features/site/content';
 import { useSiteInfo } from '@/features/site/useSiteInfo';
 
 /** A store path opens in the app; an https address opens in a new tab and says so. */
-function FooterLink({ label, href }: { label: string; href: string }) {
+function FooterLink({ label, href, lang }: { label: string; href: string; lang?: string }) {
   const { t } = useTranslation();
   const linkClass = 'text-paper/80 underline-offset-4 hover:text-paper hover:underline';
-  if (href.startsWith('/')) return <Link to={href} className={linkClass}>{label}</Link>;
+  if (href.startsWith('/')) return <Link to={href} lang={lang} className={linkClass}>{label}</Link>;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
+    <a href={href} target="_blank" rel="noopener noreferrer" lang={lang} className={linkClass}>
       {label}<span className="sr-only"> {t('footer.newTab')}</span>
     </a>
   );
@@ -92,9 +93,12 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="border-t border-ink">
-        <p className="mx-auto max-w-[90rem] px-4 py-4 text-xs text-paper/70 sm:px-8">
-          {t('footer.copyright', { year: new Date().getFullYear(), currency: data?.currency ?? 'CAD' })}
-        </p>
+        <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+          <p className="text-xs text-paper/70">
+            {t('footer.copyright', { year: new Date().getFullYear(), currency: data?.currency ?? 'CAD' })}
+          </p>
+          <LanguageSwitch variant="full" className="text-sm text-paper underline-offset-4 hover:underline" />
+        </div>
       </div>
     </footer>
   );

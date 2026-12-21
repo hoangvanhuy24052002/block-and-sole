@@ -1,11 +1,13 @@
-const dateTime = new Intl.DateTimeFormat('en-CA', {
+import { intlLocale } from '@/lib/locale';
+
+const dateTime = new Intl.DateTimeFormat(intlLocale(), {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
 });
-const time = new Intl.DateTimeFormat('en-CA', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-const month = new Intl.DateTimeFormat('en-CA', { month: 'long', year: 'numeric' });
-const day = new Intl.DateTimeFormat('en-CA', { day: 'numeric' });
-const weekday = new Intl.DateTimeFormat('en-CA', { weekday: 'short' });
-const monthShort = new Intl.DateTimeFormat('en-CA', { month: 'short' });
+const time = new Intl.DateTimeFormat(intlLocale(), { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+const month = new Intl.DateTimeFormat(intlLocale(), { month: 'long', year: 'numeric' });
+const day = new Intl.DateTimeFormat(intlLocale(), { day: 'numeric' });
+const weekday = new Intl.DateTimeFormat(intlLocale(), { weekday: 'short' });
+const monthShort = new Intl.DateTimeFormat(intlLocale(), { month: 'short' });
 
 /** "Sat, Dec 20, 10:00 a.m. EST" in the shopper's own time zone. */
 export const formatReleaseTime = (iso: string) => dateTime.format(new Date(iso));

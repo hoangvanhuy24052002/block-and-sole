@@ -14,9 +14,10 @@ import {
   useMarkAllRead, useMarkRead, useNotifications, usePreferences, useSavePreferences,
   type Notification, type Preference,
 } from '@/features/notifications/queries';
+import { intlLocale } from '@/lib/locale';
 
 function when(iso: string) {
-  return new Date(iso).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(iso).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 /** /account/notifications: in-app notifications, newest first, kept 90 days (D99). */

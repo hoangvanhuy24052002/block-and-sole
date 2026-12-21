@@ -9,6 +9,7 @@ import com.blockandsole.catalog.CatalogueViews.Navigation;
 import com.blockandsole.catalog.CatalogueViews.SizeChart;
 import com.blockandsole.catalog.CatalogueViews.SizeRow;
 import com.blockandsole.shared.config.CacheNames;
+import com.blockandsole.shared.i18n.Lang;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,22 +36,23 @@ public class NavigationService {
         this.imageUrls = imageUrls;
     }
 
-    @Cacheable(CacheNames.NAVIGATION)
+    @Cacheable(cacheNames = CacheNames.NAVIGATION, key = "T(com.blockandsole.shared.i18n.Lang).ofRequest()")
     @Transactional(readOnly = true)
     public Navigation navigation() {
+        Lang l = Lang.ofRequest();
         Map<String, NavDepartment> departments = new LinkedHashMap<>();
         Map<String, Long> departmentCounts = new LinkedHashMap<>();
         jdbc.sql("""
-                        SELECT c.path, c.name, parent.path AS parent_path, count(DISTINCT p.id) AS n
+                        SELECT c.path, %s AS name, parent.path AS parent_path, count(DISTINCT p.id) AS n
                         FROM category c
                         LEFT JOIN category parent ON parent.id = c.parent_id
                         JOIN category d ON d.active AND (d.path = c.path OR d.path LIKE c.path || '/%%')
                         JOIN product_category pc ON pc.category_id = d.id
                         JOIN product p ON p.id = pc.product_id AND %s
                         WHERE c.active AND (parent.id IS NULL OR parent.active)
-                        GROUP BY c.path, c.name, parent.path, parent.position, c.position
+                        GROUP BY c.path, c.name, c.name_fr, parent.path, parent.position, c.position
                         ORDER BY COALESCE(parent.position, c.position), parent.path NULLS FIRST, c.position
-                        """.formatted(LISTED))
+                        """.formatted(l.col("c.name"), LISTED))
                 .query((rs, n) -> {
                     String parent = rs.getString("parent_path");
                     if (parent == null) {

@@ -82,14 +82,16 @@ public class CategoryAdminService {
         try {
             id = jdbc.sql("""
                             INSERT INTO category (parent_id, slug, path, name, description, position, featured, active,
-                                                  created_at, updated_at)
-                            VALUES (:parent, :slug, :path, :name, :description, :position, :featured, :active, :now, :now)
+                                                  created_at, updated_at, name_fr, description_fr)
+                            VALUES (:parent, :slug, :path, :name, :description, :position, :featured, :active, :now, :now,
+                                    :nameFr, :descriptionFr)
                             RETURNING id
                             """)
                     .param("parent", in.parentId()).param("slug", in.slug()).param("path", path)
                     .param("name", in.name().trim()).param("description", blankToNull(in.description()))
                     .param("position", position).param("featured", in.featured()).param("active", in.active())
                     .param("now", Timestamp.from(clock.instant()))
+                    .param("nameFr", blankToNull(in.nameFr())).param("descriptionFr", blankToNull(in.descriptionFr()))
                     .query(Long.class).single();
         } catch (DuplicateKeyException e) {
             throw pathTaken();
@@ -131,13 +133,15 @@ public class CategoryAdminService {
             jdbc.sql("""
                             UPDATE category SET parent_id = :parent, slug = :slug, path = :path, name = :name,
                                    description = :description, position = :position, featured = :featured,
-                                   active = :active, version = version + 1, updated_at = :now
+                                   active = :active, name_fr = :nameFr, description_fr = :descriptionFr,
+                                   version = version + 1, updated_at = :now
                             WHERE id = :id
                             """)
                     .param("parent", in.parentId()).param("slug", in.slug()).param("path", newPath)
                     .param("name", in.name().trim()).param("description", blankToNull(in.description()))
                     .param("position", position).param("featured", in.featured()).param("active", in.active())
                     .param("now", Timestamp.from(clock.instant())).param("id", id)
+                    .param("nameFr", blankToNull(in.nameFr())).param("descriptionFr", blankToNull(in.descriptionFr()))
                     .update();
             if (!newPath.equals(current.path())) {
                 // Sub-categories follow their department's new path.
@@ -158,7 +162,7 @@ public class CategoryAdminService {
             audit.record(actorId, new Change("category.update", "category", id, "Edited category " + updated.path(),
                     before, after));
         }
-        if (!current.name().equals(updated.name())) {
+        if (!current.name().equals(updated.name()) || !java.util.Objects.equals(current.nameFr(), updated.nameFr())) {
             indexer.refreshCategory(id);
         }
         cache.evictAll();
@@ -261,7 +265,7 @@ public class CategoryAdminService {
 
     private static CategorySnapshot snapshot(AdminCategory c) {
         return new CategorySnapshot(c.name(), c.slug(), c.path(), c.parentId(), c.description(), c.position(),
-                c.featured(), c.active());
+                c.featured(), c.active(), c.nameFr(), c.descriptionFr());
     }
 
     private AdminCategory view(ResultSet rs, int n) throws SQLException {
@@ -269,7 +273,8 @@ public class CategoryAdminService {
         return new AdminCategory(rs.getLong("id"), parent, rs.getString("slug"),
                 rs.getString("path"), rs.getString("name"), rs.getString("description"), rs.getInt("position"),
                 rs.getBoolean("featured"), rs.getBoolean("active"), rs.getLong("product_count"),
-                rs.getInt("child_count"), rs.getLong("version"), rs.getTimestamp("updated_at").toInstant());
+                rs.getInt("child_count"), rs.getLong("version"), rs.getTimestamp("updated_at").toInstant(),
+                rs.getString("name_fr"), rs.getString("description_fr"));
     }
 
     private static String blankToNull(String s) {

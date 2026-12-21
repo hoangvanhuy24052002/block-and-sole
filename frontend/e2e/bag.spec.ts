@@ -246,3 +246,18 @@ test('a signed-in customer reviews a shoe and others can see it (Phase 6)', asyn
   await expect(page.getByText('Published')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('the product page in French: prices, breadcrumbs and filters in French (Phase 16a)', async ({ page }) => {
+  await page.goto(`/fr${TEST_PRODUCT}`);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr-CA');
+  await expect(page.getByRole('heading', { level: 1, name: 'Bag Test Runner' })).toBeVisible();
+  // French money: "140,00 $" (a comma for cents, the sign after; the space is a no-break space).
+  await expect(page.getByText(/^140,00\s\$$/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Accueil' }).first()).toBeVisible();
+  await shoot(page, 'fr-product');
+
+  await page.goto('/fr/men');
+  await expect(page.getByText('Bag Test Runner').first()).toBeVisible();
+  // The size filter group is named in French (it may start collapsed).
+  await expect(page.getByText(/Pointure hommes \(US\)/).first()).toBeAttached();
+});

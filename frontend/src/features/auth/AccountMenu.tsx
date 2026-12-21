@@ -5,6 +5,7 @@ import { DropdownMenu } from '@/components/ui/DropdownMenu';
 import { toast } from '@/components/ui/toast-store';
 import { errorMessage } from './formErrors';
 import { canUseAdmin } from '@/features/admin/access';
+import { lang } from '@/lib/locale';
 import { useLogout, useSession } from './queries';
 
 const HEADER_ICON =
@@ -53,7 +54,7 @@ export function AccountMenu() {
           : []),
         { id: 'security', label: t('account.nav.security'), onSelect: () => void navigate('/account/security') },
         ...(canUseAdmin(data.user)
-          ? [{ id: 'admin', label: t('account.nav.admin'), onSelect: () => void navigate('/admin') }]
+          ? [{ id: 'admin', label: t('account.nav.admin'), onSelect: () => (lang() === 'fr' ? window.location.assign('/admin') : void navigate('/admin')) }]
           : []),
         {
           id: 'sign-out',

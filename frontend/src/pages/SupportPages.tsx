@@ -16,9 +16,10 @@ import {
   useContact, useContactOptions, useGuestReply, useGuestTicket, useOpenTicket, useReply, useTicket, useTickets,
 } from '@/features/support/queries';
 import type { ContactOptions, ContactResult, Ticket } from '@/features/support/types';
+import { intlLocale } from '@/lib/locale';
 
 function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' });
+  return new Date(iso).toLocaleDateString(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 function TicketHeader({ ticket }: { ticket: Ticket }) {

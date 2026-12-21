@@ -1087,7 +1087,8 @@
   "customerStatus": {
     "ACTIVE": "Active",
     "SUSPENDED": "Suspended",
-    "DISABLED": "Closed"
+    "DISABLED": "Closed",
+    "DELETED": "Deleted"
   },
   "customers": {
     "title": "Customers",
@@ -1123,7 +1124,9 @@
     "suspendBody": "They are signed out everywhere and cannot sign in until you reinstate the account. Their orders are not changed.",
     "reason": "Reason",
     "reasonHint": "Staff only. 3 to 300 characters.",
-    "reasonRequired": "Give a reason (at least 3 characters)."
+    "reasonRequired": "Give a reason (at least 3 characters).",
+    "deletedName": "Deleted account",
+    "deletedBody": "The customer deleted this account. Their orders are kept without their name or contact details."
   },
   "staffStatus": {
     "INVITED": "Invited",
@@ -1456,6 +1459,8 @@
       "store__name": "Store name",
       "store__slogan": "Slogan",
       "store__announcement": "Announcement bar",
+      "store__slogan__fr": "Slogan (French)",
+      "store__announcement__fr": "Announcement bar (French)",
       "store__support-email": "Support email",
       "store__phone": "Phone",
       "store__address": "Business address",
@@ -1468,6 +1473,7 @@
       "shipping__express-price": "Express delivery",
       "shipping__pickup-price": "Store pickup",
       "store__delivery-note": "Delivery note",
+      "store__delivery-note__fr": "Delivery note (French)",
       "returns__window-days": "Return window (days)",
       "inventory__low-stock-threshold": "Low-stock level",
       "social__instagram": "Instagram",
@@ -2260,5 +2266,11 @@
     "removeConfirm": "Remove",
     "removed": "Removed from all marketing emails",
     "removeBody": "This person stops getting every marketing email. Only they can sign up again."
+  },
+  "french": {
+    "legend": "French (optional)",
+    "hint": "Shown on French pages. Leave a field empty to show the English there.",
+    "field": "{{label}} (French)",
+    "pageBoth": "Fill in both the French title and text, or leave both empty."
   }
 }

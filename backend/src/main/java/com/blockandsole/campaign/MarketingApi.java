@@ -24,16 +24,24 @@ public final class MarketingApi {
 
     /** What people can subscribe to (D102). */
     public enum Topic {
-        NEWS("News and offers"), RELEASES("Release news"), PRICE_DROPS("Price drops on wishlist items");
+        NEWS("News and offers", "Nouvelles et offres"), RELEASES("Release news", "Nouvelles des lancements"),
+        PRICE_DROPS("Price drops on wishlist items", "Baisses de prix sur la liste de souhaits");
 
         private final String label;
+        private final String labelFr;
 
-        Topic(String label) {
+        Topic(String label, String labelFr) {
             this.label = label;
+            this.labelFr = labelFr;
         }
 
         public String label() {
             return label;
+        }
+
+        /** The topic's name in the reader's language (D110). */
+        public String label(com.blockandsole.shared.i18n.Lang lang) {
+            return lang.t(label, labelFr);
         }
     }
 

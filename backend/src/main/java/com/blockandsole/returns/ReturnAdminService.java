@@ -26,6 +26,7 @@ import com.blockandsole.returns.ReturnApi.RefundInput;
 import com.blockandsole.returns.ReturnApi.RejectInput;
 import com.blockandsole.settings.SettingService;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
 import java.math.BigDecimal;
@@ -104,13 +105,14 @@ public class ReturnAdminService {
     }
 
     record Head(long id, String number, long orderId, Long userId, String type, String method, String reason, String status,
-                Long receivedLocationId, Long replacementOrderId, String email, String firstName, String orderNumber) {
+                Long receivedLocationId, Long replacementOrderId, String email, String firstName, String orderNumber,
+                Lang lang) {
     }
 
     Head head(String number) {
         return jdbc.sql("""
                         SELECT r.id, r.return_number, r.order_id, r.user_id, r.type, r.method, r.reason, r.status,
-                               r.received_location_id, r.replacement_order_id, o.email, o.first_name, o.order_number
+                               r.received_location_id, r.replacement_order_id, o.email, o.first_name, o.order_number, o.locale
                         FROM return_request r JOIN customer_order o ON o.id = r.order_id WHERE r.return_number = :n
                         """)
                 .param("n", number.trim().toUpperCase(Locale.ROOT))
@@ -118,7 +120,7 @@ public class ReturnAdminService {
                         (Long) rs.getObject("user_id"), rs.getString("type"), rs.getString("method"), rs.getString("reason"),
                         rs.getString("status"), (Long) rs.getObject("received_location_id"),
                         (Long) rs.getObject("replacement_order_id"), rs.getString("email"), rs.getString("first_name"),
-                        rs.getString("order_number")))
+                        rs.getString("order_number"), Lang.of(rs.getString("locale"))))
                 .optional().orElseThrow(() -> ApiException.notFound("Return"));
     }
 
@@ -238,26 +240,39 @@ public class ReturnAdminService {
         audit.record(a.id(), new Change("return.approve", "return", h.number(), "Approved " + h.number()
                 + (replacement == null ? "" : " (replacement " + replacement + ")"),
                 Map.of("status", "REQUESTED"), Map.of("status", "APPROVED")));
+        Lang l = h.lang();
+        boolean exchange = "EXCHANGE".equals(h.type());
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add("Good news: your " + ("EXCHANGE".equals(h.type()) ? "exchange" : "return") + " " + h.number()
-                + " for order " + h.orderNumber() + " is approved.");
+        paragraphs.add(l.t("Good news: your " + (exchange ? "exchange" : "return") + " " + h.number()
+                        + " for order " + h.orderNumber() + " is approved.",
+                "Bonne nouvelle : votre " + (exchange ? "échange " : "retour ") + h.number()
+                        + " pour la commande " + h.orderNumber() + " est approuvé."));
         if ("STORE".equals(h.method())) {
-            paragraphs.add("Bring the items, unworn and in their box, to any Block & Sole store with your return number "
-                    + h.number() + ". There's no charge.");
+            paragraphs.add(l.t("Bring the items, unworn and in their box, to any Block & Sole store with your return number "
+                            + h.number() + ". There's no charge.",
+                    "Apportez les articles non portés, dans leur boîte, dans n’importe quel magasin Block & Sole avec votre "
+                            + "numéro de retour " + h.number() + ". C’est gratuit."));
         } else {
             Optional<String> address = settings.text("store.address");
-            paragraphs.add("Pack the items, unworn and in their box, and write " + h.number() + " on the parcel. "
-                    + address.map(s -> "Send it to: " + s + ".").orElse("Reply to this email and we'll send you the return address.")
-                    + " Return postage is yours to pay; keep the tracking number.");
+            paragraphs.add(l.t("Pack the items, unworn and in their box, and write " + h.number() + " on the parcel. "
+                            + address.map(s -> "Send it to: " + s + ".").orElse("Reply to this email and we'll send you the return address.")
+                            + " Return postage is yours to pay; keep the tracking number.",
+                    "Emballez les articles non portés, dans leur boîte, et inscrivez " + h.number() + " sur le colis. "
+                            + address.map(s -> "Envoyez-le à : " + s + ".").orElse("Répondez à ce courriel et nous vous enverrons l’adresse de retour.")
+                            + " Les frais de retour sont à votre charge; gardez le numéro de suivi."));
         }
         if (replacement != null) {
-            paragraphs.add("We're holding your new size in order " + replacement + " and will send it as soon as your pair reaches us.");
+            paragraphs.add(l.t("We're holding your new size in order " + replacement + " and will send it as soon as your pair reaches us.",
+                    "Nous réservons votre nouvelle pointure dans la commande " + replacement
+                            + " et l’enverrons dès que votre paire nous parviendra."));
         } else {
-            paragraphs.add("We'll refund you once we've received and checked the items.");
+            paragraphs.add(l.t("We'll refund you once we've received and checked the items.",
+                    "Nous vous rembourserons une fois les articles reçus et vérifiés."));
         }
-        outbox.enqueueEmail(h.email(), new EmailContent("Your return " + h.number() + " is approved",
-                "Hi " + h.firstName() + ",", paragraphs, "View your return", returns.link(h.userId(), h.number()),
-                "Questions? Just reply to this email."));
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("Your return " + h.number() + " is approved", "Votre retour " + h.number() + " est approuvé"),
+                EmailContent.hi(l, h.firstName()), paragraphs, viewReturn(l), returns.link(l, h.userId(), h.number()),
+                questions(l), l));
         log.info("Return {} approved", h.number());
         return view(head(number), a);
     }
@@ -278,12 +293,18 @@ public class ReturnAdminService {
         }
         audit.record(a.id(), new Change("return.reject", "return", h.number(), "Rejected " + h.number() + ": " + reason,
                 Map.of("status", h.status()), Map.of("status", "REJECTED")));
-        outbox.enqueueEmail(h.email(), new EmailContent("About your return " + h.number(),
-                "Hi " + h.firstName() + ",",
-                List.of("We're sorry: we can't accept return " + h.number() + " for order " + h.orderNumber() + ".",
-                        "Reason: " + reason,
-                        h.replacementOrderId() != null ? "The size we were holding for you has been released." : "Nothing has been charged."),
-                "View your return", returns.link(h.userId(), h.number()), "Questions? Just reply to this email."));
+        Lang l = h.lang();
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("About your return " + h.number(), "Au sujet de votre retour " + h.number()),
+                EmailContent.hi(l, h.firstName()),
+                List.of(l.t("We're sorry: we can't accept return " + h.number() + " for order " + h.orderNumber() + ".",
+                                "Nous sommes désolés : nous ne pouvons pas accepter le retour " + h.number()
+                                + " pour la commande " + h.orderNumber() + "."),
+                        l.t("Reason: ", "Motif : ") + reason,
+                        h.replacementOrderId() != null
+                                ? l.t("The size we were holding for you has been released.", "La pointure réservée pour vous a été libérée.")
+                                : l.t("Nothing has been charged.", "Rien n’a été facturé.")),
+                viewReturn(l), returns.link(l, h.userId(), h.number()), questions(l), l));
         log.info("Return {} rejected", h.number());
         return view(head(number), a);
     }
@@ -403,23 +424,31 @@ public class ReturnAdminService {
                 .param("now", Timestamp.from(clock.instant())).param("id", h.id()).update();
         returns.history(h.id(), "RECEIVED", "COMPLETED", allRefused ? "Exchange closed: nothing to send"
                 : "Replacement " + replacementNumber + " released", a.id());
+        Lang l = h.lang();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add("We've received your exchange " + h.number() + ".");
+        paragraphs.add(l.t("We've received your exchange " + h.number() + ".", "Nous avons reçu votre échange " + h.number() + "."));
         List<String> refusedNotes = jdbc.sql("""
-                        SELECT oi.product_name || ', size ' || oi.size_label || ': ' || ri.inspection_note FROM return_item ri
+                        SELECT oi.product_name || :size || oi.size_label || ': ' || ri.inspection_note FROM return_item ri
                         JOIN order_item oi ON oi.id = ri.order_item_id WHERE ri.return_id = :r AND ri.condition = 'REFUSED'
                         """)
-                .param("r", h.id()).query(String.class).list();
+                .param("r", h.id()).param("size", l.t(", size ", ", pointure ")).query(String.class).list();
         if (!refusedNotes.isEmpty()) {
-            paragraphs.add("We couldn't accept " + (allRefused ? "the pair" : "some pairs") + " and will send "
-                    + (allRefused ? "it" : "them") + " back to you:");
+            paragraphs.add(allRefused
+                    ? l.t("We couldn't accept the pair and will send it back to you:",
+                            "Nous n’avons pas pu accepter la paire et vous la renverrons :")
+                    : l.t("We couldn't accept some pairs and will send them back to you:",
+                            "Nous n’avons pas pu accepter certaines paires et vous les renverrons :"));
             paragraphs.addAll(refusedNotes);
         }
-        paragraphs.add(allRefused ? "So we've released the size we were holding. Nothing has been charged."
-                : "Your new size is on its way in order " + replacementNumber + ". We'll email you when it ships.");
-        outbox.enqueueEmail(h.email(), new EmailContent("Your exchange " + h.number() + " is complete",
-                "Hi " + h.firstName() + ",", paragraphs, "View your return", returns.link(h.userId(), h.number()),
-                "Questions? Just reply to this email."));
+        paragraphs.add(allRefused
+                ? l.t("So we've released the size we were holding. Nothing has been charged.",
+                        "Nous avons donc libéré la pointure réservée. Rien n’a été facturé.")
+                : l.t("Your new size is on its way in order " + replacementNumber + ". We'll email you when it ships.",
+                        "Votre nouvelle pointure part dans la commande " + replacementNumber + ". Nous vous écrirons à l’expédition."));
+        outbox.enqueueEmail(h.email(), new EmailContent(
+                l.t("Your exchange " + h.number() + " is complete", "Votre échange " + h.number() + " est terminé"),
+                EmailContent.hi(l, h.firstName()), paragraphs, viewReturn(l), returns.link(l, h.userId(), h.number()),
+                questions(l), l));
     }
 
     /**
@@ -498,33 +527,51 @@ public class ReturnAdminService {
                 total.signum() > 0 ? "Refunded " + money(total) : "Completed without a refund", a.id());
         audit.record(a.id(), new Change("return.refund", "return", h.number(), "Refunded " + money(total) + " for " + h.number(),
                 Map.of("status", "RECEIVED"), Map.of("status", "COMPLETED", "amount", total, "delivery", m.delivery())));
+        Lang l = h.lang();
         List<String> paragraphs = new ArrayList<>();
         if (done != null) {
-            paragraphs.add("We've refunded " + money(total) + " for return " + h.number() + " (order " + h.orderNumber() + ")"
-                    + orders.refundDestination(h.orderId(), done.cardPart(), done.giftPart()) + ".");
+            String where = orders.refundDestination(l, h.orderId(), done.cardPart(), done.giftPart());
+            paragraphs.add(l.t("We've refunded " + l.money(total) + " for return " + h.number() + " (order " + h.orderNumber() + ")"
+                            + where + ".",
+                    "Nous avons remboursé " + l.money(total) + " pour le retour " + h.number() + " (commande " + h.orderNumber() + ")"
+                            + where + "."));
             if (m.delivery().signum() > 0) {
-                paragraphs.add("This includes the delivery charge of " + money(m.delivery()) + ", since the item wasn't right.");
+                paragraphs.add(l.t("This includes the delivery charge of " + l.money(m.delivery()) + ", since the item wasn't right.",
+                        "Cela comprend les frais de livraison de " + l.money(m.delivery()) + ", puisque l’article n’était pas conforme."));
             }
         } else {
-            paragraphs.add("Return " + h.number() + " is complete. There was nothing to refund.");
+            paragraphs.add(l.t("Return " + h.number() + " is complete. There was nothing to refund.",
+                    "Le retour " + h.number() + " est terminé. Il n’y avait rien à rembourser."));
         }
         jdbc.sql("""
-                        SELECT oi.product_name || ', size ' || oi.size_label || ': ' || COALESCE(ri.refund_note, ri.inspection_note)
+                        SELECT oi.product_name || :size || oi.size_label || ': ' || COALESCE(ri.refund_note, ri.inspection_note)
                         FROM return_item ri JOIN order_item oi ON oi.id = ri.order_item_id
                         WHERE ri.return_id = :r AND (ri.refund_note IS NOT NULL OR ri.condition = 'REFUSED')
                         ORDER BY ri.id
                         """)
-                .param("r", h.id()).query(String.class).list().forEach(paragraphs::add);
+                .param("r", h.id()).param("size", l.t(", size ", ", pointure ")).query(String.class).list().forEach(paragraphs::add);
         if (done != null) {
-            paragraphs.add(done.cardPart().signum() > 0 ? "Card refunds can take 5 to 10 business days to appear on your statement."
-                    : "The amount is back on your gift card now.");
+            paragraphs.add(done.cardPart().signum() > 0
+                    ? l.t("Card refunds can take 5 to 10 business days to appear on your statement.",
+                            "Les remboursements sur carte peuvent prendre de 5 à 10 jours ouvrables à paraître sur votre relevé.")
+                    : l.t("The amount is back on your gift card now.", "Le montant est déjà de retour sur votre carte-cadeau."));
         }
         outbox.enqueueEmail(h.email(), new EmailContent(done != null
-                ? "We've refunded " + money(total) + " for return " + h.number() : "Your return " + h.number() + " is complete",
-                "Hi " + h.firstName() + ",", paragraphs, "View your return", returns.link(h.userId(), h.number()),
-                "Questions? Just reply to this email."));
+                ? l.t("We've refunded " + l.money(total) + " for return " + h.number(),
+                        "Nous avons remboursé " + l.money(total) + " pour le retour " + h.number())
+                : l.t("Your return " + h.number() + " is complete", "Votre retour " + h.number() + " est terminé"),
+                EmailContent.hi(l, h.firstName()), paragraphs, viewReturn(l), returns.link(l, h.userId(), h.number()),
+                questions(l), l));
         log.info("Return {} completed, refund {}", h.number(), total);
         return view(head(number), a);
+    }
+
+    private static String viewReturn(Lang l) {
+        return l.t("View your return", "Voir votre retour");
+    }
+
+    private static String questions(Lang l) {
+        return l.t("Questions? Just reply to this email.", "Des questions? Répondez simplement à ce courriel.");
     }
 
     // --- money ------------------------------------------------------------------------------------

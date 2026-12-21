@@ -18,6 +18,7 @@ import com.blockandsole.returns.ReturnApi.ReturnView;
 import com.blockandsole.returns.ReturnApi.SizeOption;
 import com.blockandsole.settings.SettingService;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
 import java.math.BigDecimal;
@@ -288,18 +289,27 @@ public class ReturnService {
                     .update();
         });
         history(id, null, "REQUESTED", null, null);
+        // The customer is asking from a page in their language right now (D110).
+        Lang lang = Lang.ofRequest();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add("We've received your " + (exchange ? "exchange" : "return") + " request " + number + " for order " + o.number() + ".");
+        paragraphs.add(lang.t("We've received your " + (exchange ? "exchange" : "return") + " request " + number
+                        + " for order " + o.number() + ".",
+                "Nous avons reçu votre demande " + (exchange ? "d’échange " : "de retour ") + number
+                        + " pour la commande " + o.number() + "."));
+        String size = lang.t(", size ", ", pointure ");
         asked.forEach((itemId, qty) -> {
             Line l = byId.get(itemId);
             Size s = wanted.get(itemId);
-            paragraphs.add(qty + " × " + l.brand() + " " + l.name() + ", size " + l.size()
-                    + (s == null ? "" : " → size " + s.label()));
+            paragraphs.add(qty + " × " + l.brand() + " " + l.name() + size + l.size()
+                    + (s == null ? "" : lang.t(" → size ", " → pointure ") + s.label()));
         });
-        paragraphs.add("We'll check it and email you within two business days. Please don't send anything until we approve it.");
-        outbox.enqueueEmail(o.email(), new EmailContent("We've received your return request " + number,
-                "Hi " + o.firstName() + ",", paragraphs, "View your return", link(o.userId(), number),
-                "Questions? Just reply to this email."));
+        paragraphs.add(lang.t("We'll check it and email you within two business days. Please don't send anything until we approve it.",
+                "Nous l’examinerons et vous écrirons d’ici deux jours ouvrables. N’envoyez rien avant notre approbation."));
+        outbox.enqueueEmail(o.email(), new EmailContent(
+                lang.t("We've received your return request " + number, "Nous avons reçu votre demande de retour " + number),
+                EmailContent.hi(lang, o.firstName()), paragraphs, lang.t("View your return", "Voir votre retour"),
+                link(lang, o.userId(), number),
+                lang.t("Questions? Just reply to this email.", "Des questions? Répondez simplement à ce courriel."), lang));
         log.info("Return {} requested for order {} ({} line(s))", number, o.number(), asked.size());
         return view(id);
     }
@@ -383,8 +393,8 @@ public class ReturnService {
     }
 
     /** The customer's link: the return page for accounts, Track order for guests. */
-    String link(Long userId, String returnNumber) {
-        return mail.link(userId == null ? "/track-order" : "/account/returns/" + returnNumber);
+    String link(Lang lang, Long userId, String returnNumber) {
+        return mail.link(lang, userId == null ? "/track-order" : "/account/returns/" + returnNumber);
     }
 
     private static String newNumber() {

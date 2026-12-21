@@ -278,7 +278,7 @@ function ProductView({ slug }: { slug: string }) {
 
           <div className="flex flex-col border-t border-line">
             <Details title={t('product.details')} open>
-              <p className="whitespace-pre-line text-sm text-steel">{p.description}</p>
+              <p lang={p.descriptionLang} className="whitespace-pre-line text-sm text-steel">{p.description}</p>
             </Details>
             <Details title={t('product.materialsFit')}>
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">

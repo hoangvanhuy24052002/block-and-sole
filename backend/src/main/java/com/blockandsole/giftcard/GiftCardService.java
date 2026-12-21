@@ -6,6 +6,7 @@ import com.blockandsole.notification.OutboxService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
+import com.blockandsole.shared.i18n.Lang;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -147,7 +148,17 @@ public class GiftCardService {
      * transaction and returned only so tests can use it: callers must never log, store or send it elsewhere.
      */
     public record NewCard(BigDecimal amount, String source, String recipientName, String recipientEmail,
-                          String senderName, String message, Long replacesId, Long createdBy, String note) {
+                          String senderName, String message, Long replacesId, Long createdBy, String note, Lang lang) {
+
+        public NewCard {
+            lang = lang == null ? Lang.EN : lang;
+        }
+
+        /** Issued by staff: the email is in English. */
+        public NewCard(BigDecimal amount, String source, String recipientName, String recipientEmail,
+                       String senderName, String message, Long replacesId, Long createdBy, String note) {
+            this(amount, source, recipientName, recipientEmail, senderName, message, replacesId, createdBy, note, Lang.EN);
+        }
     }
 
     public record Issued(long id, String last4, String code) {
@@ -176,19 +187,27 @@ public class GiftCardService {
         return new Issued(id, last4, code);
     }
 
+    /** In the buyer's language for a purchase (D110); staff-issued cards are in English. */
     private EmailContent giftEmail(NewCard c, BigDecimal amount, String code) {
+        Lang l = c.lang();
         String from = c.senderName() == null || c.senderName().isBlank() ? "Block & Sole" : c.senderName().trim();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add(from + " sent you a " + money(amount) + " Block & Sole gift card.");
+        paragraphs.add(l.t(from + " sent you a " + l.money(amount) + " Block & Sole gift card.",
+                from + " vous a offert une carte-cadeau Block & Sole de " + l.money(amount) + "."));
         if (c.message() != null && !c.message().isBlank()) {
-            paragraphs.add("Their message: “" + c.message().trim() + "”");
+            paragraphs.add(l.t("Their message: “", "Son message : « ") + c.message().trim() + l.t("”", " »"));
         }
-        paragraphs.add("Your gift card code: " + code);
-        paragraphs.add("Enter the code at checkout, under Gift card. You can use it over several orders until the balance runs out.");
-        return new EmailContent(from + " sent you a Block & Sole gift card", "Hi " + c.recipientName().trim() + ",",
-                paragraphs, "Start shopping", mail.link("/"),
-                "Keep this email: the code is the card. Gift cards don't expire, can't be exchanged for cash and are final sale. "
-                        + "Check the balance any time at " + mail.link("/gift-cards/balance") + ".");
+        paragraphs.add(l.t("Your gift card code: ", "Code de votre carte-cadeau : ") + code);
+        paragraphs.add(l.t("Enter the code at checkout, under Gift card. You can use it over several orders until the balance runs out.",
+                "Entrez le code au paiement, sous Carte-cadeau. Vous pouvez l’utiliser sur plusieurs commandes jusqu’à épuisement du solde."));
+        return new EmailContent(l.t(from + " sent you a Block & Sole gift card", from + " vous a offert une carte-cadeau Block & Sole"),
+                EmailContent.hi(l, c.recipientName().trim()),
+                paragraphs, l.t("Start shopping", "Commencer à magasiner"), mail.link(l, "/"),
+                l.t("Keep this email: the code is the card. Gift cards don't expire, can't be exchanged for cash and are final sale. "
+                                + "Check the balance any time at " + mail.link(l, "/gift-cards/balance") + ".",
+                        "Gardez ce courriel : le code est la carte. Les cartes-cadeaux n’expirent pas, ne sont pas échangeables "
+                                + "contre de l’argent et sont des ventes finales. Vérifiez le solde en tout temps à "
+                                + mail.link(l, "/gift-cards/balance") + "."), l);
     }
 
     // --- balance changes (caller's transaction; each locks the card) -------------------------------

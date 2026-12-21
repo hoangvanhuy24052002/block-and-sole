@@ -13,6 +13,7 @@ import com.blockandsole.shared.config.CacheDefinition;
 import com.blockandsole.shared.config.CacheNames;
 import com.blockandsole.shared.storage.StorageProperties;
 import com.blockandsole.shared.storage.StorageService;
+import com.blockandsole.shared.i18n.Lang;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -50,7 +51,7 @@ public class ContentService {
         this.widths = properties.limits().responsiveWidths();
     }
 
-    @Cacheable(CacheNames.HOME)
+    @Cacheable(cacheNames = CacheNames.HOME, key = "T(com.blockandsole.shared.i18n.Lang).ofRequest()")
     @Transactional(readOnly = true)
     public HomeContent home() {
         List<Section> sections = sections();
@@ -76,9 +77,10 @@ public class ContentService {
     }
 
     private List<Section> sections() {
+        Lang l = Lang.ofRequest();
         return jdbc.sql("""
-                        SELECT s.section_key, s.section_type, s.eyebrow, s.headline, s.vertical_text, s.panel_title, s.body,
-                               s.cta_label, s.cta_href,
+                        SELECT s.section_key, s.section_type, %s AS eyebrow, %s AS headline, %s AS vertical_text,
+                               %s AS panel_title, %s AS body, %s AS cta_label, s.cta_href, %s AS fell_back,
                                a1.storage_provider AS a1_provider, a1.storage_key AS a1_key, a1.url AS a1_url,
                                a1.width AS a1_width, a1.height AS a1_height, a1.alt_text AS a1_alt,
                                a1.credit AS a1_credit, a1.credit_url AS a1_credit_url,
@@ -91,12 +93,15 @@ public class ContentService {
                         WHERE s.visible AND (s.starts_at IS NULL OR s.starts_at <= :now)
                           AND (s.ends_at IS NULL OR s.ends_at > :now)
                         ORDER BY s.position, s.id
-                        """)
+                        """.formatted(l.col("s.eyebrow"), l.col("s.headline"), l.col("s.vertical_text"),
+                        l.col("s.panel_title"), l.col("s.body"), l.col("s.cta_label"),
+                        l.fellBack("s.headline") + " OR " + l.fellBack("s.body")))
                 .param("now", java.sql.Timestamp.from(clock.instant()))
                 .query((rs, n) -> new Section(rs.getString("section_key"), rs.getString("section_type"),
                         rs.getString("eyebrow"), rs.getString("headline"), rs.getString("vertical_text"),
                         rs.getString("panel_title"), rs.getString("body"), rs.getString("cta_label"),
-                        rs.getString("cta_href"), media(rs, "a1"), media(rs, "a2")))
+                        rs.getString("cta_href"), media(rs, "a1"), media(rs, "a2"),
+                        Lang.marker(rs.getBoolean("fell_back"))))
                 .list();
     }
 
@@ -115,7 +120,7 @@ public class ContentService {
 
     private List<CategoryTile> categoryTiles() {
         List<CategoryTile> tiles = jdbc.sql("""
-                        SELECT DISTINCT ON (dept.path) dept.path, dept.name,
+                        SELECT DISTINCT ON (dept.path) dept.path, %s AS name,
                                (SELECT count(DISTINCT p2.id) FROM category c2
                                 JOIN product_category pc2 ON pc2.category_id = c2.id
                                 JOIN product p2 ON p2.id = pc2.product_id AND p2.status IN ('ACTIVE', 'COMING_SOON')
@@ -130,7 +135,7 @@ public class ContentService {
                         JOIN product_image i ON i.id = cw.primary_image_id
                         WHERE dept.parent_id IS NULL AND dept.active AND dept.path = ANY(:departments)
                         ORDER BY dept.path, p.featured DESC, p.release_at DESC NULLS LAST, p.id
-                        """.formatted(ImageUrls.columns("i", "img")))
+                        """.formatted(Lang.ofRequest().col("dept.name"), ImageUrls.columns("i", "img")))
                 .param("departments", TILE_DEPARTMENTS.toArray(String[]::new))
                 .query((rs, n) -> new CategoryTile(rs.getString("path"), rs.getString("name"), rs.getLong("n"),
                         images.read(rs, "img")))

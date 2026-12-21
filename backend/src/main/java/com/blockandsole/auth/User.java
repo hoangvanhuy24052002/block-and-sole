@@ -65,12 +65,19 @@ class User {
     @Column(name = "status_changed_at")
     private Instant statusChangedAt;
 
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
+
     /** The store a staff member works at (role STAFF). */
     @Column(name = "assigned_location_id")
     private Long assignedLocationId;
 
     @Column(name = "invited_by")
     private Long invitedBy;
+
+    /** Language for email and in-app messages: {@code en} or {@code fr} (D110). */
+    @Column(nullable = false, length = 2)
+    private String locale = "en";
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_role", joinColumns = @JoinColumn(name = "user_id"))
@@ -172,6 +179,29 @@ class User {
         statusChangedAt = now;
     }
 
+    /**
+     * The person deleted their account (D113): the row becomes an empty placeholder that no one can sign in to,
+     * kept only so orders, refunds and history keep their links.
+     */
+    void anonymise(String unusableHash, Instant now) {
+        email = "deleted-" + id + "@deleted.invalid";
+        passwordHash = unusableHash;
+        firstName = "";
+        lastName = "";
+        locale = "en";
+        status = UserStatus.DELETED;
+        statusReason = null;
+        statusChangedAt = now;
+        deletedAt = now;
+        emailVerifiedAt = null;
+        failedLoginCount = 0;
+        lockedUntil = null;
+        lastLoginAt = null;
+        assignedLocationId = null;
+        roles.clear();
+        updatedAt = now;
+    }
+
     void changeStatus(UserStatus newStatus, String reason, Instant now) {
         status = newStatus;
         statusReason = newStatus == UserStatus.ACTIVE ? null : reason;
@@ -232,6 +262,15 @@ class User {
 
     String firstName() {
         return firstName;
+    }
+
+    com.blockandsole.shared.i18n.Lang lang() {
+        return com.blockandsole.shared.i18n.Lang.of(locale);
+    }
+
+    void changeLanguage(com.blockandsole.shared.i18n.Lang lang, Instant now) {
+        this.locale = lang.code();
+        this.updatedAt = now;
     }
 
     String lastName() {

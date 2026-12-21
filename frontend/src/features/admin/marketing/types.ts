@@ -170,6 +170,17 @@ export interface SectionView {
   primary?: MediaView;
   deletable: boolean;
   version: number;
+  fr?: SectionFr;
+}
+
+/** The optional French of a section (D112); empty fields show the English on French pages. */
+export interface SectionFr {
+  eyebrow?: string;
+  headline?: string;
+  verticalText?: string;
+  panelTitle?: string;
+  body?: string;
+  ctaLabel?: string;
 }
 
 export interface SectionInput {
@@ -186,6 +197,7 @@ export interface SectionInput {
   ctaHref?: string;
   primaryAssetId?: number;
   version?: number;
+  fr?: SectionFr;
 }
 
 export interface MediaUpload {
@@ -212,6 +224,8 @@ export interface FaqView {
   position: number;
   visible: boolean;
   version: number;
+  questionFr?: string;
+  answerFr?: string;
 }
 
 export interface FaqInput {
@@ -220,6 +234,8 @@ export interface FaqInput {
   answer: string;
   visible: boolean;
   version?: number;
+  questionFr?: string;
+  answerFr?: string;
 }
 
 export interface FooterLinkView {
@@ -230,6 +246,7 @@ export interface FooterLinkView {
   position: number;
   visible: boolean;
   version: number;
+  labelFr?: string;
 }
 
 export interface FooterLinkInput {
@@ -238,6 +255,7 @@ export interface FooterLinkInput {
   href: string;
   visible: boolean;
   version?: number;
+  labelFr?: string;
 }
 
 export interface PageView {
@@ -247,6 +265,8 @@ export interface PageView {
   legalReviewed: boolean;
   updatedAt: string;
   version: number;
+  titleFr?: string;
+  bodyFr?: string;
 }
 
 export interface PageInput {
@@ -254,6 +274,8 @@ export interface PageInput {
   body: string;
   legalReviewed: boolean;
   version: number;
+  titleFr?: string;
+  bodyFr?: string;
 }
 
 // --- settings ------------------------------------------------------------------------------------

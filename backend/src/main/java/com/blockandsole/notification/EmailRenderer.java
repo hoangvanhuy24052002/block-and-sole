@@ -14,8 +14,9 @@ class EmailRenderer {
         StringBuilder text = new StringBuilder();
         StringBuilder html = new StringBuilder();
 
-        html.append("""
-                <!doctype html><html lang="en"><head><meta charset="utf-8">\
+        html.append("<!doctype html><html lang=\"").append(content.lang().fr() ? "fr-CA" : "en-CA")
+                .append("\"><head><meta charset=\"utf-8\">")
+                .append("""
                 <meta name="viewport" content="width=device-width,initial-scale=1"><title>""")
                 .append(esc(content.subject()))
                 .append("""
@@ -41,7 +42,8 @@ class EmailRenderer {
                     .append("text-decoration:none;font-weight:700;padding:14px 24px;border-radius:4px\">")
                     .append(esc(content.actionLabel())).append("</a></p>")
                     .append("<p style=\"margin:0 0 16px;font-size:13px;color:#5B5E63\">")
-                    .append("If the button does not work, copy this link into your browser:<br>")
+                    .append(esc(content.lang().t("If the button does not work, copy this link into your browser:",
+                            "Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :"))).append("<br>")
                     .append("<span style=\"word-break:break-all\">").append(esc(content.actionUrl()))
                     .append("</span></p>");
         }
@@ -52,12 +54,14 @@ class EmailRenderer {
                     .append(esc(content.footnote())).append("</p>");
         }
 
-        text.append("Block & Sole\nTHE CULTURE. THE COMFORT. THE SOLE.\n");
+        String slogan = content.lang().t("THE CULTURE. THE COMFORT. THE SOLE.", "LA CULTURE. LE CONFORT. LA SEMELLE.");
+        text.append("Block & Sole\n").append(slogan).append("\n");
         html.append("""
                 </div><div style="border-top:1px solid #D9DAD5;padding:20px 32px;font-size:12px;color:#5B5E63">\
-                Block &amp; Sole · THE CULTURE. THE COMFORT. THE SOLE.<br>\
-                This is a service email about your account. You receive it even if you do not get marketing email.\
-                </div></div></body></html>""");
+                Block &amp; Sole · """).append(esc(slogan)).append("<br>").append(esc(content.lang().t(
+                "This is a service email about your account. You receive it even if you do not get marketing email.",
+                "Ce courriel de service concerne votre compte. Vous le recevez même si vous ne recevez pas nos courriels promotionnels.")))
+                .append("</div></div></body></html>");
         return new Rendered(text.toString(), html.toString());
     }
 

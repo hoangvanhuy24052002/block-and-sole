@@ -11,6 +11,7 @@ import com.blockandsole.catalog.CatalogueViews.Specs;
 import com.blockandsole.catalog.CatalogueViews.VariantView;
 import com.blockandsole.shared.config.CacheNames;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import java.sql.Array;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -41,17 +42,21 @@ public class ProductDetailService {
         this.lists = lists;
     }
 
-    @Cacheable(cacheNames = CacheNames.PRODUCT_DETAIL, key = "#slug")
+    @Cacheable(cacheNames = CacheNames.PRODUCT_DETAIL, key = "#slug + ':' + T(com.blockandsole.shared.i18n.Lang).ofRequest().code()")
     @Transactional(readOnly = true)
     public ProductDetail get(String slug) {
+        Lang l = Lang.ofRequest();
+        // Brand and product names stay as written (D112); the description, fit note and SEO text have French.
         Row p = jdbc.sql("""
-                        SELECT p.id, p.slug, p.name, p.status, p.gender, p.age_group, p.description, p.upper_material,
-                               p.sole_material, p.closure, p.cushioning, p.activity, p.waterproof, p.fit_note, p.tags,
-                               p.release_at, p.seo_title, p.seo_description, b.slug AS brand_slug, b.name AS brand_name
+                        SELECT p.id, p.slug, p.name, p.status, p.gender, p.age_group, %s AS description, p.upper_material,
+                               p.sole_material, p.closure, p.cushioning, p.activity, p.waterproof, %s AS fit_note, p.tags,
+                               p.release_at, %s AS seo_title, %s AS seo_description, b.slug AS brand_slug, b.name AS brand_name,
+                               %s AS fell_back
                         FROM product p JOIN brand b ON b.id = p.brand_id AND b.active
                         WHERE p.slug = :slug AND p.status IN ('ACTIVE', 'COMING_SOON')
                           AND EXISTS (SELECT 1 FROM colourway_listing cw WHERE cw.product_id = p.id)
-                        """)
+                        """.formatted(l.col("p.description"), l.col("p.fit_note"), l.col("p.seo_title"),
+                        l.col("p.seo_description"), l.fellBack("p.description")))
                 .param("slug", slug)
                 .query((rs, n) -> {
                     Array tags = rs.getArray("tags");
@@ -65,7 +70,8 @@ public class ProductDetailService {
                                     rs.getBoolean("waterproof"), rs.getString("fit_note")),
                             tags == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList((String[]) tags.getArray())),
                             release == null ? null : release.toInstant(), "COMING_SOON".equals(rs.getString("status")),
-                            null, null, rs.getString("seo_title"), rs.getString("seo_description"), null));
+                            null, null, rs.getString("seo_title"), rs.getString("seo_description"), null,
+                            Lang.marker(rs.getBoolean("fell_back"))));
                 })
                 .optional()
                 .orElseThrow(() -> ApiException.notFound("Product"));
@@ -117,7 +123,7 @@ public class ProductDetailService {
         ProductDetail d = p.detail();
         return new ProductDetail(d.id(), d.slug(), d.name(), d.status(), d.brand(), d.gender(), d.ageGroup(),
                 d.description(), d.specs(), d.tags(), d.releaseAt(), d.comingSoon(), crumbs, colourways, d.seoTitle(),
-                d.seoDescription(), related);
+                d.seoDescription(), related, d.descriptionLang());
     }
 
     /** Live stock for every size of the product. Never cached, so "Only 3 left" is always true. */
@@ -168,13 +174,14 @@ public class ProductDetailService {
 
     private List<Crumb> breadcrumbs(String categoryPath, String productName) {
         List<Crumb> crumbs = new ArrayList<>();
-        crumbs.add(new Crumb("Home", "/"));
+        Lang l = Lang.ofRequest();
+        crumbs.add(new Crumb(l.t("Home", "Accueil"), "/"));
         if (categoryPath != null) {
             jdbc.sql("""
-                            SELECT path, name FROM category
-                            WHERE path = :path OR :path LIKE path || '/%'
+                            SELECT path, %s AS name FROM category
+                            WHERE path = :path OR :path LIKE path || '/%%'
                             ORDER BY length(path)
-                            """)
+                            """.formatted(l.col("name")))
                     .param("path", categoryPath)
                     .query((rs, n) -> crumbs.add(new Crumb(rs.getString("name"), "/" + rs.getString("path"))))
                     .list();

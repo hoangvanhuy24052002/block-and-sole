@@ -7,6 +7,7 @@ import com.blockandsole.campaign.MarketingApi.CampaignView;
 import com.blockandsole.campaign.MarketingApi.Topic;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.shared.i18n.Lang;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.Timestamp;
@@ -94,10 +95,11 @@ public class CampaignSender {
                 .param("limit", limit)
                 .query((rs, n) -> new Pending(rs.getLong(1), rs.getLong(2), (Long) rs.getObject(3), rs.getString(4)))
                 .list();
-        Map<Long, Prepared> prepared = new HashMap<>();
+        Map<String, Prepared> prepared = new HashMap<>();
         int queued = 0;
         for (Pending p : batch) {
-            Prepared c = prepared.computeIfAbsent(p.campaignId(), this::prepare);
+            Lang lang = p.subscriberId() == null ? Lang.EN : subscriptions.language(p.subscriberId());
+            Prepared c = prepared.computeIfAbsent(p.campaignId() + ":" + lang, k -> prepare(p.campaignId(), lang));
             if (p.subscriberId() == null || !subscriptions.canSend(p.subscriberId(), c.topic())) {
                 jdbc.sql("UPDATE campaign_recipient SET status = 'SKIPPED' WHERE id = :id").param("id", p.id()).update();
                 continue;
@@ -124,17 +126,18 @@ public class CampaignSender {
     private record Prepared(Topic topic, String subject, String html, String text) {
     }
 
-    /** Renders a campaign once, with the recipient's key left as a placeholder in every link. */
-    private Prepared prepare(long campaignId) {
+    /** Renders a campaign once per language, with the recipient's key left as a placeholder in every link. */
+    private Prepared prepare(long campaignId, Lang lang) {
         CampaignView c = campaigns.get(campaignId);
         Map<String, Long> links = new HashMap<>();
         jdbc.sql("SELECT path, id FROM campaign_link WHERE campaign_id = :c").param("c", campaignId)
                 .query((rs, n) -> links.put(rs.getString(1), rs.getLong(2))).list();
-        Footer footer = new Footer(c.topic(), mail.link("/unsubscribe#key=" + KEY),
-                mail.link("/unsubscribe#key=" + KEY + "&all=1"));
+        Footer footer = new Footer(c.topic(), mail.link(lang, "/unsubscribe#key=" + KEY),
+                mail.link(lang, "/unsubscribe#key=" + KEY + "&all=1"), lang);
         Rendered r = content.render(c.subject(), c.preheader(), c.blocks(), footer, path -> {
             Long id = links.get(path);
-            return id == null ? mail.link(path) : mail.link("/api/v1/email/c/" + KEY + "/" + id);
+            // Click links stay language-free: the redirect adds /fr for French readers (click()).
+            return id == null ? mail.link(lang, path) : mail.link("/api/v1/email/c/" + KEY + "/" + id);
         });
         return new Prepared(c.topic(), c.subject(), r.html(), r.text());
     }
@@ -151,6 +154,12 @@ public class CampaignSender {
                         """)
                 .param("k", key).param("l", linkId).query(String.class).optional();
         if (path.isPresent()) {
+            Lang lang = jdbc.sql("""
+                            SELECT COALESCE(u.locale, s.locale) FROM campaign_recipient r JOIN subscriber s ON s.id = r.subscriber_id
+                            LEFT JOIN app_user u ON u.id = s.user_id WHERE r.recipient_key = :k
+                            """)
+                    .param("k", key).query(String.class).optional().map(Lang::of).orElse(Lang.EN);
+            path = path.map(lang::path);
             jdbc.sql("""
                             UPDATE campaign_recipient SET clicks = clicks + 1, first_click_at = COALESCE(first_click_at, :now)
                             WHERE recipient_key = :k
@@ -240,22 +249,28 @@ public class CampaignSender {
     private void send(long subscriberId, List<Drop> drops) {
         Map<Long, Drop> byColour = new LinkedHashMap<>();
         drops.forEach(d -> byColour.putIfAbsent(d.colourwayId(), d));
+        Lang l = subscriptions.language(subscriberId);
         List<String> lines = new ArrayList<>();
         for (Drop d : byColour.values()) {
-            lines.add(d.brand() + " " + d.product() + ", " + d.colour() + ": now " + CampaignContent.money(d.now())
-                    + " (was " + CampaignContent.money(d.was()) + ")");
+            lines.add(d.brand() + " " + d.product() + ", " + d.colour()
+                    + l.t(": now " + l.money(d.now()) + " (was " + l.money(d.was()) + ")",
+                            " : maintenant " + l.money(d.now()) + " (avant " + l.money(d.was()) + ")"));
         }
         List<Long> pictured = byColour.keySet().stream().limit(4).toList();
         List<Block> blocks = List.of(
-                new Block("HEADING", "Price drops on your wishlist", null, null, null, null, null),
+                new Block("HEADING", l.t("Price drops on your wishlist", "Baisses de prix sur votre liste de souhaits"),
+                        null, null, null, null, null),
                 new Block("TEXT", String.join("\n", lines), null, null, null, null, null),
                 new Block("PRODUCTS", null, null, null, null, null, pictured),
-                new Block("BUTTON", null, null, null, "See your wishlist", "/account/wishlist", null));
+                new Block("BUTTON", null, null, null, l.t("See your wishlist", "Voir votre liste de souhaits"),
+                        "/account/wishlist", null));
         String key = subscriptions.unsubscribeKey(subscriberId);
-        Footer footer = new Footer(Topic.PRICE_DROPS, mail.link("/unsubscribe#key=" + key + "&topic=PRICE_DROPS"),
-                mail.link("/unsubscribe#key=" + key + "&all=1"));
-        String subject = byColour.size() == 1 ? "A price dropped on your wishlist" : "Prices dropped on your wishlist";
-        Rendered r = content.render(subject, lines.get(0), blocks, footer, mail::link);
+        Footer footer = new Footer(Topic.PRICE_DROPS, mail.link(l, "/unsubscribe#key=" + key + "&topic=PRICE_DROPS"),
+                mail.link(l, "/unsubscribe#key=" + key + "&all=1"), l);
+        String subject = byColour.size() == 1
+                ? l.t("A price dropped on your wishlist", "Un prix a baissé sur votre liste de souhaits")
+                : l.t("Prices dropped on your wishlist", "Des prix ont baissé sur votre liste de souhaits");
+        Rendered r = content.render(subject, lines.get(0), blocks, footer, path -> mail.link(l, path));
         outbox.enqueueMarketing(subscriptions.recipient(subscriberId), subject, r.text(), r.html(),
                 mail.link("/api/v1/email/one-click?key=" + key + "&topic=PRICE_DROPS"));
     }

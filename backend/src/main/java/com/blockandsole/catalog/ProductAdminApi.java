@@ -68,7 +68,16 @@ public final class ProductAdminApi {
             @Size(max = 70) String seoTitle,
             @Size(max = 160) String seoDescription,
             boolean featured,
-            @PositiveOrZero Long version) {
+            @PositiveOrZero Long version,
+            @jakarta.validation.Valid ProductFr fr) {
+    }
+
+    /**
+     * The optional French of a product's own text (D112): brand, product and colour names are never translated, and
+     * the material and spec values stay as written. Empty fields show the English on French pages.
+     */
+    public record ProductFr(@Size(max = 5000) String description, @Size(max = 300) String fitNote,
+                            @Size(max = 70) String seoTitle, @Size(max = 160) String seoDescription) {
     }
 
     /** Everything about one product for the editor. {@code costPrice} is shown only with {@code cost.view}. */
@@ -78,7 +87,7 @@ public final class ProductAdminApi {
                                String closure, String cushioning, String activity, boolean waterproof, String fitNote,
                                List<String> tags, Instant releaseAt, String seoTitle, String seoDescription,
                                boolean featured, String status, Instant publishedAt, List<AdminColourway> colourways,
-                               List<Item> checklist, boolean deletable, long version, Instant updatedAt) {
+                               List<Item> checklist, boolean deletable, long version, Instant updatedAt, ProductFr fr) {
     }
 
     public record StatusInput(@NotNull @Pattern(regexp = "^(DRAFT|COMING_SOON|ACTIVE|DISCONTINUED|ARCHIVED)$") String status,

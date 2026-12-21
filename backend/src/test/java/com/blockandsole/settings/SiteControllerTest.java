@@ -49,7 +49,7 @@ class SiteControllerTest {
     @Test
     void cachesTheResultInRedis() throws Exception {
         mvc.perform(get("/api/v1/site")).andExpect(status().isOk());
-        assertThat(cacheManager.getCache(CacheNames.SITE_INFO).get(org.springframework.cache.interceptor.SimpleKey.EMPTY))
+        assertThat(cacheManager.getCache(CacheNames.SITE_INFO).get(com.blockandsole.shared.i18n.Lang.EN))
                 .isNotNull();
         // A second call is served from the cache and still deserializes correctly.
         mvc.perform(get("/api/v1/site"))

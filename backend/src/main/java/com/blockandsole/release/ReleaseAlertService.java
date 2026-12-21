@@ -11,6 +11,7 @@ import com.blockandsole.release.ReleaseApi.AlertList;
 import com.blockandsole.release.ReleaseService.Release;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.i18n.Lang;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -191,7 +192,7 @@ public class ReleaseAlertService {
     // --- sending ----------------------------------------------------------------------------------
 
     private record Waiting(long alertId, long userId, String email, String firstName, String slug, String productName,
-                           String brand, String colourway, String styleCode, String size) {
+                           String brand, String colourway, String styleCode, String size, Lang lang) {
     }
 
     /**
@@ -206,7 +207,7 @@ public class ReleaseAlertService {
         int early = releases.earlyMinutesSetting();
         // Candidates: open for Elite Collectors at least; each customer's own time is checked below.
         List<Map.Entry<Waiting, Release>> due = jdbc.sql("""
-                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, p.slug, p.name, b.name AS brand_name,
+                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
                                c.name AS colourway_name, c.style_code, r.id, r.colourway_id, r.release_at, r.state,
                                r.purchase_limit, r.members_only, r.early_minutes, r.note, r.method, r.entry_opens_at, r.drawn_at, r.draw_closed_at
                         FROM stock_alert a
@@ -225,7 +226,8 @@ public class ReleaseAlertService {
                 .param("early", early).param("now", Timestamp.from(now)).param("batch", BATCH)
                 .query((rs, n) -> Map.entry(new Waiting(rs.getLong("alert_id"), rs.getLong("user_id"), rs.getString("email"),
                         rs.getString("first_name"), rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
-                        rs.getString("colourway_name"), rs.getString("style_code"), null), ReleaseService.release(rs, early)))
+                        rs.getString("colourway_name"), rs.getString("style_code"), null, Lang.of(rs.getString("locale"))),
+                        ReleaseService.release(rs, early)))
                 .list();
         for (var e : due) {
             Waiting w = e.getKey();
@@ -248,7 +250,7 @@ public class ReleaseAlertService {
             sent++;
         }
         List<Waiting> back = jdbc.sql("""
-                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, p.slug, p.name, b.name AS brand_name,
+                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
                                c.name AS colourway_name, c.style_code, v.size_label
                         FROM stock_alert a
                         JOIN app_user u ON u.id = a.user_id AND u.status = 'ACTIVE'
@@ -267,7 +269,8 @@ public class ReleaseAlertService {
                 .param("batch", BATCH)
                 .query((rs, n) -> new Waiting(rs.getLong("alert_id"), rs.getLong("user_id"), rs.getString("email"),
                         rs.getString("first_name"), rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
-                        rs.getString("colourway_name"), rs.getString("style_code"), rs.getString("size_label")))
+                        rs.getString("colourway_name"), rs.getString("style_code"), rs.getString("size_label"),
+                        Lang.of(rs.getString("locale"))))
                 .list();
         for (Waiting w : back) {
             remind(w, restocked(w));
@@ -293,7 +296,7 @@ public class ReleaseAlertService {
     public int releaseChanged(long releaseId, String change) {
         int early = releases.earlyMinutesSetting();
         List<Map.Entry<Waiting, Release>> waiting = jdbc.sql("""
-                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, p.slug, p.name, b.name AS brand_name,
+                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
                                c.name AS colourway_name, c.style_code, r.id, r.colourway_id, r.release_at, r.state,
                                r.purchase_limit, r.members_only, r.early_minutes, r.note, r.method, r.entry_opens_at, r.drawn_at, r.draw_closed_at
                         FROM product_release r
@@ -308,7 +311,8 @@ public class ReleaseAlertService {
                 .param("r", releaseId)
                 .query((rs, n) -> Map.entry(new Waiting(rs.getLong("alert_id"), rs.getLong("user_id"), rs.getString("email"),
                         rs.getString("first_name"), rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
-                        rs.getString("colourway_name"), rs.getString("style_code"), null), ReleaseService.release(rs, early)))
+                        rs.getString("colourway_name"), rs.getString("style_code"), null, Lang.of(rs.getString("locale"))),
+                        ReleaseService.release(rs, early)))
                 .list();
         for (var e : waiting) {
             remind(e.getKey(), changed(e.getKey(), e.getValue(), change));
@@ -335,7 +339,7 @@ public class ReleaseAlertService {
     }
 
     private String link(Waiting w) {
-        return mail.link("/products/" + w.slug() + "?colour=" + w.styleCode());
+        return mail.link(w.lang(), "/products/" + w.slug() + "?colour=" + w.styleCode());
     }
 
     private static String title(Waiting w) {
@@ -343,61 +347,93 @@ public class ReleaseAlertService {
     }
 
     private EmailContent releaseOpen(Waiting w, Release r, boolean early) {
+        Lang l = w.lang();
         List<String> lines = new ArrayList<>();
         if (early) {
-            lines.add("Your Elite Collector early access is open: you can buy the " + title(w)
-                    + " now, before it opens to everyone " + releases.when(r.releaseAt()) + ".");
+            lines.add(l.t("Your Elite Collector early access is open: you can buy the " + title(w)
+                            + " now, before it opens to everyone " + releases.when(l, r.releaseAt()) + ".",
+                    "Votre accès anticipé Élite est ouvert : vous pouvez acheter " + title(w)
+                            + " dès maintenant, avant l’ouverture à tous " + releases.when(l, r.releaseAt()) + "."));
         } else {
-            lines.add("The " + title(w) + " is out now.");
+            lines.add(l.t("The " + title(w) + " is out now.", title(w) + " est en vente maintenant."));
         }
-        lines.add("Limit " + (r.purchaseLimit() == 1 ? "1 pair" : r.purchaseLimit() + " pairs") + " per customer."
-                + (r.membersOnly() ? " Sign in with your Block & Sole account to buy it." : ""));
-        lines.add("Sizes go fast, and nothing is held for you until you check out.");
-        return new EmailContent(early ? "Early access: " + w.brand() + " " + w.productName()
-                        : "Out now: " + w.brand() + " " + w.productName(), "Hi " + w.firstName() + ",", lines,
-                "Shop the release", link(w), "You asked us to tell you about this release. This is a one-time reminder.");
+        int limit = r.purchaseLimit();
+        lines.add(l.t("Limit " + (limit == 1 ? "1 pair" : limit + " pairs") + " per customer."
+                        + (r.membersOnly() ? " Sign in with your Block & Sole account to buy it." : ""),
+                "Limite de " + (limit == 1 ? "1 paire" : limit + " paires") + " par client."
+                        + (r.membersOnly() ? " Connectez-vous à votre compte Block & Sole pour l’acheter." : "")));
+        lines.add(goFast(l));
+        String name = w.brand() + " " + w.productName();
+        return new EmailContent(early ? l.t("Early access: ", "Accès anticipé : ") + name : l.t("Out now: ", "En vente : ") + name,
+                EmailContent.hi(l, w.firstName()), lines, l.t("Shop the release", "Magasiner le lancement"), link(w),
+                l.t("You asked us to tell you about this release. This is a one-time reminder.",
+                        "Vous avez demandé à être averti de ce lancement. Ce rappel est envoyé une seule fois."), l);
+    }
+
+    private static String goFast(Lang l) {
+        return l.t("Sizes go fast, and nothing is held for you until you check out.",
+                "Les pointures partent vite, et rien n’est réservé pour vous avant le paiement.");
     }
 
     private EmailContent drawOpen(Waiting w, Release r) {
-        return new EmailContent("Draw open: " + w.brand() + " " + w.productName(), "Hi " + w.firstName() + ",",
-                List.of("Entries are open for the " + title(w) + " draw. Choose your size and enter on the product page.",
-                        "Entries close and the draw runs " + releases.when(r.releaseAt())
-                                + ". Every entry for a size has the same chance, and winners have 24 hours to pay."),
-                "Enter the draw", link(w), "Draw rules: " + mail.link("/help/draws")
-                        + ". You asked us to tell you about this release. This is a one-time reminder.");
+        Lang l = w.lang();
+        return new EmailContent(l.t("Draw open: ", "Tirage ouvert : ") + w.brand() + " " + w.productName(),
+                EmailContent.hi(l, w.firstName()),
+                List.of(l.t("Entries are open for the " + title(w) + " draw. Choose your size and enter on the product page.",
+                                "Les inscriptions sont ouvertes pour le tirage de " + title(w)
+                                + ". Choisissez votre pointure et inscrivez-vous sur la page du produit."),
+                        l.t("Entries close and the draw runs " + releases.when(l, r.releaseAt())
+                                        + ". Every entry for a size has the same chance, and winners have 24 hours to pay.",
+                                "Les inscriptions ferment et le tirage a lieu " + releases.when(l, r.releaseAt())
+                                        + ". Chaque inscription pour une pointure a la même chance, et les gagnants ont 24 heures pour payer.")),
+                l.t("Enter the draw", "Participer au tirage"), link(w),
+                l.t("Draw rules: ", "Règlement du tirage : ") + mail.link(l, "/help/draws")
+                        + l.t(". You asked us to tell you about this release. This is a one-time reminder.",
+                        ". Vous avez demandé à être averti de ce lancement. Ce rappel est envoyé une seule fois."), l);
     }
 
     private EmailContent restocked(Waiting w) {
-        return new EmailContent("Back in stock: " + w.brand() + " " + w.productName(), "Hi " + w.firstName() + ",",
-                List.of("Size " + w.size() + " of the " + title(w) + " is back in stock.",
-                        "Sizes go fast, and nothing is held for you until you check out."),
-                "Shop now", link(w),
-                "You asked us to tell you when this size was back. This is a one-time email.");
+        Lang l = w.lang();
+        return new EmailContent(l.t("Back in stock: ", "De retour en stock : ") + w.brand() + " " + w.productName(),
+                EmailContent.hi(l, w.firstName()),
+                List.of(l.t("Size " + w.size() + " of the " + title(w) + " is back in stock.",
+                                "La pointure " + w.size() + " de " + title(w) + " est de retour en stock."),
+                        goFast(l)),
+                l.t("Shop now", "Magasiner"), link(w),
+                l.t("You asked us to tell you when this size was back. This is a one-time email.",
+                        "Vous avez demandé à être averti du retour de cette pointure. Ce courriel est envoyé une seule fois."), l);
     }
 
     private EmailContent changed(Waiting w, Release r, String change) {
+        Lang l = w.lang();
         String note = r.note() == null || r.note().isBlank() ? null : r.note();
         List<String> lines = new ArrayList<>();
+        String name = w.brand() + " " + w.productName();
         String subject;
         switch (change) {
             case "CANCELLED" -> {
-                subject = "Release cancelled: " + w.brand() + " " + w.productName();
-                lines.add("The " + title(w) + " release has been cancelled. We're sorry.");
+                subject = l.t("Release cancelled: ", "Lancement annulé : ") + name;
+                lines.add(l.t("The " + title(w) + " release has been cancelled. We're sorry.",
+                        "Le lancement de " + title(w) + " a été annulé. Nous sommes désolés."));
             }
             case "DELAYED" -> {
-                subject = "Release delayed: " + w.brand() + " " + w.productName();
-                lines.add("The " + title(w) + " release has been delayed. We'll email you the new date.");
+                subject = l.t("Release delayed: ", "Lancement reporté : ") + name;
+                lines.add(l.t("The " + title(w) + " release has been delayed. We'll email you the new date.",
+                        "Le lancement de " + title(w) + " a été reporté. Nous vous écrirons la nouvelle date."));
             }
             default -> {
-                subject = "New release date: " + w.brand() + " " + w.productName();
-                lines.add("The " + title(w) + " now releases " + releases.when(r.releaseAt()) + ".");
-                lines.add("Your reminder is still on: we'll email you when it opens.");
+                subject = l.t("New release date: ", "Nouvelle date de lancement : ") + name;
+                lines.add(l.t("The " + title(w) + " now releases " + releases.when(l, r.releaseAt()) + ".",
+                        title(w) + " sera maintenant lancé " + releases.when(l, r.releaseAt()) + "."));
+                lines.add(l.t("Your reminder is still on: we'll email you when it opens.",
+                        "Votre rappel reste actif : nous vous écrirons à l’ouverture des ventes."));
             }
         }
         if (note != null) {
             lines.add(note);
         }
-        return new EmailContent(subject, "Hi " + w.firstName() + ",", lines, "See the release", link(w),
-                "You asked us to tell you about this release.");
+        return new EmailContent(subject, EmailContent.hi(l, w.firstName()), lines,
+                l.t("See the release", "Voir le lancement"), link(w),
+                l.t("You asked us to tell you about this release.", "Vous avez demandé à être averti de ce lancement."), l);
     }
 }

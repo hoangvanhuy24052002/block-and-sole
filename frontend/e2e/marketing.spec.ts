@@ -70,7 +70,7 @@ test('an administrator runs settings, a promotion, the homepage and help content
   // A promotion limited to the test shoe, found with the picker.
   await nav(page, 'Promotions');
   await page.getByRole('link', { name: 'New promotion' }).click();
-  await page.getByLabel(/^Name/).fill(PROMOTION);
+  await page.getByLabel(/^Name(?! \(French\))/).fill(PROMOTION);
   await page.getByLabel(/^Percentage off/).fill('15');
   await page.getByLabel('Find a').selectOption('PRODUCT');
   await page.getByLabel('Search by name').fill('Bag Test Runner');
@@ -93,8 +93,8 @@ test('an administrator runs settings, a promotion, the homepage and help content
   await page.getByRole('button', { name: 'Add a section' }).click();
   await page.getByRole('dialog', { name: 'Add a section' }).getByRole('button', { name: /^Banner/ }).click();
   const bannerForm = page.getByRole('dialog', { name: 'New Banner' });
-  await bannerForm.getByLabel(/^Headline/).fill(BANNER);
-  await bannerForm.getByLabel('Button text').fill('Shop the sale');
+  await bannerForm.getByLabel(/^Headline(?! \(French\))/).fill(BANNER);
+  await bannerForm.getByLabel('Button text', { exact: true }).fill('Shop the sale');
   await bannerForm.getByLabel(/^Button link/).fill('https://elsewhere.example');
   await bannerForm.getByRole('button', { name: 'Save' }).click();
   await expect(bannerForm.getByText('Use a store path such as /sale or /men/running.')).toBeVisible();
@@ -112,8 +112,8 @@ test('an administrator runs settings, a promotion, the homepage and help content
   await page.getByRole('button', { name: 'Add a question' }).click();
   const faqForm = page.getByRole('dialog', { name: 'Add a question' });
   await faqForm.getByLabel(/^Topic/).selectOption('SHIPPING');
-  await faqForm.getByLabel(/^Question/).fill(QUESTION);
-  await faqForm.getByLabel(/^Answer/).fill('Yes, until the order is packed. Contact us with your order number.');
+  await faqForm.getByLabel(/^Question(?! \(French\))/).fill(QUESTION);
+  await faqForm.getByLabel(/^Answer(?! \(French\))/).fill('Yes, until the order is packed. Contact us with your order number.');
   await faqForm.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(QUESTION)).toBeVisible();
   await closeToasts(page);

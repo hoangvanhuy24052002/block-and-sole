@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, TextAreaField, TextField } from '@/components/ui/Field';
 import { EmptyState, Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
-import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/components';
+import { AdminPageHeader, FormAlert, LoadError, Panel, FrenchFields } from '@/features/admin/components';
 import { formatDateTime, saveErrorMessage } from '@/features/admin/format';
 import {
   useDeleteSection, useMediaLibrary, useOrderSections, useSaveSection, useSections, useUploadMedia,
@@ -185,6 +185,12 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
     visible: z.boolean(),
     startsAt: z.string(),
     endsAt: z.string(),
+    eyebrowFr: text(80),
+    headlineFr: text(120),
+    verticalTextFr: text(80),
+    panelTitleFr: text(60),
+    bodyFr: text(400),
+    ctaLabelFr: text(40),
   }).superRefine((v, ctx) => {
     if ((v.ctaLabel === '') !== (v.ctaHref === '')) {
       ctx.addIssue({ code: 'custom', path: [v.ctaLabel ? 'ctaHref' : 'ctaLabel'], message: t('admin.homepage.ctaBoth') });
@@ -207,6 +213,12 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
       visible: section?.visible ?? true,
       startsAt: toLocalInput(section?.startsAt),
       endsAt: toLocalInput(section?.endsAt),
+      eyebrowFr: section?.fr?.eyebrow ?? '',
+      headlineFr: section?.fr?.headline ?? '',
+      verticalTextFr: section?.fr?.verticalText ?? '',
+      panelTitleFr: section?.fr?.panelTitle ?? '',
+      bodyFr: section?.fr?.body ?? '',
+      ctaLabelFr: section?.fr?.ctaLabel ?? '',
     },
   });
   const e = formState.errors;
@@ -232,6 +244,14 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
           ctaHref: blank(v.ctaHref),
           primaryAssetId: withPhoto ? photo?.id : undefined,
           version: section?.version,
+          fr: {
+            eyebrow: blank(v.eyebrowFr),
+            headline: blank(v.headlineFr),
+            verticalText: blank(v.verticalTextFr),
+            panelTitle: blank(v.panelTitleFr),
+            body: blank(v.bodyFr),
+            ctaLabel: blank(v.ctaLabelFr),
+          },
         },
       });
       toast.success(t('admin.homepage.saved', { name: v.headline.trim() }));
@@ -271,6 +291,30 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
               {...register('ctaHref')} />
           </div>
         )}
+        <FrenchFields>
+          {!rail && type !== 'BANNER' && (
+            <TextField lang="fr" label={t('admin.french.field', { label: t('admin.homepage.eyebrow') })}
+              error={e.eyebrowFr?.message} {...register('eyebrowFr')} />
+          )}
+          <TextField lang="fr"
+            label={t('admin.french.field', { label: rail ? t('admin.homepage.railTitle') : t('admin.homepage.headline') })}
+            error={e.headlineFr?.message} {...register('headlineFr')} />
+          {hero && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField lang="fr" label={t('admin.french.field', { label: t('admin.homepage.verticalText') })}
+                error={e.verticalTextFr?.message} {...register('verticalTextFr')} />
+              <TextField lang="fr" label={t('admin.french.field', { label: t('admin.homepage.panelTitle') })}
+                error={e.panelTitleFr?.message} {...register('panelTitleFr')} />
+            </div>
+          )}
+          <TextAreaField lang="fr" rows={3}
+            label={t('admin.french.field', { label: rail ? t('admin.homepage.railIntro') : t('admin.homepage.body') })}
+            error={e.bodyFr?.message} {...register('bodyFr')} />
+          {!rail && (
+            <TextField lang="fr" label={t('admin.french.field', { label: t('admin.homepage.ctaLabel') })}
+              error={e.ctaLabelFr?.message} {...register('ctaLabelFr')} />
+          )}
+        </FrenchFields>
         <fieldset className="grid gap-3 rounded-control border border-line p-3">
           <legend className="px-1 text-sm font-semibold">{t('admin.homepage.when')}</legend>
           <Checkbox label={t('admin.homepage.visibleLabel')} {...register('visible')} />

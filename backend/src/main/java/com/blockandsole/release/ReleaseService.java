@@ -43,6 +43,8 @@ public class ReleaseService {
     private static final Logger log = LoggerFactory.getLogger(ReleaseService.class);
     static final String EARLY_SETTING = "rewards.elite-early-release-minutes";
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE, MMM d 'at' h:mm a", Locale.CANADA);
+    private static final DateTimeFormatter WHEN_FR =
+            DateTimeFormatter.ofPattern("EEE d MMM 'à' H 'h' mm", Locale.forLanguageTag("fr-CA"));
 
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -460,6 +462,16 @@ public class ReleaseService {
     String when(Instant at) {
         ZoneId zone = storeZone();
         return WHEN.format(at.atZone(zone)).replace("AM", "a.m.").replace("PM", "p.m.") + " " + shortZone(zone, at);
+    }
+
+    /** {@link #when(Instant)} in the reader's language: "le jeu. 4 mars à 10 h 00 HNE" in French (D110). */
+    String when(com.blockandsole.shared.i18n.Lang lang, Instant at) {
+        if (!lang.fr()) {
+            return when(at);
+        }
+        ZoneId zone = storeZone();
+        return "le " + WHEN_FR.format(at.atZone(zone)) + " "
+                + DateTimeFormatter.ofPattern("zzz", lang.locale()).format(at.atZone(zone));
     }
 
     private static String shortZone(ZoneId zone, Instant at) {

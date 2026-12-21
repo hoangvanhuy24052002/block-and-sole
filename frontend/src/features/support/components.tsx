@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/States';
 import { cn } from '@/lib/cn';
 import { fetchAttachment } from './queries';
 import type { Attachment, Message, TicketStatus } from './types';
+import { intlLocale } from '@/lib/locale';
 
 const STATUS_TONE: Record<TicketStatus, BadgeTone> = {
   OPEN: 'accent',
@@ -76,7 +77,7 @@ export function TicketThread({ messages, attachmentPath, token, customerName, fo
             </span>
             {m.internal && <Badge tone="accent">{t('support.internalNote')}</Badge>}
             <time dateTime={m.createdAt} className="text-steel">
-              {formatTime ? formatTime(m.createdAt) : new Date(m.createdAt).toLocaleString('en-CA', { dateStyle: 'medium', timeStyle: 'short' })}
+              {formatTime ? formatTime(m.createdAt) : new Date(m.createdAt).toLocaleString(intlLocale(), { dateStyle: 'medium', timeStyle: 'short' })}
             </time>
           </p>
           <div className="flex flex-col gap-2 whitespace-pre-line break-words text-sm">{m.message}</div>

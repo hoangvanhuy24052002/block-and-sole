@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, TextAreaField, TextField } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
-import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/components';
+import { AdminPageHeader, FormAlert, FrenchFields, LoadError, Panel } from '@/features/admin/components';
 import { formatDateTime, saveErrorMessage } from '@/features/admin/format';
 import { useAdminPages, useAdminSettings, useSavePage, useSaveSettings } from '@/features/admin/marketing/queries';
 import { SETTING_GROUPS, type Integrations, type PageView, type SettingItem } from '@/features/admin/marketing/types';
@@ -251,21 +251,34 @@ function PageForm({ page, onDone }: { page: PageView; onDone: () => void }) {
     title: z.string().trim().min(1, t('auth.required')).max(80),
     body: z.string().trim().min(1, t('auth.required')).max(20000).refine((v) => !/[<>]/.test(v), t('admin.homepage.plainText')),
     legalReviewed: z.boolean(),
+    titleFr: z.string().trim().max(80),
+    bodyFr: z.string().trim().max(20000).refine((v) => !/[<>]/.test(v), t('admin.homepage.plainText')),
+  }).superRefine((v, ctx) => {
+    // A page shows its French only with both a title and a text (D112).
+    if ((v.titleFr === '') !== (v.bodyFr === '')) {
+      ctx.addIssue({ code: 'custom', path: [v.titleFr ? 'bodyFr' : 'titleFr'], message: t('admin.french.pageBoth') });
+    }
   });
   type Values = z.infer<typeof schema>;
   const { register, handleSubmit, formState, setError } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { title: page.title, body: page.body, legalReviewed: page.legalReviewed },
+    defaultValues: {
+      title: page.title, body: page.body, legalReviewed: page.legalReviewed,
+      titleFr: page.titleFr ?? '', bodyFr: page.bodyFr ?? '',
+    },
   });
   const e = formState.errors;
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      await save.mutateAsync({ slug: page.slug, input: { ...v, version: page.version } });
+      await save.mutateAsync({
+        slug: page.slug,
+        input: { ...v, titleFr: v.titleFr || undefined, bodyFr: v.bodyFr || undefined, version: page.version },
+      });
       toast.success(t('admin.settings.pageSaved', { name: v.title }));
       onDone();
     } catch (error) {
-      const message = applyServerErrors(t, error, setError, ['title', 'body']);
+      const message = applyServerErrors(t, error, setError, ['title', 'body', 'titleFr', 'bodyFr']);
       setFormError(message === null ? null : saveErrorMessage(t, error));
     }
   });
@@ -275,6 +288,12 @@ function PageForm({ page, onDone }: { page: PageView; onDone: () => void }) {
       <TextField label={t('admin.settings.pageTitle')} required maxLength={80} error={e.title?.message} {...register('title')} />
       <TextAreaField label={t('admin.settings.pageBody')} hint={t('admin.settings.pageBodyHint')} required rows={14}
         error={e.body?.message} {...register('body')} />
+      <FrenchFields>
+        <TextField lang="fr" label={t('admin.french.field', { label: t('admin.settings.pageTitle') })} maxLength={80}
+          error={e.titleFr?.message} {...register('titleFr')} />
+        <TextAreaField lang="fr" label={t('admin.french.field', { label: t('admin.settings.pageBody') })} rows={14}
+          error={e.bodyFr?.message} {...register('bodyFr')} />
+      </FrenchFields>
       <Checkbox label={t('admin.settings.reviewedLabel')} {...register('legalReviewed')} />
       <div className="flex flex-wrap gap-3 pt-2">
         <Button type="submit" loading={save.isPending}>{t('admin.save')}</Button>

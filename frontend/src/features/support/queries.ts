@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { API_BASE, ApiError, api, readCookie, type ProblemDetail } from '@/lib/api';
+import { API_BASE, ApiError, api, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
 import { uploadForm } from '@/features/admin/upload';
 import type { ContactForm, ContactOptions, ContactResult, NewTicket, Ticket, TicketPage } from './types';
 
@@ -94,7 +94,7 @@ export function useGuestReply(token: string) {
  * never have a public URL (D95), so an <img> cannot point at them directly.
  */
 export async function fetchAttachment(path: string, token?: string): Promise<Blob> {
-  const headers: Record<string, string> = { Accept: 'image/*, application/problem+json' };
+  const headers: Record<string, string> = { Accept: 'image/*, application/problem+json', 'Accept-Language': languageHeader() };
   const init: RequestInit = { credentials: 'same-origin', headers };
   if (token !== undefined) {
     headers['Content-Type'] = 'application/json';

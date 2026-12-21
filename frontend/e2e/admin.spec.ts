@@ -32,9 +32,9 @@ test('an administrator manages brands and categories, moderates a review and rea
   // Add a brand; its web address follows the name.
   await page.getByRole('button', { name: 'Add brand' }).click();
   const brandDialog = page.getByRole('dialog', { name: 'Add brand' });
-  await brandDialog.getByLabel(/^Name/).fill(brandName);
+  await brandDialog.getByLabel(/^Name(?! \(French\))/).fill(brandName);
   await expect(brandDialog.getByLabel(/^Web address/)).toHaveValue(`e2e-brand-${stamp}`);
-  await brandDialog.getByLabel(/^Description/).fill('Made by the admin end-to-end test.');
+  await brandDialog.getByLabel(/^Description(?! \(French\))/).fill('Made by the admin end-to-end test.');
   await brandDialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(`${brandName} saved.`)).toBeVisible();
   await page.getByLabel('Search brands').fill(`e2e-brand-${stamp}`);
@@ -49,7 +49,7 @@ test('an administrator manages brands and categories, moderates a review and rea
   await shoot(page, 'admin-categories');
   await page.getByRole('button', { name: 'Add a sub-category to Men' }).click();
   const catDialog = page.getByRole('dialog', { name: 'Add sub-category' });
-  await catDialog.getByLabel(/^Name/).fill(`E2E Cat ${stamp}`);
+  await catDialog.getByLabel(/^Name(?! \(French\))/).fill(`E2E Cat ${stamp}`);
   await expect(catDialog.getByText(`Shop address: /men/e2e-cat-${stamp}`)).toBeVisible();
   await catDialog.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText(`E2E Cat ${stamp} saved.`)).toBeVisible();
@@ -133,7 +133,7 @@ test('an administrator adds a shoe with photos, publishes it, and it appears in 
 
   // Step 2: a category and a description.
   await page.getByRole('group', { name: 'Categories' }).getByRole('checkbox').first().check();
-  await page.getByLabel(/^Description/).fill('A light everyday runner made by the end-to-end test.');
+  await page.getByLabel(/^Description(?! \(French\))/).fill('A light everyday runner made by the end-to-end test.');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await expect(page).toHaveURL(/step=colours/);
 

@@ -16,7 +16,8 @@ public final class SiteContent {
     public record FaqTopic(String topic, List<FaqItem> items) {
     }
 
-    public record FaqItem(long id, String question, String answer) {
+    /** {@code lang} on FAQ items, footer links and pages: "en" when a French page falls back to the English (D112). */
+    public record FaqItem(long id, String question, String answer, String lang) {
     }
 
     /** Columns SHOP, HELP and ABOUT, each with its visible links; empty columns left out. */
@@ -27,10 +28,10 @@ public final class SiteContent {
     }
 
     /** {@code href} is a store path such as "/sale" or an https address. */
-    public record FooterLink(String label, String href) {
+    public record FooterLink(String label, String href, String lang) {
     }
 
     /** {@code legalReviewed} false: the page shows "DRAFT: needs legal review". */
-    public record Page(String slug, String title, String body, boolean legalReviewed, Instant updatedAt) {
+    public record Page(String slug, String title, String body, boolean legalReviewed, Instant updatedAt, String lang) {
     }
 }

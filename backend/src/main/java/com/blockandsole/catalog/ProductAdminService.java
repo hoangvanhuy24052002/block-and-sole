@@ -6,6 +6,7 @@ import com.blockandsole.catalog.ProductAdminApi.AdminColourway;
 import com.blockandsole.catalog.ProductAdminApi.AdminImage;
 import com.blockandsole.catalog.ProductAdminApi.AdminProduct;
 import com.blockandsole.catalog.ProductAdminApi.AdminVariant;
+import com.blockandsole.catalog.ProductAdminApi.ProductFr;
 import com.blockandsole.catalog.ProductAdminApi.ProductInput;
 import com.blockandsole.catalog.ProductAdminApi.ProductPage;
 import com.blockandsole.catalog.ProductAdminApi.ProductRow;
@@ -207,7 +208,34 @@ public class ProductAdminService {
                 base.ageGroup, base.taxCategory, categoryIds, base.description, base.upperMaterial, base.material,
                 base.soleMaterial, base.closure, base.cushioning, base.activity, base.waterproof, base.fitNote, base.tags,
                 base.releaseAt, base.seoTitle, base.seoDescription, base.featured, base.status, base.publishedAt,
-                colourways, checklist, deletable(id, base.publishedAt), base.version, base.updatedAt);
+                colourways, checklist, deletable(id, base.publishedAt), base.version, base.updatedAt, french(id));
+    }
+
+    /** The product's French text, empty strings as null. */
+    private ProductFr french(long id) {
+        return jdbc.sql("SELECT description_fr, fit_note_fr, seo_title_fr, seo_description_fr FROM product WHERE id = :id")
+                .param("id", id)
+                .query((rs, n) -> new ProductFr(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)))
+                .single();
+    }
+
+    /** Saves the French; plain text only, like the English. Left out of the input, the French stays as it was. */
+    private void saveFrench(long id, ProductFr fr) {
+        if (fr == null) {
+            return;
+        }
+        for (String text : java.util.Arrays.asList(fr.description(), fr.fitNote(), fr.seoTitle(), fr.seoDescription())) {
+            if (text != null && (text.contains("<") || text.contains(">"))) {
+                throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some fields are not valid.",
+                        List.of(new FieldErrorDto("fr.description", "INVALID", "Use plain text without < or >.")));
+            }
+        }
+        jdbc.sql("""
+                        UPDATE product SET description_fr = :d, fit_note_fr = :f, seo_title_fr = :t, seo_description_fr = :s
+                        WHERE id = :id
+                        """)
+                .param("d", clean(fr.description())).param("f", clean(fr.fitNote())).param("t", clean(fr.seoTitle()))
+                .param("s", clean(fr.seoDescription())).param("id", id).update();
     }
 
     // --- create and edit ------------------------------------------------------------------------
@@ -230,6 +258,7 @@ public class ProductAdminService {
                         """)
                 .params(fields(after)).param("slug", slug).param("now", now)
                 .query(Long.class).single();
+        saveFrench(id, in.fr());
         replaceCategories(id, after.categoryIds());
         indexer.refresh(id);
         audit.record(actorId, new Change("product.create", "product", id, "Created product " + after.name(), null,
@@ -261,11 +290,18 @@ public class ProductAdminService {
                         """)
                 .params(fields(after)).param("slug", slug).param("now", Timestamp.from(clock.instant())).param("id", id)
                 .update();
+        ProductFr frBefore = french(id);
+        saveFrench(id, in.fr());
+        ProductFr frAfter = french(id);
         replaceCategories(id, after.categoryIds());
         support.guardLive(id, locked.status());
         indexer.refresh(id);
         if (!before.equals(after)) {
             audit.record(actorId, new Change("product.update", "product", id, "Edited product " + after.name(), before, after));
+        }
+        if (!frBefore.equals(frAfter)) {
+            audit.record(actorId, new Change("product.update", "product", id, "Edited the French of " + after.name(),
+                    frBefore, frAfter));
         }
         cache.evictAll();
         return id;
@@ -313,10 +349,12 @@ public class ProductAdminService {
         long copyId = jdbc.sql("""
                         INSERT INTO product (slug, name, brand_id, gender, age_group, tax_category, description, upper_material,
                             material, sole_material, closure, cushioning, activity, waterproof, fit_note, tags, release_at,
-                            seo_title, seo_description, featured, status, created_at, updated_at)
+                            seo_title, seo_description, featured, status, created_at, updated_at,
+                            description_fr, fit_note_fr, seo_title_fr, seo_description_fr)
                         SELECT :slug, :name, brand_id, gender, age_group, tax_category, description, upper_material,
                             material, sole_material, closure, cushioning, activity, waterproof, fit_note, tags, release_at,
-                            seo_title, seo_description, FALSE, 'DRAFT', :now, :now
+                            seo_title, seo_description, FALSE, 'DRAFT', :now, :now,
+                            description_fr, fit_note_fr, seo_title_fr, seo_description_fr
                         FROM product WHERE id = :id
                         RETURNING id
                         """)

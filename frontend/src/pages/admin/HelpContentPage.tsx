@@ -11,7 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
-import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/components';
+import { AdminPageHeader, FormAlert, FrenchFields, LoadError, Panel } from '@/features/admin/components';
 import { saveErrorMessage } from '@/features/admin/format';
 import {
   useAdminFaq, useAdminFooterLinks, useDeleteFaq, useDeleteFooterLink, useOrderFaq, useOrderFooterLinks, useSaveFaq,
@@ -175,17 +175,25 @@ function FaqForm({ entry, onDone }: { entry?: FaqView; onDone: () => void }) {
     question: z.string().trim().min(1, t('auth.required')).max(200).refine(noAngles, t('admin.homepage.plainText')),
     answer: z.string().trim().min(1, t('auth.required')).max(4000).refine(noAngles, t('admin.homepage.plainText')),
     visible: z.boolean(),
+    questionFr: z.string().trim().max(200).refine(noAngles, t('admin.homepage.plainText')),
+    answerFr: z.string().trim().max(4000).refine(noAngles, t('admin.homepage.plainText')),
   });
   type Values = z.infer<typeof schema>;
   const { register, handleSubmit, formState, setError } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { topic: entry?.topic ?? 'ORDERS', question: entry?.question ?? '', answer: entry?.answer ?? '', visible: entry?.visible ?? true },
+    defaultValues: {
+      topic: entry?.topic ?? 'ORDERS', question: entry?.question ?? '', answer: entry?.answer ?? '',
+      visible: entry?.visible ?? true, questionFr: entry?.questionFr ?? '', answerFr: entry?.answerFr ?? '',
+    },
   });
   const e = formState.errors;
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      await save.mutateAsync({ id: entry?.id, input: { ...v, version: entry?.version } });
+      await save.mutateAsync({
+        id: entry?.id,
+        input: { ...v, questionFr: v.questionFr || undefined, answerFr: v.answerFr || undefined, version: entry?.version },
+      });
       toast.success(t('admin.help.saved'));
       onDone();
     } catch (error) {
@@ -201,6 +209,12 @@ function FaqForm({ entry, onDone }: { entry?: FaqView; onDone: () => void }) {
       <TextField label={t('admin.help.question')} required maxLength={200} error={e.question?.message} {...register('question')} />
       <TextAreaField label={t('admin.help.answer')} hint={t('admin.help.answerHint')} required rows={6}
         error={e.answer?.message} {...register('answer')} />
+      <FrenchFields>
+        <TextField lang="fr" label={t('admin.french.field', { label: t('admin.help.question') })} maxLength={200}
+          error={e.questionFr?.message} {...register('questionFr')} />
+        <TextAreaField lang="fr" label={t('admin.french.field', { label: t('admin.help.answer') })} rows={6}
+          error={e.answerFr?.message} {...register('answerFr')} />
+      </FrenchFields>
       <Checkbox label={t('admin.help.visibleLabel')} {...register('visible')} />
       <div className="flex flex-wrap gap-3 pt-2">
         <Button type="submit" loading={save.isPending}>{t('admin.save')}</Button>
@@ -270,17 +284,21 @@ function FooterLinkForm({ link, onDone }: { link?: FooterLinkView; onDone: () =>
     href: z.string().trim().min(1, t('auth.required')).max(300)
       .regex(/^(\/[A-Za-z0-9/_?=&.-]*|https:\/\/[^\s<>"]+)$/, t('admin.help.hrefFormat')),
     visible: z.boolean(),
+    labelFr: z.string().trim().max(40).refine(noAngles, t('admin.homepage.plainText')),
   });
   type Values = z.infer<typeof schema>;
   const { register, handleSubmit, formState, setError } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { column: link?.column ?? 'HELP', label: link?.label ?? '', href: link?.href ?? '', visible: link?.visible ?? true },
+    defaultValues: {
+      column: link?.column ?? 'HELP', label: link?.label ?? '', href: link?.href ?? '', visible: link?.visible ?? true,
+      labelFr: link?.labelFr ?? '',
+    },
   });
   const e = formState.errors;
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      await save.mutateAsync({ id: link?.id, input: { ...v, version: link?.version } });
+      await save.mutateAsync({ id: link?.id, input: { ...v, labelFr: v.labelFr || undefined, version: link?.version } });
       toast.success(t('admin.help.saved'));
       onDone();
     } catch (error) {
@@ -296,6 +314,10 @@ function FooterLinkForm({ link, onDone }: { link?: FooterLinkView; onDone: () =>
       <TextField label={t('admin.help.linkLabel')} required maxLength={40} error={e.label?.message} {...register('label')} />
       <TextField label={t('admin.help.href')} hint={t('admin.help.hrefHint')} required maxLength={300}
         error={e.href?.message} {...register('href')} />
+      <FrenchFields>
+        <TextField lang="fr" label={t('admin.french.field', { label: t('admin.help.linkLabel') })} maxLength={40}
+          error={e.labelFr?.message} {...register('labelFr')} />
+      </FrenchFields>
       <Checkbox label={t('admin.help.visibleLabel')} {...register('visible')} />
       <div className="flex flex-wrap gap-3 pt-2">
         <Button type="submit" loading={save.isPending}>{t('admin.save')}</Button>

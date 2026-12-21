@@ -12,6 +12,7 @@ import com.blockandsole.notification.InAppNotificationService.Topic;
 import com.blockandsole.release.ReleaseService.Release;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.i18n.Lang;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -149,16 +150,24 @@ public class DrawService {
         String size = sizeLabel(variantId);
         event(r.id(), id, event, "Size " + size, null);
         Info info = info(id);
+        Lang l = info.lang();
+        boolean changed = "CHANGED".equals(event);
         tell(info, new EmailContent(
-                ("CHANGED".equals(event) ? "Size changed: " : "You're in the draw: ") + info.title(),
-                "Hi " + info.firstName() + ",",
-                List.of("CHANGED".equals(event)
-                                ? "Your entry for the " + info.title() + " draw is now for size " + size + "."
-                                : "You're entered in the draw for the " + info.title() + " in size " + size + ".",
-                        "Entries close and the draw runs " + releases.when(r.releaseAt())
-                                + ". Every entry for a size has the same chance. We'll email you the result.",
-                        "You can change your size or withdraw until then."),
-                "View the release", mail.link(info.path()), "Draw rules: " + mail.link("/help/draws")));
+                (changed ? l.t("Size changed: ", "Pointure changée : ") : l.t("You're in the draw: ", "Vous participez au tirage : "))
+                        + info.title(),
+                EmailContent.hi(l, info.firstName()),
+                List.of(changed
+                                ? l.t("Your entry for the " + info.title() + " draw is now for size " + size + ".",
+                                        "Votre inscription au tirage de " + info.title() + " est maintenant en pointure " + size + ".")
+                                : l.t("You're entered in the draw for the " + info.title() + " in size " + size + ".",
+                                        "Vous êtes inscrit au tirage de " + info.title() + " en pointure " + size + "."),
+                        l.t("Entries close and the draw runs " + releases.when(l, r.releaseAt())
+                                        + ". Every entry for a size has the same chance. We'll email you the result.",
+                                "Les inscriptions ferment et le tirage a lieu " + releases.when(l, r.releaseAt())
+                                        + ". Chaque inscription pour une pointure a la même chance. Nous vous écrirons le résultat."),
+                        l.t("You can change your size or withdraw until then.",
+                                "Vous pouvez changer de pointure ou vous retirer d’ici là.")),
+                viewRelease(l), mail.link(l, info.path()), rules(l), l));
         return mine(r.id(), userId);
     }
 
@@ -318,24 +327,37 @@ public class DrawService {
         event(r.id(), entryId, status, "Size " + size + ", pay by " + releases.when(payBy), null);
         Info info = info(entryId);
         boolean won = "WON".equals(status);
+        Lang l = info.lang();
         tell(info, new EmailContent(
-                (won ? "You won the draw: " : "A pair is yours from the waitlist: ") + info.title(),
-                "Hi " + info.firstName() + ",",
-                List.of(won ? "Good news: your entry for the " + info.title() + " in size " + size + " was drawn."
-                                : "A pair of the " + info.title() + " in size " + size + " came free, and you're next on the waitlist.",
-                        "We're holding one pair for you until " + releases.when(payBy) + ". It's in your bag: check out before then.",
-                        "If you don't pay in time, the pair goes to the next person on the waitlist."),
-                "Go to your bag", mail.link("/bag"), "Draw rules: " + mail.link("/help/draws")));
+                (won ? l.t("You won the draw: ", "Vous avez gagné le tirage : ")
+                        : l.t("A pair is yours from the waitlist: ", "Une paire est à vous grâce à la liste d’attente : ")) + info.title(),
+                EmailContent.hi(l, info.firstName()),
+                List.of(won
+                                ? l.t("Good news: your entry for the " + info.title() + " in size " + size + " was drawn.",
+                                        "Bonne nouvelle : votre inscription pour " + info.title() + " en pointure " + size + " a été tirée.")
+                                : l.t("A pair of the " + info.title() + " in size " + size + " came free, and you're next on the waitlist.",
+                                        "Une paire de " + info.title() + " en pointure " + size
+                                        + " s’est libérée, et vous êtes la prochaine personne sur la liste d’attente."),
+                        l.t("We're holding one pair for you until " + releases.when(l, payBy) + ". It's in your bag: check out before then.",
+                                "Nous vous réservons une paire jusqu’au " + releases.when(l, payBy).replaceFirst("^le ", "")
+                                        + ". Elle est dans votre sac : payez avant cette heure."),
+                        l.t("If you don't pay in time, the pair goes to the next person on the waitlist.",
+                                "Si vous ne payez pas à temps, la paire passe à la personne suivante sur la liste d’attente.")),
+                l.t("Go to your bag", "Aller à votre sac"), mail.link(l, "/bag"), rules(l), l));
     }
 
     private void waitlistedEmail(Release r, long entryId, int place) {
         Info info = info(entryId);
-        tell(info, new EmailContent("Draw result: " + info.title(),
-                "Hi " + info.firstName() + ",",
-                List.of("Your entry for the " + info.title() + " wasn't drawn for a pair this time.",
-                        "You're number " + place + " on the waitlist for your size. If a winner doesn't pay within 24 hours, "
-                                + "their pair is offered to the next person on the waitlist, and we'll email you if it's you."),
-                "View the release", mail.link(info.path()), "Draw rules: " + mail.link("/help/draws")));
+        Lang l = info.lang();
+        tell(info, new EmailContent(l.t("Draw result: ", "Résultat du tirage : ") + info.title(),
+                EmailContent.hi(l, info.firstName()),
+                List.of(l.t("Your entry for the " + info.title() + " wasn't drawn for a pair this time.",
+                                "Votre inscription pour " + info.title() + " n’a pas été tirée cette fois."),
+                        l.t("You're number " + place + " on the waitlist for your size. If a winner doesn't pay within 24 hours, "
+                                        + "their pair is offered to the next person on the waitlist, and we'll email you if it's you.",
+                                "Vous êtes au rang " + place + " de la liste d’attente pour votre pointure. Si un gagnant ne paie pas "
+                                        + "dans les 24 heures, sa paire est offerte à la personne suivante, et nous vous écrirons si c’est vous.")),
+                viewRelease(l), mail.link(l, info.path()), rules(l), l));
     }
 
     /** Puts the held pair in the winner's bag (one pair, not saved for later). */
@@ -398,11 +420,14 @@ public class DrawService {
                     .param("id", e.id()).update();
             event(releaseId, e.id(), "EXPIRED", "Not paid in time", null);
             Info info = info(e.id());
-            tell(info, new EmailContent("Your held pair was released: " + info.title(),
-                    "Hi " + info.firstName() + ",",
-                    List.of("We held a pair of the " + info.title() + " for you for 24 hours, and the time has passed.",
-                            "The pair has gone to the next person on the waitlist."),
-                    "View the release", mail.link(info.path()), "Draw rules: " + mail.link("/help/draws")));
+            Lang l = info.lang();
+            tell(info, new EmailContent(l.t("Your held pair was released: ", "Votre paire réservée a été libérée : ") + info.title(),
+                    EmailContent.hi(l, info.firstName()),
+                    List.of(l.t("We held a pair of the " + info.title() + " for you for 24 hours, and the time has passed.",
+                                    "Nous vous avons réservé une paire de " + info.title() + " pendant 24 heures, et le délai est écoulé."),
+                            l.t("The pair has gone to the next person on the waitlist.",
+                                    "La paire est passée à la personne suivante sur la liste d’attente.")),
+                    viewRelease(l), mail.link(l, info.path()), rules(l), l));
         }
         if (!"SCHEDULED".equals(r.state())) {
             return; // cancelled after the draw: nothing more is offered
@@ -434,11 +459,16 @@ public class DrawService {
         for (long id : left) {
             event(releaseId, id, "NOT_SELECTED", null, null);
             Info info = info(id);
-            tell(info, new EmailContent("The draw has closed: " + info.title(),
-                    "Hi " + info.firstName() + ",",
-                    List.of("The draw for the " + info.title() + " has closed, and no pair came free for your entry. "
-                            + "Thanks for taking part.", "Any pairs left now go on sale first come, first served."),
-                    "View the release", mail.link(info.path()), null));
+            Lang l = info.lang();
+            tell(info, new EmailContent(l.t("The draw has closed: ", "Le tirage est terminé : ") + info.title(),
+                    EmailContent.hi(l, info.firstName()),
+                    List.of(l.t("The draw for the " + info.title() + " has closed, and no pair came free for your entry. "
+                                    + "Thanks for taking part.",
+                                    "Le tirage de " + info.title() + " est terminé, et aucune paire ne s’est libérée pour votre "
+                                    + "inscription. Merci d’avoir participé."),
+                            l.t("Any pairs left now go on sale first come, first served.",
+                                    "Les paires restantes sont maintenant en vente selon le principe du premier arrivé, premier servi.")),
+                    viewRelease(l), mail.link(l, info.path()), null, l));
         }
         jdbc.sql("UPDATE product_release SET draw_closed_at = :now, updated_at = now() WHERE id = :id")
                 .param("now", Timestamp.from(now)).param("id", releaseId).update();
@@ -467,11 +497,15 @@ public class DrawService {
                     .param("id", e.id()).update();
             event(releaseId, e.id(), "NOT_SELECTED", "Release cancelled", null);
             Info info = info(e.id());
-            tell(info, new EmailContent("Draw cancelled: " + info.title(),
-                    "Hi " + info.firstName() + ",",
-                    List.of("The release of the " + info.title() + " was cancelled, so its draw won't go ahead."
-                            + ("WON".equals(e.status()) || "OFFERED".equals(e.status()) ? " The pair we held for you has been released." : "")),
-                    "View the release", mail.link(info.path()), null));
+            Lang l = info.lang();
+            boolean held = "WON".equals(e.status()) || "OFFERED".equals(e.status());
+            tell(info, new EmailContent(l.t("Draw cancelled: ", "Tirage annulé : ") + info.title(),
+                    EmailContent.hi(l, info.firstName()),
+                    List.of(l.t("The release of the " + info.title() + " was cancelled, so its draw won't go ahead."
+                                    + (held ? " The pair we held for you has been released." : ""),
+                            "Le lancement de " + info.title() + " a été annulé; le tirage n’aura donc pas lieu."
+                                    + (held ? " La paire réservée pour vous a été libérée." : ""))),
+                    viewRelease(l), mail.link(l, info.path()), null, l));
         }
         jdbc.sql("UPDATE product_release SET draw_closed_at = COALESCE(draw_closed_at, :now) WHERE id = :id AND method = 'DRAW' AND drawn_at IS NOT NULL")
                 .param("now", Timestamp.from(clock.instant())).param("id", releaseId).update();
@@ -613,7 +647,15 @@ public class DrawService {
         return jdbc.sql("SELECT size_label FROM product_variant WHERE id = :v").param("v", variantId).query(String.class).single();
     }
 
-    private record Info(long userId, String email, String firstName, String title, String path) {
+    private record Info(long userId, String email, String firstName, String title, String path, Lang lang) {
+    }
+
+    private static String viewRelease(Lang l) {
+        return l.t("View the release", "Voir le lancement");
+    }
+
+    private String rules(Lang l) {
+        return l.t("Draw rules: ", "Règlement du tirage : ") + mail.link(l, "/help/draws");
     }
 
     /** Every draw email also appears in the entrant's notifications, unless they turned those off (D99). */
@@ -625,7 +667,7 @@ public class DrawService {
 
     private Info info(long entryId) {
         return jdbc.sql("""
-                        SELECT u.id AS user_id, u.email, u.first_name, b.name AS brand_name, p.name, c.name AS colourway_name, p.slug, c.style_code
+                        SELECT u.id AS user_id, u.email, u.first_name, u.locale, b.name AS brand_name, p.name, c.name AS colourway_name, p.slug, c.style_code
                         FROM draw_entry de
                         JOIN app_user u ON u.id = de.user_id
                         JOIN product_release r ON r.id = de.release_id
@@ -637,7 +679,8 @@ public class DrawService {
                 .param("id", entryId)
                 .query((rs, n) -> new Info(rs.getLong("user_id"), rs.getString("email"), rs.getString("first_name"),
                         rs.getString("brand_name") + " " + rs.getString("name") + " (" + rs.getString("colourway_name") + ")",
-                        "/products/" + rs.getString("slug") + "?colour=" + rs.getString("style_code")))
+                        "/products/" + rs.getString("slug") + "?colour=" + rs.getString("style_code"),
+                        Lang.of(rs.getString("locale"))))
                 .single();
     }
 }

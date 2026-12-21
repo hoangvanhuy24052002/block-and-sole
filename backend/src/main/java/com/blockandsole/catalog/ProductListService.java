@@ -10,6 +10,7 @@ import com.blockandsole.catalog.CatalogueViews.SizeFacet;
 import com.blockandsole.catalog.ProductListSql.Facet;
 import com.blockandsole.shared.config.CacheNames;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -28,6 +29,17 @@ public class ProductListService {
 
     static final Map<String, String> GENDER_LABELS = Map.of("MEN", "Men", "WOMEN", "Women", "UNISEX", "Unisex",
             "KIDS", "Kids");
+    static final Map<String, String> GENDER_LABELS_FR = Map.of("MEN", "Hommes", "WOMEN", "Femmes", "UNISEX", "Unisexe",
+            "KIDS", "Enfants");
+    /** French size system names (D110), same keys as SIZE_SYSTEM_LABELS. */
+    static final Map<String, String> SIZE_SYSTEM_LABELS_FR = Map.of(
+            "US_M", "Pointure hommes (US)",
+            "US_W", "Pointure femmes (US)",
+            "US_Y", "Pointure grands enfants",
+            "US_C", "Pointure petits enfants et tout-petits",
+            "CLOTHING", "Taille de vêtement",
+            "CLOTHING_YOUTH", "Taille de vêtement enfant",
+            "SOCK", "Pointure de chaussettes");
     static final Map<String, String> SIZE_SYSTEM_LABELS = new LinkedHashMap<>();
 
     static {
@@ -40,19 +52,24 @@ public class ProductListService {
         SIZE_SYSTEM_LABELS.put("SOCK", "Sock size");
     }
 
-    /** Price bands as [min, max): the URL value and the label. */
+    /** Price bands as [min, max): the URL value, the English label, min, max and the French label. */
     static final List<String[]> PRICE_BANDS = List.of(
-            new String[] {"-50", "Under $50", "0", "50"},
-            new String[] {"50-100", "$50 to $100", "50", "100"},
-            new String[] {"100-150", "$100 to $150", "100", "150"},
-            new String[] {"150-200", "$150 to $200", "150", "200"},
-            new String[] {"200-", "$200 and up", "200", "1000000"});
+            new String[] {"-50", "Under $50", "0", "50", "Moins de 50 $"},
+            new String[] {"50-100", "$50 to $100", "50", "100", "50 $ à 100 $"},
+            new String[] {"100-150", "$100 to $150", "100", "150", "100 $ à 150 $"},
+            new String[] {"150-200", "$150 to $200", "150", "200", "150 $ à 200 $"},
+            new String[] {"200-", "$200 and up", "200", "1000000", "200 $ et plus"});
 
+    /** English title and intro, then French (D110). */
     private static final Map<String, String[]> COLLECTION_HEADINGS = Map.of(
-            "new", new String[] {"New arrivals", "The latest pairs and pieces, added in the last 60 days."},
-            "sale", new String[] {"Sale", "Marked-down styles while sizes last."},
-            "under-100", new String[] {"Under $100", "Everyday favourites for less than $100."},
-            "coming-soon", new String[] {"Releases", "Upcoming drops and limited releases."});
+            "new", new String[] {"New arrivals", "The latest pairs and pieces, added in the last 60 days.",
+                    "Nouveautés", "Les dernières paires et pièces, ajoutées depuis 60 jours."},
+            "sale", new String[] {"Sale", "Marked-down styles while sizes last.",
+                    "Soldes", "Des styles à prix réduit, jusqu’à épuisement des pointures."},
+            "under-100", new String[] {"Under $100", "Everyday favourites for less than $100.",
+                    "Moins de 100 $", "Des favoris de tous les jours à moins de 100 $."},
+            "coming-soon", new String[] {"Releases", "Upcoming drops and limited releases.",
+                    "Lancements", "Les sorties à venir et les éditions limitées."});
 
     private final JdbcClient jdbc;
     private final ImageUrls images;
@@ -62,7 +79,8 @@ public class ProductListService {
         this.images = images;
     }
 
-    @Cacheable(cacheNames = CacheNames.PRODUCT_LIST, key = "#filter.cacheKey()")
+    @Cacheable(cacheNames = CacheNames.PRODUCT_LIST,
+            key = "#filter.cacheKey() + ':' + T(com.blockandsole.shared.i18n.Lang).ofRequest().code()")
     @Transactional(readOnly = true)
     public ProductPage list(ProductFilter filter) {
         ListHeading heading = heading(filter);
@@ -136,7 +154,8 @@ public class ProductListService {
     // ------------------------------------------------------------------------------- facets
     private Facets facets(ProductFilter f) {
         return new Facets(categoryFacet(f), simple(f, Facet.BRAND, "b.slug", "b.name", "b.name"),
-                labelled(simple(f, Facet.GENDER, "p.gender", "p.gender", "p.gender"), GENDER_LABELS),
+                labelled(simple(f, Facet.GENDER, "p.gender", "p.gender", "p.gender"),
+                        Lang.ofRequest().fr() ? GENDER_LABELS_FR : GENDER_LABELS),
                 sizeFacet(f), widthFacet(f), simple(f, Facet.COLOUR, "cw.filter_colour", "cw.filter_colour", "cw.filter_colour"),
                 simple(f, Facet.MATERIAL, "p.material", "p.material", "p.material"),
                 simple(f, Facet.ACTIVITY, "p.activity", "p.activity", "p.activity"),
@@ -169,7 +188,7 @@ public class ProductListService {
         String parent = f.category() == null ? "ch.parent_id IS NULL"
                 : "ch.parent_id = (SELECT id FROM category WHERE path = :facetParent)";
         var spec = jdbc.sql("""
-                        SELECT ch.path AS v, ch.name AS l, count(DISTINCT p.id) AS n
+                        SELECT ch.path AS v, %s AS l, count(DISTINCT p.id) AS n
                         FROM category ch
                         JOIN category c2 ON c2.active AND (c2.path = ch.path OR c2.path LIKE ch.path || '/%%')
                         JOIN product_category pc2 ON pc2.category_id = c2.id
@@ -177,9 +196,9 @@ public class ProductListService {
                         JOIN brand b ON b.id = p.brand_id AND b.active
                         JOIN colourway_listing cw ON cw.product_id = p.id
                         WHERE ch.active AND %s AND %s
-                        GROUP BY ch.path, ch.name, ch.position
+                        GROUP BY ch.path, ch.name, ch.name_fr, ch.position
                         ORDER BY ch.position
-                        """.formatted(parent, sql.where))
+                        """.formatted(Lang.ofRequest().col("ch.name"), parent, sql.where))
                 .params(sql.params);
         if (f.category() != null) {
             spec = spec.param("facetParent", f.category());
@@ -206,7 +225,9 @@ public class ProductListService {
                 })
                 .list();
         List<SizeFacet> out = new ArrayList<>();
-        SIZE_SYSTEM_LABELS.forEach((system, label) -> {
+        boolean french = Lang.ofRequest().fr();
+        SIZE_SYSTEM_LABELS.forEach((system, english) -> {
+            String label = french ? SIZE_SYSTEM_LABELS_FR.getOrDefault(system, english) : english;
             List<FacetValue> values = bySystem.get(system);
             if (values != null) {
                 out.add(new SizeFacet(system, label, values));
@@ -232,10 +253,11 @@ public class ProductListService {
     }
 
     static String widthLabel(String width) {
+        Lang l = Lang.ofRequest();
         return switch (width) {
-            case "NARROW" -> "Narrow";
-            case "WIDE" -> "Wide";
-            case "EXTRA_WIDE" -> "Extra wide";
+            case "NARROW" -> l.t("Narrow", "Étroite");
+            case "WIDE" -> l.t("Wide", "Large");
+            case "EXTRA_WIDE" -> l.t("Extra wide", "Très large");
             default -> "Standard";
         };
     }
@@ -254,7 +276,8 @@ public class ProductListService {
         for (int i = 0; i < PRICE_BANDS.size(); i++) {
             long n = ((Number) row.get("b" + i)).longValue();
             if (n > 0) {
-                out.add(new FacetValue(PRICE_BANDS.get(i)[0], PRICE_BANDS.get(i)[1], n));
+                String[] band = PRICE_BANDS.get(i);
+                out.add(new FacetValue(band[0], Lang.ofRequest().fr() ? band[4] : band[1], n));
             }
         }
         return out;
@@ -262,25 +285,28 @@ public class ProductListService {
 
     // ------------------------------------------------------------------------------ heading
     private ListHeading heading(ProductFilter f) {
+        Lang l = Lang.ofRequest();
         List<Crumb> crumbs = new ArrayList<>();
-        crumbs.add(new Crumb("Home", "/"));
+        crumbs.add(new Crumb(l.t("Home", "Accueil"), "/"));
         if (f.category() != null) {
             List<Map<String, Object>> chain = jdbc.sql("""
                             WITH RECURSIVE up AS (
-                                SELECT id, parent_id, path, name, description, 0 AS depth FROM category
+                                SELECT id, parent_id, path, %1$s AS name, %2$s AS description, 0 AS depth FROM category
                                 WHERE path = :path AND active
                                 UNION ALL
-                                SELECT c.id, c.parent_id, c.path, c.name, c.description, up.depth + 1
+                                SELECT c.id, c.parent_id, c.path, %3$s, %4$s, up.depth + 1
                                 FROM category c JOIN up ON c.id = up.parent_id)
                             SELECT path, name, description FROM up ORDER BY depth DESC
-                            """)
+                            """.formatted(l.col("name"), l.col("description"), l.col("c.name"), l.col("c.description")))
                     .param("path", f.category()).query().listOfRows();
             if (chain.isEmpty()) {
                 throw ApiException.notFound("Category");
             }
             chain.forEach(c -> crumbs.add(new Crumb((String) c.get("name"), "/" + c.get("path"))));
             Map<String, Object> leaf = chain.getLast();
-            String title = chain.size() > 1 ? chain.get(chain.size() - 2).get("name") + "'s " + leaf.get("name")
+            String title = chain.size() > 1
+                    ? l.t(chain.get(chain.size() - 2).get("name") + "'s " + leaf.get("name"),
+                            leaf.get("name") + " pour " + ((String) chain.get(chain.size() - 2).get("name")).toLowerCase(l.locale()))
                     : (String) leaf.get("name");
             if (f.category().startsWith("kids/") || f.category().startsWith("sneakers/")
                     || f.category().startsWith("clothing/") || f.category().startsWith("accessories/")) {
@@ -290,26 +316,28 @@ public class ProductListService {
         }
         if (f.collection() != null) {
             String[] h = COLLECTION_HEADINGS.get(f.collection());
-            crumbs.add(new Crumb(h[0], null));
-            return new ListHeading(h[0], h[1], crumbs);
+            int at = l.fr() ? 2 : 0;
+            crumbs.add(new Crumb(h[at], null));
+            return new ListHeading(h[at], h[at + 1], crumbs);
         }
         if (f.brands().size() == 1 && f.query() == null) {
             Map<String, Object> brand = jdbc.sql("SELECT name, description FROM brand WHERE slug = :slug AND active")
                     .param("slug", f.brands().getFirst()).query().listOfRows().stream().findFirst()
                     .orElseThrow(() -> ApiException.notFound("Brand"));
-            crumbs.add(new Crumb("Brands", "/brands"));
+            crumbs.add(new Crumb(l.t("Brands", "Marques"), "/brands"));
             crumbs.add(new Crumb((String) brand.get("name"), null));
             return new ListHeading((String) brand.get("name"), (String) brand.get("description"), crumbs);
         }
         if (f.sale()) {
-            crumbs.add(new Crumb("Sale", null));
-            return new ListHeading("Sale", COLLECTION_HEADINGS.get("sale")[1], crumbs);
+            String[] h = COLLECTION_HEADINGS.get("sale");
+            crumbs.add(new Crumb(l.t(h[0], h[2]), null));
+            return new ListHeading(l.t(h[0], h[2]), l.t(h[1], h[3]), crumbs);
         }
         if (f.query() != null) {
-            crumbs.add(new Crumb("Search", null));
-            return new ListHeading("Results for “" + f.query() + "”", null, crumbs);
+            crumbs.add(new Crumb(l.t("Search", "Recherche"), null));
+            return new ListHeading(l.t("Results for “" + f.query() + "”", "Résultats pour « " + f.query() + " »"), null, crumbs);
         }
-        crumbs.add(new Crumb("All products", null));
-        return new ListHeading("All products", null, crumbs);
+        crumbs.add(new Crumb(l.t("All products", "Tous les produits"), null));
+        return new ListHeading(l.t("All products", "Tous les produits"), null, crumbs);
     }
 }

@@ -103,6 +103,7 @@
    "path": "men",
    "slug": "men",
    "name": "Men",
+   "nameFr": "Hommes",
    "parent": null,
    "position": 0
   },
@@ -110,6 +111,7 @@
    "path": "men/sneakers",
    "slug": "sneakers",
    "name": "Sneakers",
+   "nameFr": "Espadrilles",
    "parent": "men",
    "position": 0
   },
@@ -117,6 +119,7 @@
    "path": "men/basketball",
    "slug": "basketball",
    "name": "Basketball",
+   "nameFr": "Basketball",
    "parent": "men",
    "position": 1
   },
@@ -124,6 +127,7 @@
    "path": "men/running",
    "slug": "running",
    "name": "Running",
+   "nameFr": "Course",
    "parent": "men",
    "position": 2
   },
@@ -131,6 +135,7 @@
    "path": "men/trail",
    "slug": "trail",
    "name": "Trail",
+   "nameFr": "Course en sentier",
    "parent": "men",
    "position": 3
   },
@@ -138,6 +143,7 @@
    "path": "men/lifestyle",
    "slug": "lifestyle",
    "name": "Lifestyle",
+   "nameFr": "Style de vie",
    "parent": "men",
    "position": 4
   },
@@ -145,6 +151,7 @@
    "path": "men/training",
    "slug": "training",
    "name": "Training",
+   "nameFr": "Entraînement",
    "parent": "men",
    "position": 5
   },
@@ -152,6 +159,7 @@
    "path": "men/walking",
    "slug": "walking",
    "name": "Walking",
+   "nameFr": "Marche",
    "parent": "men",
    "position": 6
   },
@@ -159,6 +167,7 @@
    "path": "men/skate",
    "slug": "skate",
    "name": "Skate",
+   "nameFr": "Planche à roulettes",
    "parent": "men",
    "position": 7
   },
@@ -166,6 +175,7 @@
    "path": "men/tennis",
    "slug": "tennis",
    "name": "Tennis",
+   "nameFr": "Tennis",
    "parent": "men",
    "position": 8
   },
@@ -173,6 +183,7 @@
    "path": "men/cleats",
    "slug": "cleats",
    "name": "Cleats",
+   "nameFr": "Chaussures à crampons",
    "parent": "men",
    "position": 9
   },
@@ -180,6 +191,7 @@
    "path": "men/golf",
    "slug": "golf",
    "name": "Golf",
+   "nameFr": "Golf",
    "parent": "men",
    "position": 10
   },
@@ -187,6 +199,7 @@
    "path": "men/hiking",
    "slug": "hiking",
    "name": "Hiking",
+   "nameFr": "Randonnée",
    "parent": "men",
    "position": 11
   },
@@ -194,6 +207,7 @@
    "path": "men/work",
    "slug": "work",
    "name": "Work",
+   "nameFr": "Travail",
    "parent": "men",
    "position": 12
   },
@@ -201,6 +215,7 @@
    "path": "men/boots",
    "slug": "boots",
    "name": "Boots",
+   "nameFr": "Bottes",
    "parent": "men",
    "position": 13
   },
@@ -208,6 +223,7 @@
    "path": "men/winter-boots",
    "slug": "winter-boots",
    "name": "Winter boots",
+   "nameFr": "Bottes d’hiver",
    "parent": "men",
    "position": 14
   },
@@ -215,6 +231,7 @@
    "path": "men/rain-boots",
    "slug": "rain-boots",
    "name": "Rain boots",
+   "nameFr": "Bottes de pluie",
    "parent": "men",
    "position": 15
   },
@@ -222,6 +239,7 @@
    "path": "men/loafers",
    "slug": "loafers",
    "name": "Loafers",
+   "nameFr": "Flâneurs",
    "parent": "men",
    "position": 16
   },
@@ -229,6 +247,7 @@
    "path": "men/dress-shoes",
    "slug": "dress-shoes",
    "name": "Dress shoes",
+   "nameFr": "Chaussures habillées",
    "parent": "men",
    "position": 17
   },
@@ -236,6 +255,7 @@
    "path": "men/sandals",
    "slug": "sandals",
    "name": "Sandals",
+   "nameFr": "Sandales",
    "parent": "men",
    "position": 18
   },
@@ -243,6 +263,7 @@
    "path": "men/slides",
    "slug": "slides",
    "name": "Slides",
+   "nameFr": "Claquettes",
    "parent": "men",
    "position": 19
   },
@@ -250,6 +271,7 @@
    "path": "men/clogs",
    "slug": "clogs",
    "name": "Clogs",
+   "nameFr": "Sabots",
    "parent": "men",
    "position": 20
   },
@@ -257,6 +279,7 @@
    "path": "men/slippers",
    "slug": "slippers",
    "name": "Slippers",
+   "nameFr": "Pantoufles",
    "parent": "men",
    "position": 21
   },
@@ -264,6 +287,7 @@
    "path": "women",
    "slug": "women",
    "name": "Women",
+   "nameFr": "Femmes",
    "parent": null,
    "position": 1
   },
@@ -271,6 +295,7 @@
    "path": "women/sneakers",
    "slug": "sneakers",
    "name": "Sneakers",
+   "nameFr": "Espadrilles",
    "parent": "women",
    "position": 0
   },
@@ -278,6 +303,7 @@
    "path": "women/basketball",
    "slug": "basketball",
    "name": "Basketball",
+   "nameFr": "Basketball",
    "parent": "women",
    "position": 1
   },
@@ -285,6 +311,7 @@
    "path": "women/running",
    "slug": "running",
    "name": "Running",
+   "nameFr": "Course",
    "parent": "women",
    "position": 2
   },
@@ -292,6 +319,7 @@
    "path": "women/trail",
    "slug": "trail",
    "name": "Trail",
+   "nameFr": "Course en sentier",
    "parent": "women",
    "position": 3
   },
@@ -299,6 +327,7 @@
    "path": "women/lifestyle",
    "slug": "lifestyle",
    "name": "Lifestyle",
+   "nameFr": "Style de vie",
    "parent": "women",
    "position": 4
   },
@@ -306,6 +335,7 @@
    "path": "women/training",
    "slug": "training",
    "name": "Training",
+   "nameFr": "Entraînement",
    "parent": "women",
    "position": 5
   },
@@ -313,6 +343,7 @@
    "path": "women/walking",
    "slug": "walking",
    "name": "Walking",
+   "nameFr": "Marche",
    "parent": "women",
    "position": 6
   },
@@ -320,6 +351,7 @@
    "path": "women/skate",
    "slug": "skate",
    "name": "Skate",
+   "nameFr": "Planche à roulettes",
    "parent": "women",
    "position": 7
   },
@@ -327,6 +359,7 @@
    "path": "women/tennis",
    "slug": "tennis",
    "name": "Tennis",
+   "nameFr": "Tennis",
    "parent": "women",
    "position": 8
   },
@@ -334,6 +367,7 @@
    "path": "women/cleats",
    "slug": "cleats",
    "name": "Cleats",
+   "nameFr": "Chaussures à crampons",
    "parent": "women",
    "position": 9
   },
@@ -341,6 +375,7 @@
    "path": "women/golf",
    "slug": "golf",
    "name": "Golf",
+   "nameFr": "Golf",
    "parent": "women",
    "position": 10
   },
@@ -348,6 +383,7 @@
    "path": "women/hiking",
    "slug": "hiking",
    "name": "Hiking",
+   "nameFr": "Randonnée",
    "parent": "women",
    "position": 11
   },
@@ -355,6 +391,7 @@
    "path": "women/work",
    "slug": "work",
    "name": "Work",
+   "nameFr": "Travail",
    "parent": "women",
    "position": 12
   },
@@ -362,6 +399,7 @@
    "path": "women/boots",
    "slug": "boots",
    "name": "Boots",
+   "nameFr": "Bottes",
    "parent": "women",
    "position": 13
   },
@@ -369,6 +407,7 @@
    "path": "women/winter-boots",
    "slug": "winter-boots",
    "name": "Winter boots",
+   "nameFr": "Bottes d’hiver",
    "parent": "women",
    "position": 14
   },
@@ -376,6 +415,7 @@
    "path": "women/rain-boots",
    "slug": "rain-boots",
    "name": "Rain boots",
+   "nameFr": "Bottes de pluie",
    "parent": "women",
    "position": 15
   },
@@ -383,6 +423,7 @@
    "path": "women/loafers",
    "slug": "loafers",
    "name": "Loafers",
+   "nameFr": "Flâneurs",
    "parent": "women",
    "position": 16
   },
@@ -390,6 +431,7 @@
    "path": "women/dress-shoes",
    "slug": "dress-shoes",
    "name": "Dress shoes",
+   "nameFr": "Chaussures habillées",
    "parent": "women",
    "position": 17
   },
@@ -397,6 +439,7 @@
    "path": "women/sandals",
    "slug": "sandals",
    "name": "Sandals",
+   "nameFr": "Sandales",
    "parent": "women",
    "position": 18
   },
@@ -404,6 +447,7 @@
    "path": "women/slides",
    "slug": "slides",
    "name": "Slides",
+   "nameFr": "Claquettes",
    "parent": "women",
    "position": 19
   },
@@ -411,6 +455,7 @@
    "path": "women/clogs",
    "slug": "clogs",
    "name": "Clogs",
+   "nameFr": "Sabots",
    "parent": "women",
    "position": 20
   },
@@ -418,6 +463,7 @@
    "path": "women/slippers",
    "slug": "slippers",
    "name": "Slippers",
+   "nameFr": "Pantoufles",
    "parent": "women",
    "position": 21
   },
@@ -425,6 +471,7 @@
    "path": "women/flats",
    "slug": "flats",
    "name": "Flats",
+   "nameFr": "Ballerines",
    "parent": "women",
    "position": 22
   },
@@ -432,6 +479,7 @@
    "path": "women/heels",
    "slug": "heels",
    "name": "Heels",
+   "nameFr": "Talons",
    "parent": "women",
    "position": 23
   },
@@ -439,6 +487,7 @@
    "path": "kids",
    "slug": "kids",
    "name": "Kids",
+   "nameFr": "Enfants",
    "parent": null,
    "position": 2
   },
@@ -446,6 +495,7 @@
    "path": "kids/big-kids",
    "slug": "big-kids",
    "name": "Big Kids (3.5Y–7Y)",
+   "nameFr": "Grands enfants (3.5Y–7Y)",
    "parent": "kids",
    "position": 0
   },
@@ -453,6 +503,7 @@
    "path": "kids/little-kids",
    "slug": "little-kids",
    "name": "Little Kids (10.5C–3Y)",
+   "nameFr": "Petits enfants (10.5C–3Y)",
    "parent": "kids",
    "position": 1
   },
@@ -460,6 +511,7 @@
    "path": "kids/infants-toddlers",
    "slug": "infants-toddlers",
    "name": "Infants & Toddlers (2C–10C)",
+   "nameFr": "Bébés et tout-petits (2C–10C)",
    "parent": "kids",
    "position": 2
   },
@@ -467,6 +519,7 @@
    "path": "kids/school",
    "slug": "school",
    "name": "School",
+   "nameFr": "École",
    "parent": "kids",
    "position": 3
   },
@@ -474,6 +527,7 @@
    "path": "kids/sneakers",
    "slug": "sneakers",
    "name": "Sneakers",
+   "nameFr": "Espadrilles",
    "parent": "kids",
    "position": 4
   },
@@ -481,6 +535,7 @@
    "path": "kids/basketball",
    "slug": "basketball",
    "name": "Basketball",
+   "nameFr": "Basketball",
    "parent": "kids",
    "position": 5
   },
@@ -488,6 +543,7 @@
    "path": "kids/running",
    "slug": "running",
    "name": "Running",
+   "nameFr": "Course",
    "parent": "kids",
    "position": 6
   },
@@ -495,6 +551,7 @@
    "path": "kids/boots",
    "slug": "boots",
    "name": "Boots",
+   "nameFr": "Bottes",
    "parent": "kids",
    "position": 7
   },
@@ -502,6 +559,7 @@
    "path": "kids/clothing",
    "slug": "clothing",
    "name": "Clothing",
+   "nameFr": "Vêtements",
    "parent": "kids",
    "position": 8
   },
@@ -509,6 +567,7 @@
    "path": "sneakers",
    "slug": "sneakers",
    "name": "Sneakers",
+   "nameFr": "Espadrilles",
    "parent": null,
    "position": 3
   },
@@ -516,6 +575,7 @@
    "path": "sneakers/retro",
    "slug": "retro",
    "name": "Retro",
+   "nameFr": "Rétro",
    "parent": "sneakers",
    "position": 0
   },
@@ -523,6 +583,7 @@
    "path": "sneakers/minimalist",
    "slug": "minimalist",
    "name": "Minimalist",
+   "nameFr": "Minimalistes",
    "parent": "sneakers",
    "position": 1
   },
@@ -530,6 +591,7 @@
    "path": "sneakers/high-top",
    "slug": "high-top",
    "name": "High-top",
+   "nameFr": "Montantes",
    "parent": "sneakers",
    "position": 2
   },
@@ -537,6 +599,7 @@
    "path": "sneakers/low-top",
    "slug": "low-top",
    "name": "Low-top",
+   "nameFr": "Basses",
    "parent": "sneakers",
    "position": 3
   },
@@ -544,6 +607,7 @@
    "path": "sneakers/slip-on",
    "slug": "slip-on",
    "name": "Slip-on",
+   "nameFr": "Sans lacets",
    "parent": "sneakers",
    "position": 4
   },
@@ -551,6 +615,7 @@
    "path": "sneakers/limited-edition",
    "slug": "limited-edition",
    "name": "Limited edition",
+   "nameFr": "Édition limitée",
    "parent": "sneakers",
    "position": 5
   },
@@ -558,6 +623,7 @@
    "path": "clothing",
    "slug": "clothing",
    "name": "Clothing",
+   "nameFr": "Vêtements",
    "parent": null,
    "position": 4
   },
@@ -565,6 +631,7 @@
    "path": "clothing/t-shirts",
    "slug": "t-shirts",
    "name": "T-shirts",
+   "nameFr": "T-shirts",
    "parent": "clothing",
    "position": 0
   },
@@ -572,6 +639,7 @@
    "path": "clothing/hoodies",
    "slug": "hoodies",
    "name": "Hoodies",
+   "nameFr": "Chandails à capuchon",
    "parent": "clothing",
    "position": 1
   },
@@ -579,6 +647,7 @@
    "path": "clothing/sweatshirts",
    "slug": "sweatshirts",
    "name": "Sweatshirts",
+   "nameFr": "Chandails molletonnés",
    "parent": "clothing",
    "position": 2
   },
@@ -586,6 +655,7 @@
    "path": "clothing/jackets",
    "slug": "jackets",
    "name": "Jackets",
+   "nameFr": "Vestes",
    "parent": "clothing",
    "position": 3
   },
@@ -593,6 +663,7 @@
    "path": "clothing/tracksuits",
    "slug": "tracksuits",
    "name": "Tracksuits",
+   "nameFr": "Survêtements",
    "parent": "clothing",
    "position": 4
   },
@@ -600,6 +671,7 @@
    "path": "clothing/shorts",
    "slug": "shorts",
    "name": "Shorts",
+   "nameFr": "Shorts",
    "parent": "clothing",
    "position": 5
   },
@@ -607,6 +679,7 @@
    "path": "clothing/joggers",
    "slug": "joggers",
    "name": "Joggers",
+   "nameFr": "Pantalons de jogging",
    "parent": "clothing",
    "position": 6
   },
@@ -614,6 +687,7 @@
    "path": "clothing/pants",
    "slug": "pants",
    "name": "Pants",
+   "nameFr": "Pantalons",
    "parent": "clothing",
    "position": 7
   },
@@ -621,6 +695,7 @@
    "path": "clothing/sportswear",
    "slug": "sportswear",
    "name": "Sportswear",
+   "nameFr": "Vêtements de sport",
    "parent": "clothing",
    "position": 8
   },
@@ -628,6 +703,7 @@
    "path": "clothing/compression",
    "slug": "compression",
    "name": "Compression wear",
+   "nameFr": "Vêtements de compression",
    "parent": "clothing",
    "position": 9
   },
@@ -635,6 +711,7 @@
    "path": "accessories",
    "slug": "accessories",
    "name": "Accessories",
+   "nameFr": "Accessoires",
    "parent": null,
    "position": 5
   },
@@ -642,6 +719,7 @@
    "path": "accessories/socks",
    "slug": "socks",
    "name": "Socks",
+   "nameFr": "Chaussettes",
    "parent": "accessories",
    "position": 0
   },
@@ -649,6 +727,7 @@
    "path": "accessories/caps",
    "slug": "caps",
    "name": "Caps",
+   "nameFr": "Casquettes",
    "parent": "accessories",
    "position": 1
   },
@@ -656,6 +735,7 @@
    "path": "accessories/backpacks",
    "slug": "backpacks",
    "name": "Backpacks",
+   "nameFr": "Sacs à dos",
    "parent": "accessories",
    "position": 2
   },
@@ -663,6 +743,7 @@
    "path": "accessories/bags",
    "slug": "bags",
    "name": "Bags",
+   "nameFr": "Sacs",
    "parent": "accessories",
    "position": 3
   },
@@ -670,6 +751,7 @@
    "path": "accessories/cleaning-kits",
    "slug": "cleaning-kits",
    "name": "Cleaning kits",
+   "nameFr": "Trousses de nettoyage",
    "parent": "accessories",
    "position": 4
   },
@@ -677,6 +759,7 @@
    "path": "accessories/protector-spray",
    "slug": "protector-spray",
    "name": "Protector spray",
+   "nameFr": "Vaporisateur protecteur",
    "parent": "accessories",
    "position": 5
   },
@@ -684,6 +767,7 @@
    "path": "accessories/insoles",
    "slug": "insoles",
    "name": "Insoles",
+   "nameFr": "Semelles",
    "parent": "accessories",
    "position": 6
   },
@@ -691,6 +775,7 @@
    "path": "accessories/laces",
    "slug": "laces",
    "name": "Laces",
+   "nameFr": "Lacets",
    "parent": "accessories",
    "position": 7
   },
@@ -698,6 +783,7 @@
    "path": "accessories/shoe-trees",
    "slug": "shoe-trees",
    "name": "Shoe trees",
+   "nameFr": "Embauchoirs",
    "parent": "accessories",
    "position": 8
   },
@@ -705,6 +791,7 @@
    "path": "accessories/water-bottles",
    "slug": "water-bottles",
    "name": "Water bottles",
+   "nameFr": "Bouteilles d’eau",
    "parent": "accessories",
    "position": 9
   },
@@ -712,6 +799,7 @@
    "path": "accessories/e-gift-cards",
    "slug": "e-gift-cards",
    "name": "E-gift cards",
+   "nameFr": "Cartes-cadeaux électroniques",
    "parent": "accessories",
    "position": 10
   }

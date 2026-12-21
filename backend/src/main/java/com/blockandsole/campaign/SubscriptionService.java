@@ -11,6 +11,7 @@ import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.i18n.Lang;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -98,12 +99,19 @@ public class SubscriptionService {
                         """)
                 .param("h", sha256(token)).param("exp", Timestamp.from(now.plus(CONFIRM_TTL)))
                 .param("now", Timestamp.from(now)).param("s", id).update();
-        outbox.enqueueEmail(recipient(id), new EmailContent("Confirm your Block & Sole emails", "Hi,",
-                List.of("Someone, hopefully you, asked to get " + topic.label().toLowerCase(Locale.ROOT)
-                                + " from Block & Sole at this address.",
-                        "Confirm below and we'll start sending. You can leave with one click in any email."),
-                "Confirm my subscription", mail.link("/newsletter/confirm#token=" + token),
-                "The link works for 7 days. If you didn't ask for this, ignore this email: we won't write again."));
+        Lang l = language(id);
+        String what = topic.label(l).toLowerCase(l.locale());
+        outbox.enqueueEmail(recipient(id), new EmailContent(
+                l.t("Confirm your Block & Sole emails", "Confirmez vos courriels Block & Sole"), l.t("Hi,", "Bonjour,"),
+                List.of(l.t("Someone, hopefully you, asked to get " + what + " from Block & Sole at this address.",
+                                "Quelqu’un, vous sans doute, a demandé de recevoir les « " + what
+                                        + " » de Block & Sole à cette adresse."),
+                        l.t("Confirm below and we'll start sending. You can leave with one click in any email.",
+                                "Confirmez ci-dessous et nous commencerons l’envoi. Vous pouvez vous désabonner en un clic dans chaque courriel.")),
+                l.t("Confirm my subscription", "Confirmer mon abonnement"), mail.link(l, "/newsletter/confirm#token=" + token),
+                l.t("The link works for 7 days. If you didn't ask for this, ignore this email: we won't write again.",
+                        "Le lien est valide 7 jours. Si vous n’avez rien demandé, ignorez ce courriel : nous ne vous écrirons plus."),
+                l));
         log.info("Subscriber {} asked for {} from {}", id, topic, source);
     }
 
@@ -262,6 +270,12 @@ public class SubscriptionService {
     }
 
     /** Where email goes: the account's current address, or the address signed up. */
+    /** The subscriber's language: the account's for a customer, else the page they signed up on (D110). */
+    Lang language(long subscriberId) {
+        return jdbc.sql("SELECT COALESCE(u.locale, s.locale) FROM subscriber s LEFT JOIN app_user u ON u.id = s.user_id WHERE s.id = :s")
+                .param("s", subscriberId).query(String.class).optional().map(Lang::of).orElse(Lang.EN);
+    }
+
     String recipient(long subscriberId) {
         return jdbc.sql("SELECT COALESCE(u.email, s.email) FROM subscriber s LEFT JOIN app_user u ON u.id = s.user_id WHERE s.id = :s")
                 .param("s", subscriberId).query(String.class).single();
@@ -290,8 +304,8 @@ public class SubscriptionService {
                 .param("u", userId).param("e", email).param("now", now).update();
         if (linked == 0) {
             jdbc.sql("""
-                            INSERT INTO subscriber (email, user_id, unsubscribe_key, created_at, updated_at)
-                            VALUES (:e, :u, :k, :now, :now)
+                            INSERT INTO subscriber (email, user_id, unsubscribe_key, locale, created_at, updated_at)
+                            VALUES (:e, :u, :k, (SELECT locale FROM app_user WHERE id = :u), :now, :now)
                             """)
                     .param("e", email).param("u", userId).param("k", randomKey()).param("now", now).update();
         }
@@ -306,10 +320,12 @@ public class SubscriptionService {
             return account.get();
         }
         jdbc.sql("""
-                        INSERT INTO subscriber (email, user_id, unsubscribe_key, created_at, updated_at)
-                        VALUES (:e, NULL, :k, :now, :now) ON CONFLICT (email) WHERE user_id IS NULL DO NOTHING
+                        INSERT INTO subscriber (email, user_id, unsubscribe_key, locale, created_at, updated_at)
+                        VALUES (:e, NULL, :k, :locale, :now, :now)
+                        ON CONFLICT (email) WHERE user_id IS NULL DO UPDATE SET locale = EXCLUDED.locale
                         """)
-                .param("e", email).param("k", randomKey()).param("now", Timestamp.from(clock.instant())).update();
+                // Marketing email goes out in the language of the page they signed up on (D110).
+                .param("e", email).param("k", randomKey()).param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code()).param("now", Timestamp.from(clock.instant())).update();
         return jdbc.sql("SELECT id FROM subscriber WHERE email = :e AND user_id IS NULL").param("e", email)
                 .query(Long.class).single();
     }

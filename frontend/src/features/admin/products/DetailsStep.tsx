@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Checkbox, TextAreaField, TextField } from '@/components/ui/Field';
 import { toast } from '@/components/ui/toast-store';
 import { applyServerErrors } from '@/features/auth/formErrors';
-import { FormAlert } from '../components';
+import { FormAlert, FrenchFields } from '../components';
 import { saveErrorMessage } from '../format';
 import { useAdminCategories } from '../queries';
 import { useProductAction } from '../productQueries';
@@ -42,6 +42,10 @@ export function DetailsStep({ product, onNext }: { product: AdminProduct; onNext
     seoTitle: z.string().trim().max(70),
     seoDescription: z.string().trim().max(160),
     featured: z.boolean(),
+    descriptionFr: z.string().trim().max(5000),
+    fitNoteFr: z.string().trim().max(300),
+    seoTitleFr: z.string().trim().max(70),
+    seoDescriptionFr: z.string().trim().max(160),
   });
   type Values = z.infer<typeof schema>;
   const input = toInput(product);
@@ -52,12 +56,17 @@ export function DetailsStep({ product, onNext }: { product: AdminProduct; onNext
       categoryIds: product.categoryIds.map(String),
       tags: product.tags.join(', '),
       releaseAt: toLocalInput(product.releaseAt),
+      descriptionFr: product.fr?.description ?? '',
+      fitNoteFr: product.fr?.fitNote ?? '',
+      seoTitleFr: product.fr?.seoTitle ?? '',
+      seoDescriptionFr: product.fr?.seoDescription ?? '',
     },
   });
   const e = formState.errors;
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit(async ({ descriptionFr, fitNoteFr, seoTitleFr, seoDescriptionFr, ...values }) => {
     setFormError(null);
+    const blank = (v: string) => v || undefined;
     try {
       await action.mutateAsync({
         kind: 'update',
@@ -68,6 +77,10 @@ export function DetailsStep({ product, onNext }: { product: AdminProduct; onNext
           categoryIds: values.categoryIds.map(Number),
           tags: splitTags(values.tags),
           releaseAt: fromLocalInput(values.releaseAt),
+          fr: {
+            description: blank(descriptionFr), fitNote: blank(fitNoteFr),
+            seoTitle: blank(seoTitleFr), seoDescription: blank(seoDescriptionFr),
+          },
         },
       });
       toast.success(t('admin.editor.saved'));
@@ -114,6 +127,18 @@ export function DetailsStep({ product, onNext }: { product: AdminProduct; onNext
         <TextField label={t('admin.editor.seoTitle')} maxLength={70} error={e.seoTitle?.message} {...register('seoTitle')} />
         <TextField label={t('admin.editor.seoDescription')} maxLength={160} error={e.seoDescription?.message} {...register('seoDescription')} />
       </div>
+      <FrenchFields>
+        <TextAreaField lang="fr" label={t('admin.french.field', { label: t('admin.description') })} rows={6}
+          error={e.descriptionFr?.message} {...register('descriptionFr')} />
+        <TextField lang="fr" label={t('admin.french.field', { label: t('admin.editor.fitNote') })} maxLength={300}
+          error={e.fitNoteFr?.message} {...register('fitNoteFr')} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField lang="fr" label={t('admin.french.field', { label: t('admin.editor.seoTitle') })} maxLength={70}
+            error={e.seoTitleFr?.message} {...register('seoTitleFr')} />
+          <TextField lang="fr" label={t('admin.french.field', { label: t('admin.editor.seoDescription') })} maxLength={160}
+            error={e.seoDescriptionFr?.message} {...register('seoDescriptionFr')} />
+        </div>
+      </FrenchFields>
       <Checkbox label={t('admin.editor.featured')} {...register('featured')} />
       <div className="pt-2">
         <Button type="submit" loading={action.isPending}>{t('admin.editor.saveContinue')}</Button>

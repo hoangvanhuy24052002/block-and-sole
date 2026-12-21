@@ -22,6 +22,7 @@ import com.blockandsole.pricing.CouponService;
 import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.pricing.CouponService.CouponCustomer;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shipping.ShipmentService;
 import com.blockandsole.shipping.ShipmentService.ShipmentView;
@@ -129,14 +130,16 @@ public class OrderService {
                             last_name, phone, delivery_method, ship_line1, ship_line2, ship_city, ship_province,
                             ship_postal_code, pickup_location_id, tax_province, subtotal, discount, shipping, tax, total,
                             coupon_id, coupon_code, promotion_id, promotion_name, promotion_discount, gift_card_id,
-                            gift_card_amount, reward_points, reward_discount, expires_at, created_at, updated_at)
+                            gift_card_amount, reward_points, reward_discount, expires_at, locale, created_at, updated_at)
                         VALUES (:number, :user, :cart, :guest, :email, :first, :last, :phone, :delivery, :l1, :l2, :city,
                             :prov, :postal, :pickup, :taxProv, :subtotal, :discount, :shipping, :tax, :total, :coupon,
                             :code, :promotion, :promotionName, :promotionDiscount, :giftCard, :giftAmount, :rewardPoints,
-                            :rewardDiscount, :expires, :now, :now)
+                            :rewardDiscount, :expires, :locale, :now, :now)
                         RETURNING id
                         """)
                 .param("number", number).param("user", o.userId()).param("cart", o.cartId())
+                // Emails about this order follow the language it was placed in (D110).
+                .param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code())
                 .param("guest", o.guestTokenHash()).param("email", o.email()).param("first", o.firstName())
                 .param("last", o.lastName()).param("phone", o.phone()).param("delivery", o.deliveryMethod())
                 .param("l1", o.line1()).param("l2", o.line2()).param("city", o.city()).param("prov", o.province())
@@ -302,13 +305,19 @@ public class OrderService {
             }
             // The customer cancelled while the payment was on its way: give the money back.
             BigDecimal back = refundInFull(order, "Payment arrived after the order was cancelled: refunded in full");
-            outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
-                    "Hi " + order.firstName() + ",",
-                    List.of("Your payment for order " + order.number() + " arrived after the order was cancelled.",
-                            "We have refunded " + money(back) + " in full to your payment method. It can take 5 to 10 business days to appear."),
-                    "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
-            notifyOwner(order, "Order " + order.number() + " refunded",
-                    "Your payment arrived after the order was cancelled, so we refunded " + money(back) + " in full.");
+            Lang l = order.lang();
+            outbox.enqueueEmail(order.email(), new EmailContent(
+                    l.t("Your order " + order.number() + " was refunded", "Votre commande " + order.number() + " a été remboursée"),
+                    EmailContent.hi(l, order.firstName()),
+                    List.of(l.t("Your payment for order " + order.number() + " arrived after the order was cancelled.",
+                                    "Votre paiement pour la commande " + order.number() + " est arrivé après son annulation."),
+                            l.t("We have refunded " + l.money(back) + " in full to your payment method. It can take 5 to 10 business days to appear.",
+                                    "Nous avons remboursé " + l.money(back) + " en entier sur votre mode de paiement. "
+                                    + "Le remboursement peut prendre de 5 à 10 jours ouvrables à paraître.")),
+                    keepShopping(l), mail.link(l, "/"), questions(l), l));
+            notifyOwner(order, l.t("Order " + order.number() + " refunded", "Commande " + order.number() + " remboursée"),
+                    l.t("Your payment arrived after the order was cancelled, so we refunded " + l.money(back) + " in full.",
+                            "Votre paiement est arrivé après l’annulation de la commande; nous avons donc remboursé " + l.money(back) + " en entier."));
             return true;
         });
         if (Boolean.TRUE.equals(settled)) {
@@ -345,15 +354,23 @@ public class OrderService {
                 }
                 moveOrder(order, "CANCELLED", "Late payment: items no longer available");
                 BigDecimal back = refundInFull(order, "Refunded in full automatically");
-                outbox.enqueueEmail(order.email(), new EmailContent("Your order " + order.number() + " was refunded",
-                        "Hi " + order.firstName() + ",",
-                        List.of("Your payment for order " + order.number() + " reached us after the 15 minutes we hold items for, "
-                                        + "and some of them have sold out since.",
-                                "We have cancelled the order and refunded " + money(back)
-                                        + " in full to your payment method. It can take 5 to 10 business days to appear."),
-                        "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
-                notifyOwner(order, "Order " + order.number() + " refunded",
-                        "Your payment arrived late and some items sold out, so we cancelled the order and refunded " + money(back) + ".");
+                Lang l = order.lang();
+                outbox.enqueueEmail(order.email(), new EmailContent(
+                        l.t("Your order " + order.number() + " was refunded", "Votre commande " + order.number() + " a été remboursée"),
+                        EmailContent.hi(l, order.firstName()),
+                        List.of(l.t("Your payment for order " + order.number() + " reached us after the 15 minutes we hold items for, "
+                                                + "and some of them have sold out since.",
+                                        "Votre paiement pour la commande " + order.number() + " nous est parvenu après les 15 minutes "
+                                                + "de réservation, et certains articles se sont épuisés depuis."),
+                                l.t("We have cancelled the order and refunded " + l.money(back)
+                                                + " in full to your payment method. It can take 5 to 10 business days to appear.",
+                                        "Nous avons annulé la commande et remboursé " + l.money(back) + " en entier sur votre mode "
+                                                + "de paiement. Le remboursement peut prendre de 5 à 10 jours ouvrables à paraître.")),
+                        keepShopping(l), mail.link(l, "/"), questions(l), l));
+                notifyOwner(order, l.t("Order " + order.number() + " refunded", "Commande " + order.number() + " remboursée"),
+                        l.t("Your payment arrived late and some items sold out, so we cancelled the order and refunded " + l.money(back) + ".",
+                                "Votre paiement est arrivé en retard et des articles se sont épuisés; nous avons annulé la commande "
+                                        + "et remboursé " + l.money(back) + "."));
             });
             log.info("Order {} refunded: paid after expiry and out of stock", orderId);
         }
@@ -459,16 +476,23 @@ public class OrderService {
             log.info("Order {} cancelled with its exchange", order.number());
             return;
         }
+        Lang l = order.lang();
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add(staffReason == null ? "Order " + order.number() + " is cancelled, as you asked."
-                : "We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason);
+        paragraphs.add(staffReason == null
+                ? l.t("Order " + order.number() + " is cancelled, as you asked.",
+                        "La commande " + order.number() + " est annulée, comme demandé.")
+                : l.t("We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason,
+                        "Nous sommes désolés : nous avons dû annuler la commande " + order.number() + ". Motif : " + staffReason));
         paragraphs.add(paid
-                ? "We have refunded " + money(back) + refundDestination(order.id()) + ". Card refunds can take 5 to 10 business days to appear."
-                : "Nothing was charged.");
-        outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " cancelled",
-                "Hi " + order.firstName() + ",", paragraphs, "Keep shopping", mail.link("/"),
-                "Questions? Just reply to this email."));
-        notifyOwner(order, "Order " + order.number() + " cancelled", paragraphs.get(0));
+                ? l.t("We have refunded " + l.money(back) + refundDestination(l, order.id())
+                                + ". Card refunds can take 5 to 10 business days to appear.",
+                        "Nous avons remboursé " + l.money(back) + refundDestination(l, order.id())
+                                + ". Les remboursements sur carte peuvent prendre de 5 à 10 jours ouvrables à paraître.")
+                : l.t("Nothing was charged.", "Rien n’a été facturé."));
+        outbox.enqueueEmail(order.email(), new EmailContent(
+                l.t("Order " + order.number() + " cancelled", "Commande " + order.number() + " annulée"),
+                EmailContent.hi(l, order.firstName()), paragraphs, keepShopping(l), mail.link(l, "/"), questions(l), l));
+        notifyOwner(order, l.t("Order " + order.number() + " cancelled", "Commande " + order.number() + " annulée"), paragraphs.get(0));
         log.info("Order {} cancelled by {}", order.number(), staffReason == null ? "the customer" : "staff");
     }
 
@@ -530,13 +554,16 @@ public class OrderService {
     }
 
     /** " to your gift card ending 1234", " to your payment method" or both, for refund emails. */
-    String refundDestination(long orderId) {
+    String refundDestination(Lang l, long orderId) {
         GiftPart gift = giftPart(orderId);
         if (gift.cardId() == null) {
-            return " to your payment method";
+            return l.t(" to your payment method", " sur votre mode de paiement");
         }
-        String card = "your gift card ending " + giftCards.last4(gift.cardId()).orElse("");
-        return gift.amount().compareTo(total(orderId)) == 0 ? " to " + card : " to your payment method and " + card;
+        String last4 = giftCards.last4(gift.cardId()).orElse("");
+        String card = l.t("your gift card ending " + last4, "votre carte-cadeau se terminant par " + last4);
+        return gift.amount().compareTo(total(orderId)) == 0
+                ? l.t(" to ", " sur ") + card
+                : l.t(" to your payment method and ", " sur votre mode de paiement et ") + card;
     }
 
     private BigDecimal total(long orderId) {
@@ -625,13 +652,35 @@ public class OrderService {
 
     /** ": $x to your card and $y to your gift card ending 1234", or " to your original payment method", for emails. */
     @Transactional(readOnly = true)
-    public String refundDestination(long orderId, BigDecimal cardPart, BigDecimal giftPart) {
+    public String refundDestination(Lang l, long orderId, BigDecimal cardPart, BigDecimal giftPart) {
         if (giftPart.signum() == 0) {
-            return " to your original payment method";
+            return l.t(" to your original payment method", " sur votre mode de paiement d’origine");
         }
         Long cardId = giftPart(orderId).cardId();
-        String gift = "your gift card ending " + (cardId == null ? "" : giftCards.last4(cardId).orElse(""));
-        return cardPart.signum() == 0 ? " to " + gift : ": " + money(cardPart) + " to your card and " + money(giftPart) + " to " + gift;
+        String last4 = cardId == null ? "" : giftCards.last4(cardId).orElse("");
+        String gift = l.t("your gift card ending " + last4, "votre carte-cadeau se terminant par " + last4);
+        return cardPart.signum() == 0
+                ? l.t(" to ", " sur ") + gift
+                : l.t(": " + l.money(cardPart) + " to your card and " + l.money(giftPart) + " to " + gift,
+                        " : " + l.money(cardPart) + " sur votre carte et " + l.money(giftPart) + " sur " + gift);
+    }
+
+    /** The language an order's emails use (D110). */
+    public Lang orderLang(long orderId) {
+        return jdbc.sql("SELECT locale FROM customer_order WHERE id = :o").param("o", orderId).query(String.class)
+                .optional().map(Lang::of).orElse(Lang.EN);
+    }
+
+    static String keepShopping(Lang l) {
+        return l.t("Keep shopping", "Continuer à magasiner");
+    }
+
+    static String viewOrder(Lang l) {
+        return l.t("View your order", "Voir votre commande");
+    }
+
+    static String questions(Lang l) {
+        return l.t("Questions? Just reply to this email.", "Des questions? Répondez simplement à ce courriel.");
     }
 
     /** The order as it was charged, for {@link RefundMath}: lines, delivery and each tax with its exemptions. */
@@ -725,18 +774,28 @@ public class OrderService {
         RefundDone refund = share.signum() > 0 ? issueRefund(order, share, "ITEM_CANCELLED", reason, units, userId) : null;
         history(orderId, "ORDER", order.status(), order.status(), note, userId);
         if (notify) {
+            Lang l = order.lang();
             List<String> paragraphs = new ArrayList<>();
-            paragraphs.add("We're sorry: we had to cancel part of order " + order.number() + ". Reason: " + reason);
+            paragraphs.add(l.t("We're sorry: we had to cancel part of order " + order.number() + ". Reason: " + reason,
+                    "Nous sommes désolés : nous avons dû annuler une partie de la commande " + order.number() + ". Motif : " + reason));
             units.forEach((id, q) -> paragraphs.add(q + " × " + open.get(id).label().replaceFirst("^\\d+ × ", "")));
-            paragraphs.add(refund == null ? "Nothing was charged for these items."
-                    : "We've refunded " + money(refund.amount()) + refundDestination(orderId, refund.cardPart(), refund.giftPart())
-                    + ". Card refunds can take 5 to 10 business days to appear.");
-            paragraphs.add("The rest of your order is on its way as planned.");
-            outbox.enqueueEmail(order.email(), new EmailContent("Part of order " + order.number() + " was cancelled",
-                    "Hi " + order.firstName() + ",", paragraphs, "View your order",
-                    mail.link(orderUserId(orderId) == null ? "/track-order" : "/account/orders/" + order.number()),
-                    "Questions? Just reply to this email."));
-            notifyOwner(order, "Part of order " + order.number() + " was cancelled", "Reason: " + reason);
+            paragraphs.add(refund == null
+                    ? l.t("Nothing was charged for these items.", "Rien n’a été facturé pour ces articles.")
+                    : l.t("We've refunded " + l.money(refund.amount())
+                                    + refundDestination(l, orderId, refund.cardPart(), refund.giftPart())
+                                    + ". Card refunds can take 5 to 10 business days to appear.",
+                            "Nous avons remboursé " + l.money(refund.amount())
+                                    + refundDestination(l, orderId, refund.cardPart(), refund.giftPart())
+                                    + ". Les remboursements sur carte peuvent prendre de 5 à 10 jours ouvrables à paraître."));
+            paragraphs.add(l.t("The rest of your order is on its way as planned.", "Le reste de votre commande arrive comme prévu."));
+            outbox.enqueueEmail(order.email(), new EmailContent(
+                    l.t("Part of order " + order.number() + " was cancelled",
+                            "Une partie de la commande " + order.number() + " a été annulée"),
+                    EmailContent.hi(l, order.firstName()), paragraphs, viewOrder(l),
+                    mail.link(l, orderUserId(orderId) == null ? "/track-order" : "/account/orders/" + order.number()),
+                    questions(l), l));
+            notifyOwner(order, l.t("Part of order " + order.number() + " was cancelled",
+                    "Une partie de la commande " + order.number() + " a été annulée"), l.t("Reason: ", "Motif : ") + reason);
         }
         log.info("Order {}: {} unit(s) cancelled", order.number(), cancelling);
         return refund == null ? BigDecimal.ZERO.setScale(2) : refund.amount();
@@ -778,11 +837,11 @@ public class OrderService {
                         INSERT INTO customer_order (order_number, user_id, guest_token_hash, email, first_name, last_name, phone,
                             delivery_method, ship_line1, ship_line2, ship_city, ship_province, ship_postal_code, pickup_location_id,
                             tax_province, subtotal, discount, shipping, tax, total, expires_at, exchange_return_id, held_for_return,
-                            created_at, updated_at)
+                            locale, created_at, updated_at)
                         SELECT :number, user_id, guest_token_hash, email, first_name, last_name, phone,
                                CASE WHEN delivery_method = 'PICKUP' THEN 'PICKUP' ELSE 'STANDARD' END,
                                ship_line1, ship_line2, ship_city, ship_province, ship_postal_code, pickup_location_id,
-                               tax_province, 0, 0, 0, 0, 0, :now, :ret, TRUE, :now, :now
+                               tax_province, 0, 0, 0, 0, 0, :now, :ret, TRUE, locale, :now, :now
                         FROM customer_order WHERE id = :orig RETURNING id
                         """)
                 .param("number", number).param("now", Timestamp.from(now)).param("ret", returnId).param("orig", originalOrderId)
@@ -992,16 +1051,17 @@ public class OrderService {
     // --- helpers -------------------------------------------------------------------------------
 
     record OrderRow(long id, String number, String status, String paymentStatus, Long cartId, String email,
-                            String firstName, BigDecimal total, String deliveryMethod) {
+                            String firstName, BigDecimal total, String deliveryMethod, Lang lang) {
     }
 
     private static final String ORDER_COLUMNS =
-            "o.id, o.order_number, o.status, o.payment_status, o.cart_id, o.email, o.first_name, o.total, o.delivery_method";
+            "o.id, o.order_number, o.status, o.payment_status, o.cart_id, o.email, o.first_name, o.total, o.delivery_method, o.locale";
 
     private static OrderRow orderRow(ResultSet rs) throws SQLException {
         return new OrderRow(rs.getLong("id"), rs.getString("order_number"), rs.getString("status"),
                 rs.getString("payment_status"), (Long) rs.getObject("cart_id"), rs.getString("email"),
-                rs.getString("first_name"), rs.getBigDecimal("total"), rs.getString("delivery_method"));
+                rs.getString("first_name"), rs.getBigDecimal("total"), rs.getString("delivery_method"),
+                Lang.of(rs.getString("locale")));
     }
 
     /** Locks the order row for a change. Package-private for the staff order service. */
@@ -1088,24 +1148,34 @@ public class OrderService {
         if (order.cartId() != null) {
             carts.removeOrdered(order.cartId(), lines.stream().map(NewLine::variantId).toList());
         }
+        Lang l = order.lang();
+        boolean pickup = "PICKUP".equals(order.deliveryMethod());
         List<String> paragraphs = new ArrayList<>();
-        paragraphs.add("Thanks for your order. We have received your payment and order " + order.number() + " is confirmed.");
-        for (NewLine l : lines) {
-            paragraphs.add(l.quantity() + " × " + l.brandName() + " " + l.productName() + ", " + l.colourway()
-                    + ", size " + l.sizeLabel());
+        paragraphs.add(l.t("Thanks for your order. We have received your payment and order " + order.number() + " is confirmed.",
+                "Merci de votre commande. Nous avons reçu votre paiement et la commande " + order.number() + " est confirmée."));
+        for (NewLine line : lines) {
+            paragraphs.add(line.quantity() + " × " + line.brandName() + " " + line.productName() + ", " + line.colourway()
+                    + l.t(", size ", ", pointure ") + line.sizeLabel());
         }
         GiftPart gift = giftPart(order.id());
-        paragraphs.add("Total: " + money(order.total()) + " (CAD, tax included)"
-                + (gift.amount().signum() > 0 ? ", of which " + money(gift.amount()) + " paid by gift card." : "."));
-        paragraphs.add("PICKUP".equals(order.deliveryMethod())
-                ? "We'll email you when it's ready to collect at the store."
-                : "We'll email you the tracking link when it ships.");
-        outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " confirmed",
-                "Hi " + order.firstName() + ",", paragraphs, "View your order",
-                mail.link("/checkout/confirmation/" + order.number()), "Questions? Just reply to this email."));
-        notifyOwner(order, "Order " + order.number() + " confirmed", "PICKUP".equals(order.deliveryMethod())
-                ? "We've received your payment. We'll let you know when it's ready to collect."
-                : "We've received your payment. We'll let you know when it ships.");
+        paragraphs.add(l.t("Total: " + l.money(order.total()) + " (CAD, tax included)"
+                        + (gift.amount().signum() > 0 ? ", of which " + l.money(gift.amount()) + " paid by gift card." : "."),
+                "Total : " + l.money(order.total()) + " (CAD, taxes comprises)"
+                        + (gift.amount().signum() > 0 ? ", dont " + l.money(gift.amount()) + " payés par carte-cadeau." : ".")));
+        paragraphs.add(pickup
+                ? l.t("We'll email you when it's ready to collect at the store.",
+                        "Nous vous écrirons quand elle sera prête à ramasser au magasin.")
+                : l.t("We'll email you the tracking link when it ships.",
+                        "Nous vous enverrons le lien de suivi à l’expédition."));
+        outbox.enqueueEmail(order.email(), new EmailContent(
+                l.t("Order " + order.number() + " confirmed", "Commande " + order.number() + " confirmée"),
+                EmailContent.hi(l, order.firstName()), paragraphs, viewOrder(l),
+                mail.link(l, "/checkout/confirmation/" + order.number()), questions(l), l));
+        notifyOwner(order, l.t("Order " + order.number() + " confirmed", "Commande " + order.number() + " confirmée"), pickup
+                ? l.t("We've received your payment. We'll let you know when it's ready to collect.",
+                        "Nous avons reçu votre paiement. Nous vous dirons quand elle sera prête à ramasser.")
+                : l.t("We've received your payment. We'll let you know when it ships.",
+                        "Nous avons reçu votre paiement. Nous vous dirons quand elle sera expédiée."));
         log.info("Order {} confirmed", order.number());
     }
 

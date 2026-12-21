@@ -53,7 +53,8 @@ class ContentSeeder {
 
     record SectionSeed(String key, String type, int position, String eyebrow, String headline, String verticalText,
                        String panelTitle, String body, String ctaLabel, String ctaHref, String primaryImage,
-                       String secondaryImage) {
+                       String secondaryImage, String eyebrowFr, String headlineFr, String verticalTextFr,
+                       String panelTitleFr, String bodyFr, String ctaLabelFr) {
     }
 
     /** One entry per photo in {@code seed-images/campaign/credits.json}. */
@@ -76,6 +77,15 @@ class ContentSeeder {
                     .param("eyebrow", s.eyebrow()).param("headline", s.headline()).param("vertical", s.verticalText())
                     .param("panel", s.panelTitle()).param("body", s.body()).param("ctaLabel", s.ctaLabel())
                     .param("ctaHref", s.ctaHref()).update();
+            // French drafts (D111) fill only a section whose French is still empty.
+            jdbc.sql("""
+                    UPDATE content_section SET eyebrow_fr = :eyebrow, headline_fr = :headline, vertical_text_fr = :vertical,
+                        panel_title_fr = :panel, body_fr = :body, cta_label_fr = :ctaLabel
+                    WHERE section_key = :key AND headline_fr IS NULL
+                    """)
+                    .param("key", s.key()).param("eyebrow", s.eyebrowFr()).param("headline", s.headlineFr())
+                    .param("vertical", s.verticalTextFr()).param("panel", s.panelTitleFr()).param("body", s.bodyFr())
+                    .param("ctaLabel", s.ctaLabelFr()).update();
             attach(s.key(), "primary_asset_id", s.primaryImage(), credits);
             attach(s.key(), "secondary_asset_id", s.secondaryImage(), credits);
         }

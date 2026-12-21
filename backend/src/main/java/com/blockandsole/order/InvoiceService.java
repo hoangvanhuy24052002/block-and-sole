@@ -7,6 +7,7 @@ import com.blockandsole.settings.SettingService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.pdf.PdfWriter;
+import com.blockandsole.shared.i18n.Lang;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class InvoiceService {
 
     private static final float MARGIN = PdfWriter.MARGIN;
-    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.CANADA);
 
     private final OrderService orders;
     private final SettingService settings;
@@ -44,6 +44,8 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public byte[] invoice(long orderId) {
+        // The language of the page the invoice was asked from: the storefront in French, the admin in English (D110).
+        Lang l = Lang.ofRequest();
         OrderView o = orders.view(orderId);
         if (!o.invoiceAvailable()) {
             throw new ApiException(ErrorCode.NOT_FOUND, "The invoice is ready once the order is paid.");
@@ -54,11 +56,11 @@ public class InvoiceService {
         String store = settings.text("store.name").orElse("Block & Sole");
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDDocumentInformation info = doc.getDocumentInformation();
-            info.setTitle("Invoice " + o.orderNumber());
+            info.setTitle(l.t("Invoice ", "Facture ") + o.orderNumber());
             info.setAuthor(store);
             PdfWriter w = new PdfWriter(doc);
 
-            w.text(w.bold, 22, MARGIN, "INVOICE");
+            w.text(w.bold, 22, MARGIN, l.t("INVOICE", "FACTURE"));
             w.textRight(w.bold, 14, store);
             w.down(18);
             w.textRight(w.regular, 9, settings.text("store.support-email").orElse(""));
@@ -71,17 +73,18 @@ public class InvoiceService {
             }
             w.down(28);
 
-            w.label("Invoice number", "INV-" + o.orderNumber());
-            w.label("Order number", o.orderNumber());
-            w.label("Order date", DATE.format(o.createdAt().atZone(zone)));
-            w.label("Paid", DATE.format(o.paidAt().atZone(zone)));
+            w.label(l.t("Invoice number", "Numéro de facture"), "INV-" + o.orderNumber());
+            w.label(l.t("Order number", "Numéro de commande"), o.orderNumber());
+            w.label(l.t("Order date", "Date de commande"), l.date(o.createdAt().atZone(zone).toLocalDate()));
+            w.label(l.t("Paid", "Payée le"), l.date(o.paidAt().atZone(zone).toLocalDate()));
             if ("REFUNDED".equals(o.paymentStatus()) || "PARTIALLY_REFUNDED".equals(o.paymentStatus())) {
-                w.label("Payment", "REFUNDED".equals(o.paymentStatus()) ? "Refunded in full" : "Partly refunded");
+                w.label(l.t("Payment", "Paiement"), "REFUNDED".equals(o.paymentStatus())
+                        ? l.t("Refunded in full", "Remboursée en entier") : l.t("Partly refunded", "Remboursée en partie"));
             }
             w.down(10);
 
             float top = w.y;
-            w.text(w.bold, 10, MARGIN, "Billed to");
+            w.text(w.bold, 10, MARGIN, l.t("Billed to", "Facturé à"));
             w.down(14);
             w.text(w.regular, 10, MARGIN, o.firstName() + " " + lastName);
             w.down(13);
@@ -89,10 +92,11 @@ public class InvoiceService {
             float leftEnd = w.y;
             w.y = top;
             float col = MARGIN + 260;
-            w.text(w.bold, 10, col, "PICKUP".equals(o.deliveryMethod()) ? "Pickup at" : "Shipped to");
+            w.text(w.bold, 10, col, "PICKUP".equals(o.deliveryMethod())
+                    ? l.t("Pickup at", "Ramassage à") : l.t("Shipped to", "Livré à"));
             w.down(14);
             List<String> where = "PICKUP".equals(o.deliveryMethod())
-                    ? List.of(o.pickupStore() == null ? "Store" : o.pickupStore()) : o.address();
+                    ? List.of(o.pickupStore() == null ? l.t("Store", "Magasin") : o.pickupStore()) : o.address();
             for (String line : where) {
                 w.text(w.regular, 10, col, line);
                 w.down(13);
@@ -102,11 +106,11 @@ public class InvoiceService {
             float[] cols = {MARGIN, MARGIN + 300, MARGIN + 340, MARGIN + 410};
             w.rule();
             w.down(14);
-            w.text(w.bold, 9, cols[0], "Item");
-            w.text(w.bold, 9, cols[1], "Qty");
-            w.text(w.bold, 9, cols[2], "Unit price");
-            w.text(w.bold, 9, cols[3], "Discount");
-            w.textRight(w.bold, 9, "Amount");
+            w.text(w.bold, 9, cols[0], l.t("Item", "Article"));
+            w.text(w.bold, 9, cols[1], l.t("Qty", "Qté"));
+            w.text(w.bold, 9, cols[2], l.t("Unit price", "Prix unit."));
+            w.text(w.bold, 9, cols[3], l.t("Discount", "Rabais"));
+            w.textRight(w.bold, 9, l.t("Amount", "Montant"));
             w.down(8);
             w.rule();
             w.down(16);
@@ -114,46 +118,48 @@ public class InvoiceService {
                 w.ensure(40);
                 w.text(w.regular, 10, cols[0], w.fit(item.brand() + " " + item.name(), 290, 10));
                 w.text(w.regular, 10, cols[1], String.valueOf(item.quantity()));
-                w.text(w.regular, 10, cols[2], money(item.unitPrice()));
-                w.text(w.regular, 10, cols[3], item.discount().signum() == 0 ? "" : "-" + money(item.discount()));
-                w.textRight(w.regular, 10, money(item.lineTotal()));
+                w.text(w.regular, 10, cols[2], l.money(item.unitPrice()));
+                w.text(w.regular, 10, cols[3], item.discount().signum() == 0 ? "" : "-" + l.money(item.discount()));
+                w.textRight(w.regular, 10, l.money(item.lineTotal()));
                 w.down(12);
-                w.text(w.regular, 8, cols[0], w.fit(item.colourway() + " / Size " + item.size() + " / SKU " + item.sku(), 290, 8));
+                w.text(w.regular, 8, cols[0], w.fit(item.colourway() + l.t(" / Size ", " / Pointure ") + item.size() + " / SKU " + item.sku(), 290, 8));
                 w.down(18);
             }
             w.rule();
             w.down(18);
 
             w.ensure(140);
-            w.total("Subtotal", money(o.subtotal()), false);
+            w.total(l.t("Subtotal", "Sous-total"), l.money(o.subtotal()), false);
             BigDecimal promotion = o.promotionDiscount() == null ? BigDecimal.ZERO : o.promotionDiscount();
             if (promotion.signum() > 0) {
-                w.total(w.fit("Promotion (" + o.promotionName() + ")", 200, 10), "-" + money(promotion), false);
+                w.total(w.fit(l.t("Promotion (", "Promotion (") + o.promotionName() + ")", 200, 10), "-" + l.money(promotion), false);
             }
             BigDecimal couponPart = o.discount().subtract(promotion).subtract(o.rewardDiscount());
             if (couponPart.signum() > 0) {
-                w.total(o.couponCode() == null ? "Discount" : "Discount (" + o.couponCode() + ")", "-" + money(couponPart), false);
+                w.total(o.couponCode() == null ? l.t("Discount", "Rabais") : l.t("Discount (", "Rabais (") + o.couponCode() + ")", "-" + l.money(couponPart), false);
             }
             if (o.rewardDiscount().signum() > 0) {
-                w.total(String.format(java.util.Locale.CANADA, "Rewards (%,d points)", o.rewardPoints()), "-" + money(o.rewardDiscount()), false);
+                w.total(l.t(String.format(java.util.Locale.CANADA, "Rewards (%,d points)", o.rewardPoints()),
+                        "Récompenses (" + o.rewardPoints() + " points)"), "-" + l.money(o.rewardDiscount()), false);
             }
-            w.total("Delivery", o.shipping().signum() == 0 ? "Free" : money(o.shipping()), false);
+            w.total(l.t("Delivery", "Livraison"), o.shipping().signum() == 0 ? l.t("Free", "Gratuite") : l.money(o.shipping()), false);
             for (TaxView t : o.taxes()) {
-                w.total(t.type() + " " + percent(t.rate()), money(t.amount()), false);
+                w.total(taxName(l, t.type()) + " " + l.t(percent(t.rate()), percent(t.rate()).replace("%", "\u00a0%")), l.money(t.amount()), false);
             }
             w.down(4);
-            w.total("Total (" + o.currency() + ")", money(o.total()), true);
+            w.total("Total (" + o.currency() + ")", l.money(o.total()), true);
             if (o.giftCardAmount() != null && o.giftCardAmount().signum() > 0) {
-                w.total("Paid by gift card ending " + o.giftCardLast4(), money(o.giftCardAmount()), false);
-                w.total("Paid by card", money(o.total().subtract(o.giftCardAmount())), false);
+                w.total(l.t("Paid by gift card ending ", "Payé par carte-cadeau se terminant par ") + o.giftCardLast4(), l.money(o.giftCardAmount()), false);
+                w.total(l.t("Paid by card", "Payé par carte"), l.money(o.total().subtract(o.giftCardAmount())), false);
             }
             BigDecimal refunded = jdbc.sql("SELECT refunded_total FROM customer_order WHERE id = :id").param("id", orderId)
                     .query(BigDecimal.class).single();
             if (refunded.signum() > 0) {
-                w.total("Refunded", "-" + money(refunded), false);
+                w.total(l.t("Refunded", "Remboursé"), "-" + l.money(refunded), false);
             }
             w.down(24);
-            w.text(w.regular, 8, MARGIN, "All amounts in Canadian dollars. Thank you for shopping with " + store + ".");
+            w.text(w.regular, 8, MARGIN, l.t("All amounts in Canadian dollars. Thank you for shopping with " + store + ".",
+                    "Tous les montants sont en dollars canadiens. Merci d’avoir magasiné chez " + store + "."));
             w.close();
 
             doc.save(out);
@@ -161,6 +167,20 @@ public class InvoiceService {
         } catch (IOException e) {
             throw new UncheckedIOException("Could not build the invoice PDF", e);
         }
+    }
+
+    /** GST, HST, PST and QST are TPS, TVH, TVP and TVQ in French. */
+    private static String taxName(Lang l, String type) {
+        if (!l.fr()) {
+            return type;
+        }
+        return switch (type) {
+            case "GST" -> "TPS";
+            case "HST" -> "TVH";
+            case "PST" -> "TVP";
+            case "QST" -> "TVQ";
+            default -> type;
+        };
     }
 
     static String money(BigDecimal amount) {

@@ -1,3 +1,5 @@
+import { lang } from './locale';
+
 /**
  * The one HTTP client for the Block & Sole API.
  * - Same-site requests with cookies (session lives in an HttpOnly cookie; nothing in localStorage).
@@ -40,6 +42,11 @@ export class ApiError extends Error {
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 export const API_BASE = '/api/v1';
 
+/** The Accept-Language value for the page's language; every request sends it (D110). */
+export function languageHeader(): string {
+  return lang() === 'fr' ? 'fr-CA' : 'en-CA';
+}
+
 export function readCookie(name: string): string | undefined {
   const prefix = `${name}=`;
   const found = document.cookie.split('; ').find((part) => part.startsWith(prefix));
@@ -55,7 +62,8 @@ export interface RequestOptions {
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
+  // The server answers in the page's language: content, emails it sends and customer-facing messages (D110).
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': languageHeader(), ...options.headers };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
@@ -106,7 +114,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 export async function apiDownload(path: string, filename: string,
   options: Pick<RequestOptions, 'method' | 'body'> & { accept?: string } = {}) {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: `${options.accept ?? 'application/pdf'}, application/problem+json` };
+  const headers: Record<string, string> = {
+    Accept: `${options.accept ?? 'application/pdf'}, application/problem+json`,
+    'Accept-Language': languageHeader(),
+  };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (UNSAFE_METHODS.has(method)) {
     const token = readCookie('XSRF-TOKEN');

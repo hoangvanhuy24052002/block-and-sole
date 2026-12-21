@@ -9,6 +9,7 @@ REST under `/api/v1`. JSON in and out. Interactive docs with the `dev` profile: 
 - **Auth** is a session cookie (`BSSESSION`, HttpOnly). Unsafe methods (POST, PUT, PATCH, DELETE) need the `X-XSRF-TOKEN` header set to the `XSRF-TOKEN` cookie value. Any response issues the cookie.
 - **Request IDs**: every response has `X-Request-Id`. Send your own (8–64 of `A-Z a-z 0-9 -`) to correlate.
 - **Idempotency**: checkout requires `Idempotency-Key` (Phase 5).
+- **Language** (Phase 16a, D110, D117): send `Accept-Language: fr-CA` (the storefront does on `/fr/…` pages) for French text, messages, money (`1 234,50 $`) and dates; anything else is English. Admin-written content in French falls back to English field by field, and those items carry `lang: "en"` (FAQ items, footer links, homepage sections, policy pages; `descriptionLang` on product pages). The admin API stays English.
 
 ## Errors: RFC 9457 Problem Details
 `Content-Type: application/problem+json`
@@ -484,6 +485,17 @@ Topics ORDER, SUPPORT, RELEASE, DRAW (D99). Kept 90 days. Made next to the match
 | `GET /api/v1/account/notification-preferences` | `[{topic, inApp, email, emailOptional}]`; only RELEASE emails are optional (D100) |
 | `PUT /api/v1/account/notification-preferences` | `{topics [{topic, inApp, email}]}` → the list; `email` is kept on for topics whose email is not optional |
 
+### Language, data download and account deletion (Phase 16a): needs a signed-in account
+
+| Endpoint | Notes |
+|---|---|
+| `PUT /api/v1/account/language` | `{locale: "en" \| "fr"}` → 204. Saved on the account so emails follow it (the header and footer switch call it) |
+| `POST /api/v1/account/data-export` | `{password}` → JSON file (`Content-Disposition: attachment`, `no-store`): account, addresses, orders and returns with items, reviews, wishlist, reminders, draw entries, gift card purchases, rewards, support tickets (no staff notes), notifications and settings, marketing subscription, topics and consent history. Wrong password → 400 field `password` `Incorrect`; 3 an hour → 429 (D114) |
+| `GET /api/v1/account/deletion` | `{allowed, staff, orders [orderNumber], returns [returnNumber]}`: what stands in the way now (orders unpaid, being prepared or on their way; returns open; staff accounts) |
+| `POST /api/v1/account/delete` | `{password, confirm: "DELETE"}` → 204 and every session ends. Wrong word → 400 field `confirm` `Mismatch`; wrong password → 400 `password` `Incorrect`; staff → 403; something in progress → 409 `ACCOUNT_DELETE_BLOCKED`. Audited as `account.delete` with counts only (D113) |
+
+Admin customer lists accept `status=DELETED`; deleted accounts show without a name.
+
 ### Admin: stores (Phase 14): needs `warehouse.manage`
 
 Store rows come from `location` (type STORE); new stores are still added under Locations.
@@ -566,6 +578,8 @@ Store rows come from `location` (type STORE); new stores are still added under L
 Phase 12: coupons and promotions take `minLevel?` (STARTER, STREET, GOLD, ELITE). Bag, estimate and checkout quote now include `promotion {name, discount}` (or `promotionName`, `promotionDiscount`) and `couponDiscount`; `discount` stays the total of both. Orders add `promotionName` and `promotionDiscount`. A code beaten by a promotion has problem `BETTER_OFFER`.
 
 ### Admin: homepage, FAQ and footer (Phase 10a): needs `content.manage`
+
+Phase 16a (D112): sections take an optional `fr {eyebrow, headline, verticalText, panelTitle, body, ctaLabel}`; FAQ entries `questionFr`, `answerFr`; footer links `labelFr`; policy pages `titleFr`, `bodyFr` (both or neither); categories `nameFr`, `descriptionFr`; products `fr {description, fitNote, seoTitle, seoDescription}` (leave `fr` out to keep the saved French). Settings `store.slogan.fr`, `store.announcement.fr`, `store.delivery-note.fr` are optional.
 
 | Endpoint | Notes |
 |---|---|

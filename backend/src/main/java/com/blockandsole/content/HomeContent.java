@@ -15,10 +15,13 @@ public record HomeContent(List<Section> sections, List<ProductCard> newArrivals,
                           List<ProductCard> upcoming, List<ProductCard> sale, List<CategoryTile> categories,
                           List<BrandLink> featuredBrands) {
 
-    /** A campaign block. Images are optional: without one the section uses the block-grid composition. */
+    /**
+     * A campaign block. {@code lang} is "en" when a French page shows this block's English because it has no French
+     * yet (D112), so the storefront can mark it {@code lang="en"}; otherwise null. Images are optional: without one the section uses the block-grid composition.
+     */
     public record Section(String key, String type, String eyebrow, String headline, String verticalText,
                           String panelTitle, String body, String ctaLabel, String ctaHref, Media primary,
-                          Media secondary) {
+                          Media secondary, String lang) {
     }
 
     /** A campaign photo with its required credit (for example the Unsplash photographer). */

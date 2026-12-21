@@ -17,8 +17,14 @@ import { useCustomer, useCustomerAction, useCustomers } from '@/features/admin/p
 import type { CustomerStatus, CustomerView } from '@/features/admin/people/types';
 import { formatMoney } from '@/features/admin/products/options';
 
-const STATUSES: readonly CustomerStatus[] = ['ACTIVE', 'SUSPENDED', 'DISABLED'];
-const TONES: Record<CustomerStatus, BadgeTone> = { ACTIVE: 'success', SUSPENDED: 'sale', DISABLED: 'dark' };
+const STATUSES: readonly CustomerStatus[] = ['ACTIVE', 'SUSPENDED', 'DISABLED', 'DELETED'];
+const TONES: Record<CustomerStatus, BadgeTone> = { ACTIVE: 'success', SUSPENDED: 'sale', DISABLED: 'dark', DELETED: 'neutral' };
+
+/** A deleted account keeps no name (D113): it shows as "Deleted account". */
+function fullName(t: (key: 'admin.customers.deletedName') => string, person: { firstName: string; lastName: string }) {
+  const name = `${person.firstName} ${person.lastName}`.trim();
+  return name || t('admin.customers.deletedName');
+}
 
 export function CustomersPage() {
   const { t } = useTranslation();
@@ -81,7 +87,7 @@ export function CustomersPage() {
                 {customers.data.items.map((row) => (
                   <tr key={row.id} className="border-b border-line last:border-0">
                     <td className="px-4 py-3">
-                      <Link to={`/admin/customers/${row.id}`} className="font-semibold hover:underline">{row.firstName} {row.lastName}</Link>
+                      <Link to={`/admin/customers/${row.id}`} className="font-semibold hover:underline">{fullName(t, row)}</Link>
                       <p className="text-steel">{row.email}{!row.emailVerified && ` · ${t('admin.customers.unverified')}`}</p>
                     </td>
                     <td className="px-3 py-3"><Badge tone={TONES[row.status]}>{t(`admin.customerStatus.${row.status}`)}</Badge></td>
@@ -139,7 +145,7 @@ function Customer({ view }: { view: CustomerView }) {
 
   return (
     <>
-      <AdminPageHeader title={`${view.firstName} ${view.lastName}`} description={view.email}
+      <AdminPageHeader title={fullName(t, view)} description={view.status === 'DELETED' ? t('admin.customers.deletedBody') : view.email}
         actions={view.status === 'ACTIVE' ? (
           <Button variant="secondary" icon={<Ban className="size-4" aria-hidden="true" />} onClick={() => setSuspending(true)}>
             {t('admin.customers.suspend')}
@@ -215,7 +221,7 @@ function Customer({ view }: { view: CustomerView }) {
             {view.phone && <p>{view.phone}</p>}
             <p className="text-steel">{t('admin.customers.joinedOn', { when: formatDateTime(view.createdAt) })}</p>
           </Panel>
-          <CustomerRewards id={view.id} name={`${view.firstName} ${view.lastName}`} />
+          <CustomerRewards id={view.id} name={fullName(t, view)} />
           <CustomerNotes view={view} />
         </div>
       </div>

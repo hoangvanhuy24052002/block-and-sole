@@ -1,8 +1,9 @@
 import type { BadgeTone } from '@/components/ui/Badge';
 import type { OrderDetail, OrderStatus } from './types';
+import { intlLocale } from '@/lib/locale';
 
 export function formatDate(iso: string, withTime = false) {
-  return new Intl.DateTimeFormat('en-CA', withTime
+  return new Intl.DateTimeFormat(intlLocale(), withTime
     ? { dateStyle: 'medium', timeStyle: 'short' }
     : { dateStyle: 'medium' }).format(new Date(iso));
 }

@@ -70,6 +70,7 @@ export function toInput(product: AdminProduct): ProductInput {
     seoDescription: product.seoDescription ?? '',
     featured: product.featured,
     version: product.version,
+    fr: product.fr,
   };
 }
 

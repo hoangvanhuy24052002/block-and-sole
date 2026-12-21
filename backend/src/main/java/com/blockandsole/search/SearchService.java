@@ -7,6 +7,7 @@ import com.blockandsole.catalog.ProductFilter;
 import com.blockandsole.catalog.ProductListService;
 import com.blockandsole.shared.config.CacheDefinition;
 import com.blockandsole.shared.config.CacheNames;
+import com.blockandsole.shared.i18n.Lang;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,7 +66,7 @@ public class SearchService {
                 hints);
     }
 
-    @Cacheable(cacheNames = CacheNames.SEARCH_SUGGEST, key = "#query")
+    @Cacheable(cacheNames = CacheNames.SEARCH_SUGGEST, key = "#query + ':' + T(com.blockandsole.shared.i18n.Lang).ofRequest().code()")
     @Transactional(readOnly = true)
     public Suggestions suggest(String query) {
         LinkedMultiValueMap<String, String> params = new LinkedMultiValueMap<>();
@@ -82,19 +83,22 @@ public class SearchService {
                 .param("q", query).param("prefix", escapeLike(query) + "%")
                 .query((rs, n) -> new Link(rs.getString("name"), "/brands/" + rs.getString("slug")))
                 .list();
+        // Categories match their English or French name and show the page's language (D110).
+        Lang l = Lang.ofRequest();
         List<Link> categories = jdbc.sql("""
-                        SELECT c.path, c.name, parent.name AS parent_name FROM category c
+                        SELECT c.path, %1$s AS name, %2$s AS parent_name FROM category c
                         LEFT JOIN category parent ON parent.id = c.parent_id
-                        WHERE c.active AND (lower(c.name) LIKE :prefix OR word_similarity(:q, lower(c.name)) >= 0.5)
+                        WHERE c.active AND (lower(c.name) LIKE :prefix OR word_similarity(:q, lower(c.name)) >= 0.5
+                                            OR lower(c.name_fr) LIKE :prefix OR word_similarity(:q, lower(c.name_fr)) >= 0.5)
                           AND EXISTS (SELECT 1 FROM category d
                                       JOIN product_category pc ON pc.category_id = d.id
                                       JOIN product p ON p.id = pc.product_id AND p.status IN ('ACTIVE', 'COMING_SOON')
                                       JOIN colourway_listing cw ON cw.product_id = p.id
-                                      WHERE d.active AND (d.path = c.path OR d.path LIKE c.path || '/%'))
-                        ORDER BY (lower(c.name) LIKE :prefix) DESC, word_similarity(:q, lower(c.name)) DESC,
+                                      WHERE d.active AND (d.path = c.path OR d.path LIKE c.path || '/%%'))
+                        ORDER BY (lower(%1$s) LIKE :prefix) DESC, word_similarity(:q, lower(%1$s)) DESC,
                                  parent.position NULLS FIRST, c.position
                         LIMIT 4
-                        """)
+                        """.formatted(l.col("c.name"), l.col("parent.name")))
                 .param("q", query).param("prefix", escapeLike(query) + "%")
                 .query((rs, n) -> new Link(rs.getString("parent_name") == null ? rs.getString("name")
                         : rs.getString("parent_name") + " › " + rs.getString("name"), "/" + rs.getString("path")))
@@ -128,6 +132,9 @@ public class SearchService {
                             SELECT lower(b.name), similarity(lower(b.name), :q) FROM brand b WHERE b.active
                             UNION ALL
                             SELECT lower(c.name), similarity(lower(c.name), :q) FROM category c WHERE c.active
+                            UNION ALL
+                            SELECT lower(c.name_fr), similarity(lower(c.name_fr), :q) FROM category c
+                            WHERE c.active AND c.name_fr IS NOT NULL
                         ) t
                         WHERE s >= 0.2 AND term <> :q
                         ORDER BY s DESC, term LIMIT 1

@@ -416,6 +416,12 @@ erDiagram
 - `colourway_price_now(colourway_id)`: the price shown in the shop now (sale price while the sale runs), used by the price-drop digest; `wishlist_item.seen_price` is the price last told to the person (backfilled; set when the item is saved and after each digest).
 - Permission `campaign.manage` granted to ADMIN.
 
+## French and account deletion (Phase 16a)
+- `locale` (`en`/`fr`, default `en`) on `app_user` (replaces `customer_profile.preferred_language`), `customer_order`, `gift_card_purchase`, `support_ticket` and `subscriber`: the language emails go out in (D110, D117).
+- Optional French next to the English (D112): `content_section` `eyebrow_fr`, `headline_fr`, `vertical_text_fr`, `panel_title_fr`, `body_fr`, `cta_label_fr`; `faq_entry` `question_fr`, `answer_fr`; `footer_link` `label_fr`; `content_page` `title_fr`, `body_fr`; `category` `name_fr`, `description_fr`; `product` `description_fr`, `fit_note_fr`, `seo_title_fr`, `seo_description_fr`. Settings `store.slogan.fr`, `store.announcement.fr`, `store.delivery-note.fr`. Reads use `COALESCE(NULLIF(btrim(x_fr), ''), x)` (`Lang.col`). The search text (`product.search_text`) also holds French category names, gender words and the French description.
+- Deletion (D113): `app_user.status` gains DELETED with `deleted_at` (set exactly when DELETED). The row stays as an empty placeholder (`deleted-<id>@deleted.invalid`, no name, an unknown password) so orders, refunds, draws and the audit log keep their links. `product_review.author_deleted` shows "Former customer". `consent_event.subscriber_id` is now nullable with `ON DELETE SET NULL`; its append-only trigger allows only cutting that link and replacing `email` with `sha256:<hash>` (D118).
+- V23 fills in the French for the seeded content: homepage rails and rewards invitation, FAQ entries (matched by the English question), footer labels (by link), the shipping, returns, privacy, terms and draw rules pages, and the French slogan, announcement and delivery note. Every update only fills an empty French field, so nothing the owner wrote is replaced. The English privacy page gains a paragraph on downloading and deleting, only if it is still the original draft.
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -455,4 +461,6 @@ erDiagram
 | V19 `draws` | Draw method and entry window on releases; draw entries, append-only draw events; draw rules page and footer link |
 | V20 `stores_support_notifications` | Store details, weekly and holiday hours, store photos; support tickets, guest links, messages, private attachments, append-only ticket history; `support.manage` for ORDER_MANAGER; in-app notifications and preferences; FAQ entries and footer links |
 | V21 `marketing_email` | Subscribers, topics and append-only consent events; campaigns, their links and recipients; outbox priority and List-Unsubscribe; `colourway_price_now()`, wishlist `seen_price`; permission `campaign.manage` |
+| V22 `french_account_data` | Language on accounts, orders, gift card purchases, tickets and subscribers; optional French columns for admin content, categories and products; French settings; DELETED accounts with `deleted_at`; reviews by deleted accounts; consent history that outlives the subscriber |
+| V23 `french_content` | French for the seeded homepage, FAQ, footer and policy pages; privacy page paragraph on download and deletion |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

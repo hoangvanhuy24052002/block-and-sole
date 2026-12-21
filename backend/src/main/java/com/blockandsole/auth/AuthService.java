@@ -14,6 +14,7 @@ import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
 import com.blockandsole.shared.ratelimit.RateLimiter;
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.ratelimit.RateLimiter.Limit;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,6 +55,7 @@ public class AuthService {
     static final Limit RESEND_PER_USER = new Limit("verify-resend", 3, Duration.ofHours(1));
     static final Limit CHANGE_PASSWORD_PER_USER = new Limit("password-change", 5, Duration.ofMinutes(15));
     static final Limit CHANGE_EMAIL_PER_USER = new Limit("email-change", 3, Duration.ofHours(1));
+    static final Limit CONFIRM_PASSWORD_PER_USER = new Limit("password-confirm", 5, Duration.ofMinutes(15));
 
     private static final String TOO_MANY_SIGN_INS =
             "Too many sign-in attempts. Wait 15 minutes and try again, or reset your password.";
@@ -120,6 +122,8 @@ public class AuthService {
         User user = new User(email, encoder.encode(request.password()),
                 request.firstName().strip(), request.lastName().strip(), now);
         user.grantRole("CUSTOMER", now);
+        // The language of the page they signed up on (D110); the header and footer switch changes it later.
+        user.changeLanguage(com.blockandsole.shared.i18n.Lang.ofRequest(), now);
         users.saveAndFlush(user);
         jdbc.sql("INSERT INTO customer_profile (user_id, created_at, updated_at) VALUES (:id, :now, :now)")
                 .param("id", user.id())
@@ -374,6 +378,70 @@ public class AuthService {
     private static ApiException linkInvalid() {
         return new ApiException(ErrorCode.TOKEN_INVALID,
                 "This link has expired or was already used. Request a new one.");
+    }
+
+    // ---------------------------------------------------------------- language, data download and deletion
+
+    /** Saves the language the person reads the store in; email and notifications follow it (D110). */
+    @Transactional
+    public void changeLanguage(long userId, Lang lang) {
+        users.findById(userId).ifPresent(user -> user.changeLanguage(lang, clock.instant()));
+        jdbc.sql("UPDATE subscriber SET locale = :l, updated_at = now() WHERE user_id = :u")
+                .param("l", lang.code()).param("u", userId).update();
+    }
+
+    /** The language saved on the account; English for an unknown id. */
+    @Transactional(readOnly = true)
+    public Lang language(long userId) {
+        return users.findById(userId).map(User::lang).orElse(Lang.EN);
+    }
+
+    /** Asks for the password again before a data download or account deletion (D113, D114). */
+    @Transactional(readOnly = true)
+    public void confirmPassword(long userId, String password) {
+        Lang l = Lang.ofRequest();
+        limiter.acquire(CONFIRM_PASSWORD_PER_USER, Long.toString(userId),
+                l.t("Too many attempts. Wait 15 minutes and try again.", "Trop de tentatives. Attendez 15 minutes et réessayez."));
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account"));
+        if (password == null || !encoder.matches(password, user.passwordHash())) {
+            rejectField(new FieldErrorDto("password", "Incorrect",
+                    l.t("Your password is incorrect.", "Votre mot de passe est incorrect.")));
+        }
+    }
+
+    /** Whether the account belongs to staff: staff cannot delete themselves (D113). */
+    @Transactional(readOnly = true)
+    public boolean isStaff(long userId) {
+        return users.findById(userId).map(u -> u.roles().stream().anyMatch(r -> !"CUSTOMER".equals(r))).orElse(false);
+    }
+
+    /** What the goodbye email needs, read before the account is emptied. */
+    public record ClosedAccount(String email, String firstName, Lang lang) {
+    }
+
+    /**
+     * The sign-in part of deleting an account (D113): the user row becomes an empty placeholder, tokens and two-step
+     * secrets go, and a goodbye email is queued to the old address. Runs inside the caller's transaction, after the
+     * caller removed or anonymised everything else; sessions end once it commits ({@link #endAllSessions}).
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public ClosedAccount closeAccount(long userId) {
+        User user = users.findById(userId).orElseThrow(() -> ApiException.notFound("Account"));
+        ClosedAccount closed = new ClosedAccount(user.email(), user.firstName(), user.lang());
+        for (String table : List.of("user_token", "user_mfa", "user_recovery_code")) {
+            jdbc.sql("DELETE FROM " + table + " WHERE user_id = :u").param("u", userId).update();
+        }
+        // A random password nobody knows (BCrypt reads at most 72 bytes), so the old one can never sign in again.
+        user.anonymise(encoder.encode(java.util.UUID.randomUUID().toString()), clock.instant());
+        users.saveAndFlush(user);
+        mailer.accountDeleted(closed.email(), closed.firstName(), closed.lang());
+        return closed;
+    }
+
+    /** Ends every session of the user, this one included, and clears this request's sign-in. */
+    public void endAllSessions(long userId, HttpServletRequest request, HttpServletResponse response) {
+        sessions.endSessions(userId, null);
+        sessions.signOut(request, response);
     }
 
     private static void rejectField(FieldErrorDto error) {

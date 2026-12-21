@@ -27,7 +27,7 @@ export function FaqPage() {
               <h2 id={`faq-${topic.topic}`} className="mb-3 text-2xl">{t(`help.topics.${topic.topic}` as never, { defaultValue: topic.topic })}</h2>
               <ul className="divide-y divide-line border-y border-line">
                 {topic.items.map((item) => (
-                  <li key={item.id}>
+                  <li key={item.id} lang={item.lang}>
                     <details className="group py-4">
                       <summary className="cursor-pointer list-none font-semibold marker:hidden after:float-right after:content-['+'] group-open:after:content-['−']">
                         {item.question}
@@ -60,7 +60,7 @@ export function PolicyPage() {
       {page.error && <ErrorState title={t('errors.loadFailed')} onRetry={() => void page.refetch()} />}
       {page.data && (
         <article>
-          <h1 className="font-wide mb-3 text-4xl md:text-5xl">{page.data.title}</h1>
+          <h1 lang={page.data.lang} className="font-wide mb-3 text-4xl md:text-5xl">{page.data.title}</h1>
           <p className="mb-6 text-sm text-steel">{t('help.updated', { date: formatDate(page.data.updatedAt) })}</p>
           {!page.data.legalReviewed && (
             <p role="note" className="mb-8 flex items-start gap-2 rounded-control border border-brick bg-brick-soft p-4 text-sm font-semibold text-brick">
@@ -68,7 +68,7 @@ export function PolicyPage() {
               {t('help.draft')}
             </p>
           )}
-          <div className="grid gap-4">
+          <div lang={page.data.lang} className="grid gap-4">
             {toBlocks(page.data.body).map((block, i) =>
               block.kind === 'heading' ? (
                 <h2 key={i} className="mt-4 text-2xl">{block.text}</h2>

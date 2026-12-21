@@ -72,7 +72,7 @@ public class CustomerAdminService {
             params.put("q", "%" + q.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         }
         if (status != null && !status.isBlank()) {
-            if (!Set.of("ACTIVE", "SUSPENDED").contains(status)) {
+            if (!Set.of("ACTIVE", "SUSPENDED", "DELETED").contains(status)) {
                 throw new ApiException(ErrorCode.MALFORMED_REQUEST, "Status is ACTIVE or SUSPENDED.");
             }
             where.append(" AND u.status = :status");

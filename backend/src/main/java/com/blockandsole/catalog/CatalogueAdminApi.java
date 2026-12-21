@@ -55,16 +55,19 @@ public final class CatalogueAdminApi {
      */
     public record AdminCategory(long id, Long parentId, String slug, String path, String name, String description,
                                 int position, boolean featured, boolean active, long productCount, int childCount,
-                                long version, Instant updatedAt) {
+                                long version, Instant updatedAt, String nameFr, String descriptionFr) {
     }
 
+    /** {@code nameFr} and {@code descriptionFr}: optional French (D112); empty shows the English. */
     public record CategoryInput(@NotBlank @Size(max = 120) String name,
                                 @NotBlank @Size(max = 80) @Pattern(regexp = SLUG, message = SLUG_MESSAGE) String slug,
                                 Long parentId,
                                 @Size(max = 1000) String description,
                                 boolean featured,
                                 boolean active,
-                                @PositiveOrZero Long version) {
+                                @PositiveOrZero Long version,
+                                @Size(max = 120) String nameFr,
+                                @Size(max = 1000) String descriptionFr) {
     }
 
     public enum Direction { UP, DOWN }
@@ -73,7 +76,7 @@ public final class CatalogueAdminApi {
     }
 
     record CategorySnapshot(String name, String slug, String path, Long parentId, String description, int position,
-                            boolean featured, boolean active) {
+                            boolean featured, boolean active, String nameFr, String descriptionFr) {
     }
 
     /** Optimistic-lock token for deletes. */

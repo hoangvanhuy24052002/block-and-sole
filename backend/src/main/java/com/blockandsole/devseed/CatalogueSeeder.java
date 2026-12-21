@@ -130,12 +130,13 @@ class CatalogueSeeder {
     private void seedCategories(List<SeedCatalogue.Category> categories) {
         for (SeedCatalogue.Category c : categories) { // parents come before children in the file
             jdbc.sql("""
-                    INSERT INTO category (parent_id, slug, path, name, position)
-                    VALUES ((SELECT id FROM category WHERE path = :parent), :slug, :path, :name, :position)
-                    ON CONFLICT (path) DO UPDATE SET name = EXCLUDED.name, position = EXCLUDED.position, updated_at = now()
+                    INSERT INTO category (parent_id, slug, path, name, name_fr, position)
+                    VALUES ((SELECT id FROM category WHERE path = :parent), :slug, :path, :name, :nameFr, :position)
+                    ON CONFLICT (path) DO UPDATE SET name = EXCLUDED.name, position = EXCLUDED.position,
+                        name_fr = COALESCE(category.name_fr, EXCLUDED.name_fr), updated_at = now()
                     """)
                     .param("parent", c.parent()).param("slug", c.slug()).param("path", c.path())
-                    .param("name", c.name()).param("position", c.position()).update();
+                    .param("name", c.name()).param("nameFr", c.nameFr()).param("position", c.position()).update();
         }
     }
 

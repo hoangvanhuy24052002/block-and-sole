@@ -5,6 +5,7 @@ import { HomePage } from '@/pages/HomePage';
 import { BrandListPage, CategoryListPage } from '@/pages/ProductListPage';
 import { NewArrivalsPage, SalePage, SearchPage, UnderHundredPage } from '@/pages/CataloguePages';
 import { NotFoundPage, RouteErrorPage } from '@/pages/ErrorPages';
+import { lang, routerBasename } from '@/lib/locale';
 
 // Loaded on first visit to keep the first download small.
 const ProductPage = lazy(() => import('@/pages/ProductPage').then((m) => ({ default: m.ProductPage })));
@@ -31,6 +32,7 @@ const AddressesPage = lazy(() => account().then((m) => ({ default: m.AddressesPa
 const SecurityPage = lazy(() => account().then((m) => ({ default: m.SecurityPage })));
 const WishlistPage = lazy(() => account().then((m) => ({ default: m.WishlistPage })));
 const RemindersPage = lazy(() => account().then((m) => ({ default: m.RemindersPage })));
+const PrivacyPage = lazy(() => import('@/pages/account/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 const orders = () => import('@/pages/account/OrderPages');
 const OrdersPage = lazy(() => orders().then((m) => ({ default: m.OrdersPage })));
 const OrderPage = lazy(() => orders().then((m) => ({ default: m.OrderPage })));
@@ -257,6 +259,7 @@ export const routes: RouteObject[] = [
               { index: true, element: <ProfilePage /> },
               { path: 'addresses', element: <AddressesPage /> },
               { path: 'security', element: <SecurityPage /> },
+              { path: 'privacy', element: <PrivacyPage /> },
               { path: 'wishlist', element: <WishlistPage /> },
               { path: 'reminders', element: <RemindersPage /> },
               { path: 'orders', element: <OrdersPage /> },
@@ -289,5 +292,10 @@ function OutletBoundary() {
 }
 
 export function createAppRouter() {
-  return createBrowserRouter(routes);
+  // The admin is English only (D110): /fr/admin… opens the English admin.
+  if (lang() === 'fr' && /^\/fr\/admin(\/|$)/.test(window.location.pathname)) {
+    window.location.replace(window.location.pathname.slice(3) + window.location.search);
+  }
+  // French pages are the same routes under /fr (D110); every link and navigate() gets the prefix from the basename.
+  return createBrowserRouter(routes, { basename: routerBasename() });
 }

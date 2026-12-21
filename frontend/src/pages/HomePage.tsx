@@ -117,7 +117,10 @@ export function HomePage() {
   return (
     <>
       {!hasHero && <h1 className="sr-only">{t('home.title')}</h1>}
-      {sections.map(render)}
+      {sections.map((section) => section.lang
+        // English shown on a French page until the block has French (D112): marked so screen readers say it right.
+        ? <div key={section.key} lang={section.lang} className="contents">{render(section)}</div>
+        : render(section))}
       <RecentlyViewed />
     </>
   );

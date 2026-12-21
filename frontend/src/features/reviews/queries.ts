@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { API_BASE, ApiError, api, readCookie, type ProblemDetail } from '@/lib/api';
+import { API_BASE, ApiError, api, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
 import type { MyReview, ReportReason, ReviewFilters, ReviewInput, ReviewPage, ReviewPhoto } from './types';
 
 const key = (slug: string) => ['reviews', slug] as const;
@@ -26,7 +26,7 @@ export function useMyReviews() {
 async function uploadPhoto(reviewId: number, file: File): Promise<ReviewPhoto> {
   const form = new FormData();
   form.append('file', file);
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': languageHeader() };
   const token = readCookie('XSRF-TOKEN');
   if (token) headers['X-XSRF-TOKEN'] = token;
   let response: Response;

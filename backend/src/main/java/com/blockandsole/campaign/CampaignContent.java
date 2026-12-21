@@ -45,7 +45,12 @@ class CampaignContent {
     }
 
     /** What the footer needs for one person: where to unsubscribe and which topic they get. */
-    record Footer(Topic topic, String unsubscribeUrl, String leaveAllUrl) {
+    record Footer(Topic topic, String unsubscribeUrl, String leaveAllUrl, com.blockandsole.shared.i18n.Lang lang) {
+
+        /** Previews and staff views: the English frame. */
+        Footer(Topic topic, String unsubscribeUrl, String leaveAllUrl) {
+            this(topic, unsubscribeUrl, leaveAllUrl, com.blockandsole.shared.i18n.Lang.EN);
+        }
     }
 
     /** Everything wrong with the blocks, keyed {@code blocks[i].field}. Sending needs at least one block. */
@@ -140,7 +145,8 @@ class CampaignContent {
         StringBuilder html = new StringBuilder();
         StringBuilder text = new StringBuilder();
 
-        html.append("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">")
+        html.append("<!doctype html><html lang=\"").append(footer.lang().fr() ? "fr-CA" : "en-CA")
+                .append("\"><head><meta charset=\"utf-8\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>")
                 .append(esc(subject)).append("</title></head><body style=\"margin:0;background:#F4F4F1;color:#111214;")
                 .append("font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5\">");
@@ -205,10 +211,10 @@ class CampaignContent {
                         html.append("<span style=\"display:block;margin-top:8px;color:#5B5E63\">").append(esc(p.brandName()))
                                 .append("</span><span style=\"display:block;font-weight:700\">").append(esc(p.productName()))
                                 .append("</span><span style=\"display:block\">").append(esc(p.colourName()))
-                                .append("</span><span style=\"display:block;font-weight:700\">").append(esc(money(p.price())))
+                                .append("</span><span style=\"display:block;font-weight:700\">").append(esc(footer.lang().money(p.price())))
                                 .append("</span></a>");
                         text.append(p.brandName()).append(" ").append(p.productName()).append(", ").append(p.colourName())
-                                .append(", ").append(money(p.price())).append(": ").append(href).append("\n");
+                                .append(", ").append(footer.lang().money(p.price())).append(": ").append(href).append("\n");
                     }
                     html.append("</div>");
                     text.append("\n");
@@ -225,13 +231,19 @@ class CampaignContent {
             html.append(esc(String.join(" · ", sender))).append("<br>");
             text.append(String.join("\n", sender)).append("\n");
         }
-        String why = "You get this because you signed up for " + footer.topic().label().toLowerCase(Locale.ROOT)
-                + " from Block & Sole.";
+        // The frame follows the reader's language (D110); the campaign's own words are as staff wrote them.
+        com.blockandsole.shared.i18n.Lang l = footer.lang();
+        String topicName = footer.topic().label(l).toLowerCase(l.locale());
+        String why = l.t("You get this because you signed up for " + topicName + " from Block & Sole.",
+                "Vous recevez ce courriel parce que vous êtes inscrit aux « " + topicName + " » de Block & Sole.");
+        String unsubscribe = l.t("Unsubscribe", "Se désabonner");
+        String leaveAll = l.t("Leave all marketing email", "Quitter tous les courriels promotionnels");
         html.append(esc(why)).append(" <a href=\"").append(esc(footer.unsubscribeUrl()))
-                .append("\" style=\"color:#111214\">Unsubscribe</a> · <a href=\"").append(esc(footer.leaveAllUrl()))
-                .append("\" style=\"color:#111214\">Leave all marketing email</a></div></div></body></html>");
-        text.append(why).append("\nUnsubscribe: ").append(footer.unsubscribeUrl())
-                .append("\nLeave all marketing email: ").append(footer.leaveAllUrl()).append("\n");
+                .append("\" style=\"color:#111214\">").append(esc(unsubscribe)).append("</a> · <a href=\"")
+                .append(esc(footer.leaveAllUrl()))
+                .append("\" style=\"color:#111214\">").append(esc(leaveAll)).append("</a></div></div></body></html>");
+        text.append(why).append("\n").append(unsubscribe).append(": ").append(footer.unsubscribeUrl())
+                .append("\n").append(leaveAll).append(": ").append(footer.leaveAllUrl()).append("\n");
         return new Rendered(html.toString(), text.toString(), paths);
     }
 

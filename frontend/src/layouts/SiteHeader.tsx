@@ -11,6 +11,7 @@ import { useNavigation } from '@/features/catalog/queries';
 import type { BrandLink, NavDepartment } from '@/features/catalog/types';
 import { SearchBox } from '@/features/search/SearchBox';
 import { AccountMenu } from '@/features/auth/AccountMenu';
+import { LanguageSwitch } from '@/features/site/LanguageSwitch';
 import { BagLink } from '@/features/cart/BagLink';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
 
@@ -116,6 +117,7 @@ export function SiteHeader() {
             <Wordmark tone="light" className={cn('w-auto transition-[height] duration-200', scrolled ? 'h-3 sm:h-3.5' : 'h-3 sm:h-4 lg:h-5')} />
           </Link>
           <div className="flex items-center justify-end sm:gap-1">
+            <LanguageSwitch className="hidden h-10 px-2 text-sm text-paper hover:bg-ink sm:inline-flex" />
             <Link to="/stores" aria-label={t('stores.headerLink')}
               className="hidden h-10 items-center gap-2 rounded-control px-1.5 text-sm font-semibold text-paper hover:bg-ink sm:inline-flex sm:px-2">
               <MapPin className="size-5" aria-hidden="true" />
@@ -360,6 +362,9 @@ function MobileMenu() {
           <MapPin aria-hidden="true" className="size-4" />
           {t('stores.headerLink')}
         </Link>
+      </li>
+      <li>
+        <LanguageSwitch variant="full" className="py-3 text-base" />
       </li>
     </ul>
   );

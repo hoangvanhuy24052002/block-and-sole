@@ -23,9 +23,6 @@ class CustomerProfile {
     @Column(name = "birth_date")
     private LocalDate birthDate;
 
-    @Column(name = "preferred_language", nullable = false, length = 2)
-    private String preferredLanguage = "en";
-
     @Version
     private long version;
 

@@ -6,12 +6,22 @@ import com.blockandsole.auth.AuthService;
 import com.blockandsole.auth.CurrentUser;
 import com.blockandsole.customer.AccountApi.AddressRequest;
 import com.blockandsole.customer.AccountApi.AddressView;
+import com.blockandsole.customer.AccountApi.DeleteAccountRequest;
+import com.blockandsole.customer.AccountApi.DeletionView;
+import com.blockandsole.customer.AccountApi.LanguageRequest;
+import com.blockandsole.customer.AccountApi.PasswordRequest;
 import com.blockandsole.customer.AccountApi.ProfileRequest;
 import com.blockandsole.customer.AccountApi.ProfileView;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.blockandsole.shared.i18n.Lang;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -34,11 +44,54 @@ class AccountController {
     private final ProfileService profiles;
     private final AddressService addresses;
     private final AuthService auth;
+    private final AccountDataService data;
+    private final AccountDeletionService deletion;
+    private final java.time.Clock clock;
 
-    AccountController(ProfileService profiles, AddressService addresses, AuthService auth) {
+    AccountController(ProfileService profiles, AddressService addresses, AuthService auth, AccountDataService data,
+                      AccountDeletionService deletion, java.time.Clock clock) {
         this.profiles = profiles;
         this.addresses = addresses;
         this.auth = auth;
+        this.data = data;
+        this.deletion = deletion;
+        this.clock = clock;
+    }
+
+    /** Saves the language from the header and footer switch, so email follows it (D110). */
+    @PutMapping("/language")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changeLanguage(@Valid @RequestBody LanguageRequest body) {
+        auth.changeLanguage(CurrentUser.id(), Lang.of(body.locale()));
+    }
+
+    /** Download my data (D114): one JSON file, after the password. */
+    @PostMapping("/data-export")
+    ResponseEntity<Map<String, Object>> exportData(@Valid @RequestBody PasswordRequest body) {
+        Map<String, Object> export = data.export(CurrentUser.id(), body.password());
+        String day = java.time.LocalDate.ofInstant(clock.instant(), java.time.ZoneOffset.UTC).toString();
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"block-and-sole-data-" + day + ".json\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(export);
+    }
+
+    /** Whether the account can be deleted now, and what stands in the way (D113). */
+    @GetMapping("/deletion")
+    DeletionView deletion() {
+        AccountDeletionService.Blockers b = deletion.blockers(CurrentUser.id());
+        return new DeletionView(!b.any(), b.staff(), b.orders(), b.returns());
+    }
+
+    /** Deletes the account at once and signs out everywhere (D113). */
+    @PostMapping("/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAccount(@Valid @RequestBody DeleteAccountRequest body, HttpServletRequest request,
+                       HttpServletResponse response) {
+        long userId = CurrentUser.id();
+        deletion.delete(userId, body.password(), body.confirm());
+        auth.endAllSessions(userId, request, response);
     }
 
     @GetMapping("/profile")

@@ -59,6 +59,8 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - `src/app` (router, providers), `components/ui` (design system), `components/brand`, `features/<feature>` (API hooks + feature components), `pages`, `layouts`, `lib`, `i18n`, `styles`.
 - Server data goes through TanStack Query and `lib/api.ts` only. Zustand is only for shared UI state (toasts, later the bag drawer).
 - Every user-facing string goes in `src/i18n/en.json`. No hardcoded copy in components (except the dev-only `/design-system` page).
+- French (Phase 16a): every storefront key in `en.json` also goes in `fr.json` (`src/i18n/fr.test.ts` checks the keys match). Format money and dates with `intlLocale()` from `lib/locale.ts`, never `'en-CA'`. Links stay plain router paths: the router adds `/fr`. Admin-written text that fell back to English carries `lang`; put it on the element (`lang={item.lang}`).
+- Backend language: `Lang.ofRequest()` for pages and messages (`l.t(en, fr)`, `l.money`, `l.date`), and `Lang.col("column")` / `fellBack` for French columns in SQL. Emails use the saved language (`app_user.locale`, else the order's, ticket's or subscriber's), never the request of whoever triggered them. Caches of public content are keyed by language. In SQL built with `.formatted()`, write a literal `%` as `%%`.
 - Use design tokens (`bg-ink`, `text-steel`, `rounded-control`...). Tailwind's default palette is disabled on purpose.
 - Every screen has loading, empty, error and success states. No control that does nothing: a feature's header icon or nav entry ships with the feature.
 - Forms: React Hook Form + Zod, then `applyServerErrors` to put API field errors on fields. Pages that need sign-in sit under `RequireAuth`.

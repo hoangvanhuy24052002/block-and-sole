@@ -83,6 +83,7 @@ function AccountFrame() {
       : []),
     ...(user?.permissions.includes('review.write') ? [{ to: '/account/reviews', label: t('account.nav.reviews'), end: false }] : []),
     { to: '/account/security', label: t('account.nav.security'), end: false },
+    ...(user?.permissions.includes('account.manage') ? [{ to: '/account/privacy', label: t('account.nav.privacy'), end: false }] : []),
   ];
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 lg:py-12">

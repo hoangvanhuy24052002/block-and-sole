@@ -5,5 +5,7 @@ package com.blockandsole.auth;
  * paused with a reason. DISABLED: a staff account switched off, or a closed account.
  */
 enum UserStatus {
-    ACTIVE, INVITED, SUSPENDED, DISABLED
+    ACTIVE, INVITED, SUSPENDED, DISABLED,
+    /** Removed by the person (D113): an empty placeholder kept so orders and history keep their links. */
+    DELETED
 }

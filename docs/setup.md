@@ -109,6 +109,11 @@ Checkout takes payment through Stripe in **test mode**. Without keys the store w
 - The campaign job runs every minute (`app.jobs.campaign-interval`, env `APP_JOBS_CAMPAIGN_INTERVAL`): it starts scheduled campaigns, queues up to 300 emails a minute and, from 10:00 store time, sends the daily price-drop digest for wishlist items. For e2e runs start the API with `APP_JOBS_CAMPAIGN_INTERVAL=5s`.
 - Links in campaign emails go through `/api/v1/email/c/…` (a click count, then the store page). Each email has an unsubscribe link (`/unsubscribe#key=…`) and a `List-Unsubscribe` header for one-click leaving in mail apps; Mailpit shows the header.
 
+## French and privacy (local only)
+- French pages are the same addresses under `/fr` (http://localhost:5173/fr). The globe link in the header and footer switches language on the same page; signed in, it also saves the language so emails come in French. The admin stays English (`/fr/admin` opens `/admin`).
+- French for admin content: each homepage section, FAQ entry, footer link, policy page, category and product has optional "French" fields in the admin. Empty ones show the English text.
+- Account → Privacy: "Download my data" (password again, 3 an hour) and "Delete my account" (password and the word DELETE; refused while an order or return is in progress, and for staff). The goodbye email lands in Mailpit.
+
 ## Demo login and email (local only)
 
 With the `dev` profile the backend also creates three verified demo accounts, unless they exist:

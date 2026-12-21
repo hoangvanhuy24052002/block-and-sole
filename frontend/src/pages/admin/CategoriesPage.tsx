@@ -10,7 +10,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { EmptyState, Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
-import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/components';
+import { AdminPageHeader, FormAlert, FrenchFields, LoadError, Panel } from '@/features/admin/components';
 import { saveErrorMessage, slugify, SLUG_PATTERN } from '@/features/admin/format';
 import { useAdminCategories, useDeleteCategory, useMoveCategory, useSaveCategory } from '@/features/admin/queries';
 import type { AdminCategory } from '@/features/admin/types';
@@ -188,6 +188,8 @@ function CategoryForm({ category, parentId, departments, onDone }: {
     slug: z.string().trim().min(1, t('auth.required')).max(80).regex(SLUG_PATTERN, t('admin.slugInvalid')),
     parentId: z.string(),
     description: z.string().trim().max(1000),
+    nameFr: z.string().trim().max(120),
+    descriptionFr: z.string().trim().max(1000),
     featured: z.boolean(),
     active: z.boolean(),
   });
@@ -199,6 +201,8 @@ function CategoryForm({ category, parentId, departments, onDone }: {
       slug: category?.slug ?? '',
       parentId: parentId === null ? '' : String(parentId),
       description: category?.description ?? '',
+      nameFr: category?.nameFr ?? '',
+      descriptionFr: category?.descriptionFr ?? '',
       featured: category?.featured ?? false,
       active: category?.active ?? true,
     },
@@ -225,6 +229,8 @@ function CategoryForm({ category, parentId, departments, onDone }: {
           slug: values.slug,
           parentId: values.parentId === '' ? null : Number(values.parentId),
           description: values.description,
+          nameFr: values.nameFr || undefined,
+          descriptionFr: values.descriptionFr || undefined,
           featured: values.featured,
           active: values.active,
           version: category?.version,
@@ -275,6 +281,12 @@ function CategoryForm({ category, parentId, departments, onDone }: {
         />
       )}
       <TextAreaField label={t('admin.description')} rows={3} error={e.description?.message} {...register('description')} />
+      <FrenchFields>
+        <TextField lang="fr" label={t('admin.french.field', { label: t('admin.categories.name') })} maxLength={120}
+          error={e.nameFr?.message} {...register('nameFr')} />
+        <TextAreaField lang="fr" label={t('admin.french.field', { label: t('admin.description') })} rows={3}
+          error={e.descriptionFr?.message} {...register('descriptionFr')} />
+      </FrenchFields>
       <Checkbox label={t('admin.categories.featuredLabel')} {...register('featured')} />
       <Checkbox label={t('admin.categories.activeLabel')} {...register('active')} />
       <div className="flex flex-wrap gap-3 pt-2">

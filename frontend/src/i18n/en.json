@@ -380,7 +380,8 @@
       "rewards": "Rewards",
       "reminders": "Reminders",
       "support": "Support",
-      "notifications": "Notifications"
+      "notifications": "Notifications",
+      "privacy": "Privacy"
     },
     "profile": {
       "title": "Profile",
@@ -476,6 +477,34 @@
       "newCodes": "Get new recovery codes",
       "replace": "Connect a new authenticator",
       "done": "Done"
+    },
+    "privacy": {
+      "title": "Privacy",
+      "intro": "Get a copy of what we hold about you, or delete your account.",
+      "downloadTitle": "Download my data",
+      "downloadBody": "A file with your profile, addresses, orders, returns, reviews, wishlist, reminders, points, support tickets and email choices. Card details are never stored here, so they are not in it. You can download it 3 times an hour.",
+      "password": "Your password",
+      "download": "Download my data",
+      "downloaded": "Your data file is downloading.",
+      "deleteTitle": "Delete my account",
+      "deleteBody": "Deleting your account is immediate and can’t be undone.",
+      "deleteRemoved": "We remove your sign-in, profile, addresses, wishlist, reminders, notifications, email subscriptions and points.",
+      "deleteKept": "Tax law requires us to keep orders, invoices, refunds and returns for 7 years. We keep them without your name, email, phone or street address.",
+      "deleteReviews": "Your reviews stay on the products, signed “Former customer”.",
+      "deleteButton": "Delete my account",
+      "blockedTitle": "You can delete your account once nothing is still in progress.",
+      "blockedStaff": "Staff accounts can’t be deleted here. Ask an administrator.",
+      "blockedOrders": "Orders still in progress:",
+      "blockedReturns": "Returns still open:",
+      "blocked": "Something is still in progress on your account. Reload the page to see what.",
+      "dialogTitle": "Delete your account?",
+      "dialogBody": "This happens at once and can’t be undone. You will be signed out everywhere.",
+      "confirmWord": "DELETE",
+      "confirmLabel": "Type {{word}} to confirm",
+      "typeDelete": "Type {{word}} in capital letters.",
+      "deleteForever": "Delete my account",
+      "deleted": "Your account was deleted.",
+      "passwordIncorrect": "That password is incorrect."
     }
   },
   "wishlist": {
@@ -1478,5 +1507,8 @@
       "service": "Order and account emails still arrive. Signed in? You can also",
       "manage": "manage your emails in your account"
     }
+  },
+  "language": {
+    "switchTo": "Switch to {{language}}"
   }
 }

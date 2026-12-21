@@ -75,7 +75,7 @@ public final class CatalogueViews {
     public record ProductDetail(long id, String slug, String name, String status, BrandLink brand, String gender, String ageGroup,
                      String description, Specs specs, List<String> tags, Instant releaseAt, boolean comingSoon,
                      List<Crumb> breadcrumbs, List<ColourwayView> colourways, String seoTitle, String seoDescription,
-                     List<ProductCard> related) {
+                     List<ProductCard> related, String descriptionLang) {
     }
 
     public record Specs(String upperMaterial, String soleMaterial, String closure, String cushioning, String activity,

@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
-/** Public help content from /api/v1/content (backend: content.SiteContent). Plain text, never HTML. */
+/**
+ * Public help content from /api/v1/content (backend: content.SiteContent). Plain text, never HTML. {@code lang} is
+ * "en" when a French page shows English because no French was written yet (D112): render it with lang="en".
+ */
 export interface Faq {
-  topics: Array<{ topic: string; items: Array<{ id: number; question: string; answer: string }> }>;
+  topics: Array<{ topic: string; items: Array<{ id: number; question: string; answer: string; lang?: 'en' }> }>;
 }
 
 export interface Footer {
-  columns: Array<{ column: 'SHOP' | 'HELP' | 'ABOUT'; links: Array<{ label: string; href: string }> }>;
+  columns: Array<{ column: 'SHOP' | 'HELP' | 'ABOUT'; links: Array<{ label: string; href: string; lang?: 'en' }> }>;
 }
 
 export interface PolicyPage {
@@ -16,6 +19,7 @@ export interface PolicyPage {
   body: string;
   legalReviewed: boolean;
   updatedAt: string;
+  lang?: 'en';
 }
 
 export function useFaq() {

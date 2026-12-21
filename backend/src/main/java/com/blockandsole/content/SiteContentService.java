@@ -20,6 +20,7 @@ import com.blockandsole.shared.config.CacheNames;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
+import com.blockandsole.shared.i18n.Lang;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -62,39 +63,51 @@ public class SiteContentService {
 
     // --- public ----------------------------------------------------------------------------------
 
-    @Cacheable(CacheNames.FAQ)
+    @Cacheable(cacheNames = CacheNames.FAQ, key = "T(com.blockandsole.shared.i18n.Lang).ofRequest()")
     @Transactional(readOnly = true)
     public Faq faq() {
         Map<String, List<FaqItem>> byTopic = new LinkedHashMap<>();
         TOPICS.forEach(t -> byTopic.put(t, new ArrayList<>()));
-        jdbc.sql("SELECT id, topic, question, answer FROM faq_entry WHERE visible ORDER BY position, id")
+        Lang l = Lang.ofRequest();
+        jdbc.sql("SELECT id, topic, %s AS question, %s AS answer, %s AS fell_back FROM faq_entry WHERE visible ORDER BY position, id"
+                        .formatted(l.col("question"), l.col("answer"), l.fellBack("question") + " OR " + l.fellBack("answer")))
                 .query((rs, n) -> byTopic.get(rs.getString("topic"))
-                        .add(new FaqItem(rs.getLong("id"), rs.getString("question"), rs.getString("answer"))))
+                        .add(new FaqItem(rs.getLong("id"), rs.getString("question"), rs.getString("answer"),
+                                Lang.marker(rs.getBoolean("fell_back")))))
                 .list();
         return new Faq(byTopic.entrySet().stream().filter(e -> !e.getValue().isEmpty())
                 .map(e -> new FaqTopic(e.getKey(), List.copyOf(e.getValue()))).toList());
     }
 
-    @Cacheable(CacheNames.FOOTER)
+    @Cacheable(cacheNames = CacheNames.FOOTER, key = "T(com.blockandsole.shared.i18n.Lang).ofRequest()")
     @Transactional(readOnly = true)
     public Footer footer() {
         Map<String, List<FooterLink>> byColumn = new LinkedHashMap<>();
         COLUMNS.forEach(c -> byColumn.put(c, new ArrayList<>()));
-        jdbc.sql("SELECT column_key, label, href FROM footer_link WHERE visible ORDER BY position, id")
+        Lang l = Lang.ofRequest();
+        jdbc.sql("SELECT column_key, %s AS label, href, %s AS fell_back FROM footer_link WHERE visible ORDER BY position, id"
+                        .formatted(l.col("label"), l.fellBack("label")))
                 .query((rs, n) -> byColumn.get(rs.getString("column_key"))
-                        .add(new FooterLink(rs.getString("label"), rs.getString("href"))))
+                        .add(new FooterLink(rs.getString("label"), rs.getString("href"), Lang.marker(rs.getBoolean("fell_back")))))
                 .list();
         return new Footer(byColumn.entrySet().stream().filter(e -> !e.getValue().isEmpty())
                 .map(e -> new FooterColumn(e.getKey(), List.copyOf(e.getValue()))).toList());
     }
 
-    @Cacheable(CacheNames.PAGE)
+    @Cacheable(cacheNames = CacheNames.PAGE, key = "#slug + ':' + T(com.blockandsole.shared.i18n.Lang).ofRequest().code()")
     @Transactional(readOnly = true)
     public Page page(String slug) {
-        return jdbc.sql("SELECT slug, title, body, legal_reviewed, updated_at FROM content_page WHERE slug = :slug")
+        Lang l = Lang.ofRequest();
+        // A page shows its French only when both title and body have French; half a translation reads worse.
+        boolean fr = l.fr();
+        return jdbc.sql(("SELECT slug, title, body, title_fr, body_fr, legal_reviewed, updated_at FROM content_page WHERE slug = :slug"))
                 .param("slug", slug)
-                .query((rs, n) -> new Page(rs.getString("slug"), rs.getString("title"), rs.getString("body"),
-                        rs.getBoolean("legal_reviewed"), rs.getTimestamp("updated_at").toInstant()))
+                .query((rs, n) -> {
+                    boolean has = fr && notBlank(rs.getString("title_fr")) && notBlank(rs.getString("body_fr"));
+                    return new Page(rs.getString("slug"), has ? rs.getString("title_fr") : rs.getString("title"),
+                            has ? rs.getString("body_fr") : rs.getString("body"), rs.getBoolean("legal_reviewed"),
+                            rs.getTimestamp("updated_at").toInstant(), Lang.marker(fr && !has));
+                })
                 .optional().orElseThrow(() -> ApiException.notFound("Page"));
     }
 
@@ -105,7 +118,8 @@ public class SiteContentService {
         return jdbc.sql("SELECT * FROM faq_entry ORDER BY array_position(:topics, topic::text), position, id")
                 .param("topics", TOPICS.toArray(String[]::new))
                 .query((rs, n) -> new FaqView(rs.getLong("id"), rs.getString("topic"), rs.getString("question"),
-                        rs.getString("answer"), rs.getInt("position"), rs.getBoolean("visible"), rs.getLong("version")))
+                        rs.getString("answer"), rs.getInt("position"), rs.getBoolean("visible"), rs.getLong("version"),
+                        rs.getString("question_fr"), rs.getString("answer_fr")))
                 .list();
     }
 
@@ -116,10 +130,12 @@ public class SiteContentService {
             throw new ApiException(ErrorCode.LIMIT_REACHED, "The FAQ can hold " + MAX_FAQ + " questions.");
         }
         checkText("answer", in.answer());
+        checkText("answerFr", in.answerFr());
         long id = jdbc.sql("""
-                        INSERT INTO faq_entry (topic, question, answer, visible, position)
+                        INSERT INTO faq_entry (topic, question, answer, visible, position, question_fr, answer_fr)
                         VALUES (:topic, :question, :answer, :visible,
-                                (SELECT coalesce(max(position) + 1, 0) FROM faq_entry WHERE topic = :topic))
+                                (SELECT coalesce(max(position) + 1, 0) FROM faq_entry WHERE topic = :topic),
+                                :questionFr, :answerFr)
                         RETURNING id
                         """)
                 .params(faqFields(in)).query(Long.class).single();
@@ -132,9 +148,11 @@ public class SiteContentService {
     public FaqView updateFaq(long id, FaqInput in, long actorId) {
         FaqView before = lockFaq(id, in.version());
         checkText("answer", in.answer());
+        checkText("answerFr", in.answerFr());
         boolean moved = !before.topic().equals(in.topic());
         jdbc.sql("""
                         UPDATE faq_entry SET topic = :topic, question = :question, answer = :answer, visible = :visible,
+                            question_fr = :questionFr, answer_fr = :answerFr,
                             position = CASE WHEN :moved THEN (SELECT coalesce(max(position) + 1, 0) FROM faq_entry
                                 WHERE topic = :topic) ELSE position END,
                             version = version + 1, updated_at = now()
@@ -189,6 +207,8 @@ public class SiteContentService {
         m.put("question", in.question().trim());
         m.put("answer", in.answer().trim());
         m.put("visible", in.visible());
+        m.put("questionFr", blankToNull(in.questionFr()));
+        m.put("answerFr", blankToNull(in.answerFr()));
         return m;
     }
 
@@ -199,7 +219,8 @@ public class SiteContentService {
         return jdbc.sql("SELECT * FROM footer_link ORDER BY array_position(:columns, column_key::text), position, id")
                 .param("columns", COLUMNS.toArray(String[]::new))
                 .query((rs, n) -> new FooterLinkView(rs.getLong("id"), rs.getString("column_key"), rs.getString("label"),
-                        rs.getString("href"), rs.getInt("position"), rs.getBoolean("visible"), rs.getLong("version")))
+                        rs.getString("href"), rs.getInt("position"), rs.getBoolean("visible"), rs.getLong("version"),
+                        rs.getString("label_fr")))
                 .list();
     }
 
@@ -212,9 +233,9 @@ public class SiteContentService {
             throw new ApiException(ErrorCode.LIMIT_REACHED, "A footer column can hold " + MAX_LINKS_PER_COLUMN + " links.");
         }
         long id = jdbc.sql("""
-                        INSERT INTO footer_link (column_key, label, href, visible, position)
+                        INSERT INTO footer_link (column_key, label, href, visible, position, label_fr)
                         VALUES (:column, :label, :href, :visible,
-                                (SELECT coalesce(max(position) + 1, 0) FROM footer_link WHERE column_key = :column))
+                                (SELECT coalesce(max(position) + 1, 0) FROM footer_link WHERE column_key = :column), :labelFr)
                         RETURNING id
                         """)
                 .params(linkFields(in)).query(Long.class).single();
@@ -231,6 +252,7 @@ public class SiteContentService {
         boolean moved = !before.column().equals(in.column());
         jdbc.sql("""
                         UPDATE footer_link SET column_key = :column, label = :label, href = :href, visible = :visible,
+                            label_fr = :labelFr,
                             position = CASE WHEN :moved THEN (SELECT coalesce(max(position) + 1, 0) FROM footer_link
                                 WHERE column_key = :column) ELSE position END,
                             version = version + 1, updated_at = now()
@@ -284,6 +306,7 @@ public class SiteContentService {
         m.put("label", in.label().trim());
         m.put("href", in.href().trim());
         m.put("visible", in.visible());
+        m.put("labelFr", blankToNull(in.labelFr()));
         return m;
     }
 
@@ -293,7 +316,8 @@ public class SiteContentService {
     public List<PageView> pages() {
         return jdbc.sql("SELECT * FROM content_page ORDER BY array_position(ARRAY['shipping','returns','privacy','terms'], slug::text)")
                 .query((rs, n) -> new PageView(rs.getString("slug"), rs.getString("title"), rs.getString("body"),
-                        rs.getBoolean("legal_reviewed"), rs.getTimestamp("updated_at").toInstant(), rs.getLong("version")))
+                        rs.getBoolean("legal_reviewed"), rs.getTimestamp("updated_at").toInstant(), rs.getLong("version"),
+                        rs.getString("title_fr"), rs.getString("body_fr")))
                 .list();
     }
 
@@ -305,11 +329,21 @@ public class SiteContentService {
                 .query(Long.class).single();
         stale(in.version(), current, "page");
         checkText("body", in.body());
+        checkText("bodyFr", in.bodyFr());
+        String titleFr = blankToNull(in.titleFr());
+        String bodyFr = blankToNull(in.bodyFr());
+        if ((titleFr == null) != (bodyFr == null)) {
+            throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some fields are not valid.", List.of(new FieldErrorDto(
+                    titleFr == null ? "titleFr" : "bodyFr", "REQUIRED",
+                    "Fill in both the French title and text, or leave both empty.")));
+        }
         jdbc.sql("""
                         UPDATE content_page SET title = :title, body = :body, legal_reviewed = :reviewed,
+                            title_fr = :titleFr, body_fr = :bodyFr,
                             version = version + 1, updated_at = now() WHERE slug = :slug
                         """)
                 .param("title", in.title().trim()).param("body", in.body().trim()).param("reviewed", in.legalReviewed())
+                .param("titleFr", titleFr).param("bodyFr", bodyFr)
                 .param("slug", slug).update();
         // The audit keeps titles and the review flag; the page text itself can be long.
         audit.record(actorId, new Change("page.update", "content_page", slug, "Changed page " + in.title().trim(),
@@ -320,6 +354,14 @@ public class SiteContentService {
     }
 
     // --- helpers ---------------------------------------------------------------------------------
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
+    }
+
+    private static boolean notBlank(String s) {
+        return s != null && !s.isBlank();
+    }
 
     /** Rewrites positions 0..n-1 in the given order; {@code ids} must be every row of the group. */
     private void reorder(String table, String groupColumn, String group, List<Long> ids) {

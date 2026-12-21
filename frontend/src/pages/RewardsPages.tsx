@@ -14,9 +14,10 @@ import { BlockGrid } from '@/features/rewards/BlockGrid';
 import { formatPoints } from '@/features/rewards/format';
 import { useMyRewards, useRewardsHistory, useRewardsProgram } from '@/features/rewards/queries';
 import type { ActivityView, LevelView, ProgramView } from '@/features/rewards/types';
+import { intlLocale } from '@/lib/locale';
 
 function formatDay(iso: string): string {
-  return new Intl.DateTimeFormat('en-CA', { dateStyle: 'medium', timeZone: 'America/Toronto' }).format(new Date(iso));
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium', timeZone: 'America/Toronto' }).format(new Date(iso));
 }
 
 /** What each level gives; benefits add up as levels rise. */

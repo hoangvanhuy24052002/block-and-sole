@@ -1,5 +1,6 @@
 package com.blockandsole.giftcard;
 
+import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.giftcard.GiftCardApi.Options;
 import com.blockandsole.giftcard.GiftCardApi.PurchaseRequest;
 import com.blockandsole.giftcard.GiftCardApi.PurchaseStart;
@@ -155,14 +156,15 @@ public class GiftCardPurchaseService {
         String message = r.message() == null || r.message().isBlank() ? null : r.message().trim();
         long id = jdbc.sql("""
                         INSERT INTO gift_card_purchase (purchase_number, request_key_hash, user_id, buyer_name, buyer_email,
-                            recipient_name, recipient_email, message, amount)
-                        VALUES (:number, :key, :user, :buyer, :buyerEmail, :rname, :remail, :message, :amount)
+                            recipient_name, recipient_email, message, amount, locale)
+                        VALUES (:number, :key, :user, :buyer, :buyerEmail, :rname, :remail, :message, :amount, :locale)
                         RETURNING id
                         """)
                 .param("number", newNumber()).param("key", keyHash).param("user", userId, java.sql.Types.BIGINT)
                 .param("buyer", r.senderName().trim()).param("buyerEmail", r.buyerEmail().trim())
                 .param("rname", r.recipientName().trim()).param("remail", r.recipientEmail().trim())
                 .param("message", message).param("amount", amount)
+                .param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code())
                 .query(Long.class).single();
         log.info("Gift card purchase {} started ({})", id, amount);
         return byId(id);
@@ -225,26 +227,34 @@ public class GiftCardPurchaseService {
         if ("PAID".equals(p.status())) {
             return true;
         }
-        record Details(String buyerName, String message, Long userId) {
+        record Details(String buyerName, String message, Long userId, Lang lang) {
         }
-        Details d = jdbc.sql("SELECT buyer_name, message, user_id FROM gift_card_purchase WHERE id = :id").param("id", p.id())
+        Details d = jdbc.sql("SELECT buyer_name, message, user_id, locale FROM gift_card_purchase WHERE id = :id").param("id", p.id())
                 .query((rs, n) -> new Details(rs.getString("buyer_name"), rs.getString("message"),
-                        (Long) rs.getObject("user_id")))
+                        (Long) rs.getObject("user_id"), Lang.of(rs.getString("locale"))))
                 .single();
+        Lang l = d.lang();
         GiftCardService.Issued card = cards.issue(new NewCard(p.amount(), "PURCHASE", p.recipientName(), p.recipientEmail(),
-                d.buyerName(), d.message(), null, null, "Bought online: " + p.number()));
+                d.buyerName(), d.message(), null, null, "Bought online: " + p.number(), l));
         jdbc.sql("""
                         UPDATE gift_card_purchase SET status = 'PAID', payment_status = 'PAID', gift_card_id = :card, paid_at = :now
                         WHERE id = :id
                         """)
                 .param("card", card.id()).param("now", Timestamp.from(clock.instant())).param("id", p.id()).update();
-        outbox.enqueueEmail(p.buyerEmail(), new EmailContent("Your gift card " + p.number() + " is on its way",
-                "Hi " + d.buyerName() + ",",
-                List.of("Thanks! We've emailed your " + GiftCardService.money(p.amount()) + " Block & Sole gift card to "
-                                + p.recipientName() + " (" + mask(p.recipientEmail()) + ").",
-                        "Amount paid: " + GiftCardService.money(p.amount()) + " CAD. Gift cards are not taxed; tax is charged when the card is spent.",
-                        "Purchase number: " + p.number()),
-                "Keep shopping", mail.link("/"), "Gift cards are final sale and can't be refunded or exchanged for cash."));
+        outbox.enqueueEmail(p.buyerEmail(), new EmailContent(
+                l.t("Your gift card " + p.number() + " is on its way", "Votre carte-cadeau " + p.number() + " est en route"),
+                EmailContent.hi(l, d.buyerName()),
+                List.of(l.t("Thanks! We've emailed your " + l.money(p.amount()) + " Block & Sole gift card to "
+                                        + p.recipientName() + " (" + mask(p.recipientEmail()) + ").",
+                                "Merci! Nous avons envoyé votre carte-cadeau Block & Sole de " + l.money(p.amount()) + " à "
+                                        + p.recipientName() + " (" + mask(p.recipientEmail()) + ")."),
+                        l.t("Amount paid: " + l.money(p.amount()) + " CAD. Gift cards are not taxed; tax is charged when the card is spent.",
+                                "Montant payé : " + l.money(p.amount()) + " CAD. Les cartes-cadeaux ne sont pas taxées; les taxes "
+                                        + "s’appliquent quand la carte est utilisée."),
+                        l.t("Purchase number: ", "Numéro d’achat : ") + p.number()),
+                l.t("Keep shopping", "Continuer à magasiner"), mail.link(l, "/"),
+                l.t("Gift cards are final sale and can't be refunded or exchanged for cash.",
+                        "Les cartes-cadeaux sont des ventes finales et ne peuvent être ni remboursées ni échangées contre de l’argent."), l));
         log.info("Gift card purchase {} paid; card {} issued", p.number(), card.id());
         return true;
     }

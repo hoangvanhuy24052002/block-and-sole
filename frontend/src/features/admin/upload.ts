@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, readCookie, type ProblemDetail } from '@/lib/api';
+import { API_BASE, ApiError, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
 
 /**
  * Sends a multipart form with upload progress (fetch cannot report upload progress, so this uses XHR).
@@ -11,6 +11,7 @@ export function uploadForm<T>(path: string, form: FormData, onProgress?: (fracti
     xhr.open('POST', `${API_BASE}${path}`);
     xhr.withCredentials = true;
     xhr.setRequestHeader('Accept', 'application/json');
+    xhr.setRequestHeader('Accept-Language', languageHeader());
     const token = readCookie('XSRF-TOKEN');
     if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token);
     xhr.upload.onprogress = (event) => {
