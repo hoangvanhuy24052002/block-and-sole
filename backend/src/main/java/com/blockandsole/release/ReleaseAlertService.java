@@ -4,6 +4,8 @@ import com.blockandsole.catalog.ImageUrls;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.notification.InAppNotificationService;
+import com.blockandsole.notification.InAppNotificationService.Topic;
 import com.blockandsole.release.ReleaseApi.Alert;
 import com.blockandsole.release.ReleaseApi.AlertList;
 import com.blockandsole.release.ReleaseService.Release;
@@ -39,10 +41,12 @@ public class ReleaseAlertService {
     private final ImageUrls images;
     private final ReleaseService releases;
     private final OutboxService outbox;
+    private final InAppNotificationService notifications;
     private final MailSettings mail;
 
     ReleaseAlertService(JdbcClient jdbc, Clock clock, ImageUrls images, ReleaseService releases, OutboxService outbox,
-                        MailSettings mail) {
+                        MailSettings mail, InAppNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.clock = clock;
         this.images = images;
@@ -229,7 +233,7 @@ public class ReleaseAlertService {
             if (r.draw()) {
                 // A draw: the reminder goes out when entries open (D90), once.
                 if (now.isBefore(r.releaseAt())) {
-                    outbox.enqueueEmail(w.email(), drawOpen(w, r));
+                    remind(w, drawOpen(w, r));
                 }
                 markSent(w.alertId());
                 sent++;
@@ -239,7 +243,7 @@ public class ReleaseAlertService {
             if (early_ && !releases.buyer(w.userId()).elite()) {
                 continue; // not this customer's time yet
             }
-            outbox.enqueueEmail(w.email(), releaseOpen(w, r, early_));
+            remind(w, releaseOpen(w, r, early_));
             markSent(w.alertId());
             sent++;
         }
@@ -266,7 +270,7 @@ public class ReleaseAlertService {
                         rs.getString("colourway_name"), rs.getString("style_code"), rs.getString("size_label")))
                 .list();
         for (Waiting w : back) {
-            outbox.enqueueEmail(w.email(), restocked(w));
+            remind(w, restocked(w));
             markSent(w.alertId());
             sent++;
         }
@@ -307,7 +311,7 @@ public class ReleaseAlertService {
                         rs.getString("colourway_name"), rs.getString("style_code"), null), ReleaseService.release(rs, early)))
                 .list();
         for (var e : waiting) {
-            outbox.enqueueEmail(e.getKey().email(), changed(e.getKey(), e.getValue(), change));
+            remind(e.getKey(), changed(e.getKey(), e.getValue(), change));
             if ("CANCELLED".equals(change)) {
                 markSent(e.getKey().alertId());
             }
@@ -316,6 +320,19 @@ public class ReleaseAlertService {
     }
 
     // --- emails -------------------------------------------------------------------------------------
+
+    /**
+     * A reminder the customer asked for: the email unless they turned release emails off, and the in-app copy
+     * unless they turned those off (D100). Either way the reminder counts as sent.
+     */
+    private void remind(Waiting w, EmailContent email) {
+        if (notifications.emailAllowed(w.userId(), Topic.RELEASE)) {
+            outbox.enqueueEmail(w.email(), email);
+        }
+        notifications.notify(w.userId(), Topic.RELEASE, email.subject(),
+                email.paragraphs().isEmpty() ? title(w) : email.paragraphs().get(0),
+                "/products/" + w.slug() + "?colour=" + w.styleCode());
+    }
 
     private String link(Waiting w) {
         return mail.link("/products/" + w.slug() + "?colour=" + w.styleCode());

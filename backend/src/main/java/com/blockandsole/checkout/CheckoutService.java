@@ -86,7 +86,7 @@ public class CheckoutService {
         var rates = pricing.shippingRates();
         List<Store> stores = jdbc.sql("""
                         SELECT id, name, city, province FROM location
-                        WHERE type = 'STORE' AND active AND province IS NOT NULL ORDER BY province, city, name
+                        WHERE type = 'STORE' AND active AND offers_pickup AND province IS NOT NULL ORDER BY province, city, name
                         """)
                 .query((rs, n) -> new Store(rs.getLong("id"), rs.getString("name"), rs.getString("city"),
                         rs.getString("province")))

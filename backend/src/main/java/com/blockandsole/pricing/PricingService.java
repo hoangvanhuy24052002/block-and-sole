@@ -113,7 +113,7 @@ public class PricingService {
     /** Where a pickup order is taxed: the store's province (spec section 9). */
     @Transactional(readOnly = true)
     public String storeProvince(long locationId) {
-        return jdbc.sql("SELECT province FROM location WHERE id = :id AND type = 'STORE' AND active AND province IS NOT NULL")
+        return jdbc.sql("SELECT province FROM location WHERE id = :id AND type = 'STORE' AND active AND offers_pickup AND province IS NOT NULL")
                 .param("id", locationId).query(String.class).optional()
                 .orElseThrow(() -> ApiException.notFound("Store"));
     }

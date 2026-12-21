@@ -7,6 +7,8 @@ import com.blockandsole.inventory.StockService;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.notification.InAppNotificationService;
+import com.blockandsole.notification.InAppNotificationService.Topic;
 import com.blockandsole.release.ReleaseService.Release;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
@@ -51,12 +53,14 @@ public class DrawService {
     private final ReleaseService releases;
     private final StockService stock;
     private final OutboxService outbox;
+    private final InAppNotificationService notifications;
     private final MailSettings mail;
     private final AuditService audit;
     private final CatalogueCache catalogue;
 
     DrawService(JdbcClient jdbc, Clock clock, ReleaseService releases, StockService stock, OutboxService outbox,
-                MailSettings mail, AuditService audit, CatalogueCache catalogue) {
+                MailSettings mail, AuditService audit, CatalogueCache catalogue, InAppNotificationService notifications) {
+        this.notifications = notifications;
         this.jdbc = jdbc;
         this.clock = clock;
         this.releases = releases;
@@ -145,7 +149,7 @@ public class DrawService {
         String size = sizeLabel(variantId);
         event(r.id(), id, event, "Size " + size, null);
         Info info = info(id);
-        outbox.enqueueEmail(info.email(), new EmailContent(
+        tell(info, new EmailContent(
                 ("CHANGED".equals(event) ? "Size changed: " : "You're in the draw: ") + info.title(),
                 "Hi " + info.firstName() + ",",
                 List.of("CHANGED".equals(event)
@@ -314,7 +318,7 @@ public class DrawService {
         event(r.id(), entryId, status, "Size " + size + ", pay by " + releases.when(payBy), null);
         Info info = info(entryId);
         boolean won = "WON".equals(status);
-        outbox.enqueueEmail(info.email(), new EmailContent(
+        tell(info, new EmailContent(
                 (won ? "You won the draw: " : "A pair is yours from the waitlist: ") + info.title(),
                 "Hi " + info.firstName() + ",",
                 List.of(won ? "Good news: your entry for the " + info.title() + " in size " + size + " was drawn."
@@ -326,7 +330,7 @@ public class DrawService {
 
     private void waitlistedEmail(Release r, long entryId, int place) {
         Info info = info(entryId);
-        outbox.enqueueEmail(info.email(), new EmailContent("Draw result: " + info.title(),
+        tell(info, new EmailContent("Draw result: " + info.title(),
                 "Hi " + info.firstName() + ",",
                 List.of("Your entry for the " + info.title() + " wasn't drawn for a pair this time.",
                         "You're number " + place + " on the waitlist for your size. If a winner doesn't pay within 24 hours, "
@@ -394,7 +398,7 @@ public class DrawService {
                     .param("id", e.id()).update();
             event(releaseId, e.id(), "EXPIRED", "Not paid in time", null);
             Info info = info(e.id());
-            outbox.enqueueEmail(info.email(), new EmailContent("Your held pair was released: " + info.title(),
+            tell(info, new EmailContent("Your held pair was released: " + info.title(),
                     "Hi " + info.firstName() + ",",
                     List.of("We held a pair of the " + info.title() + " for you for 24 hours, and the time has passed.",
                             "The pair has gone to the next person on the waitlist."),
@@ -430,7 +434,7 @@ public class DrawService {
         for (long id : left) {
             event(releaseId, id, "NOT_SELECTED", null, null);
             Info info = info(id);
-            outbox.enqueueEmail(info.email(), new EmailContent("The draw has closed: " + info.title(),
+            tell(info, new EmailContent("The draw has closed: " + info.title(),
                     "Hi " + info.firstName() + ",",
                     List.of("The draw for the " + info.title() + " has closed, and no pair came free for your entry. "
                             + "Thanks for taking part.", "Any pairs left now go on sale first come, first served."),
@@ -463,7 +467,7 @@ public class DrawService {
                     .param("id", e.id()).update();
             event(releaseId, e.id(), "NOT_SELECTED", "Release cancelled", null);
             Info info = info(e.id());
-            outbox.enqueueEmail(info.email(), new EmailContent("Draw cancelled: " + info.title(),
+            tell(info, new EmailContent("Draw cancelled: " + info.title(),
                     "Hi " + info.firstName() + ",",
                     List.of("The release of the " + info.title() + " was cancelled, so its draw won't go ahead."
                             + ("WON".equals(e.status()) || "OFFERED".equals(e.status()) ? " The pair we held for you has been released." : "")),
@@ -609,12 +613,19 @@ public class DrawService {
         return jdbc.sql("SELECT size_label FROM product_variant WHERE id = :v").param("v", variantId).query(String.class).single();
     }
 
-    private record Info(String email, String firstName, String title, String path) {
+    private record Info(long userId, String email, String firstName, String title, String path) {
+    }
+
+    /** Every draw email also appears in the entrant's notifications, unless they turned those off (D99). */
+    private void tell(Info info, EmailContent email) {
+        outbox.enqueueEmail(info.email(), email);
+        notifications.notify(info.userId(), Topic.DRAW, email.subject(),
+                email.paragraphs().isEmpty() ? info.title() : email.paragraphs().get(0), info.path());
     }
 
     private Info info(long entryId) {
         return jdbc.sql("""
-                        SELECT u.email, u.first_name, b.name AS brand_name, p.name, c.name AS colourway_name, p.slug, c.style_code
+                        SELECT u.id AS user_id, u.email, u.first_name, b.name AS brand_name, p.name, c.name AS colourway_name, p.slug, c.style_code
                         FROM draw_entry de
                         JOIN app_user u ON u.id = de.user_id
                         JOIN product_release r ON r.id = de.release_id
@@ -624,7 +635,7 @@ public class DrawService {
                         WHERE de.id = :id
                         """)
                 .param("id", entryId)
-                .query((rs, n) -> new Info(rs.getString("email"), rs.getString("first_name"),
+                .query((rs, n) -> new Info(rs.getLong("user_id"), rs.getString("email"), rs.getString("first_name"),
                         rs.getString("brand_name") + " " + rs.getString("name") + " (" + rs.getString("colourway_name") + ")",
                         "/products/" + rs.getString("slug") + "?colour=" + rs.getString("style_code")))
                 .single();

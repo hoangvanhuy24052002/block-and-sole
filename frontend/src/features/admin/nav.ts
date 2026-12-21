@@ -1,5 +1,5 @@
 import {
-  BadgePercent, BarChart3, Boxes, CalendarClock, Gift, LayoutDashboard, ClipboardList, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
+  BadgePercent, BarChart3, Boxes, CalendarClock, Gift, LayoutDashboard, ClipboardList, Headset, Factory, FolderTree, ImageOff, LayoutTemplate, LifeBuoy, MapPin, Megaphone, MessageSquareWarning, Package, RotateCcw, ScrollText, Settings, ShoppingBag, Store,
   Tags, Truck, UserCog, Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -9,7 +9,7 @@ import { hasPermission } from './access';
 export { canUseAdmin, hasPermission } from './access';
 
 export type AdminGroup = 'overview' | 'sales' | 'catalogue' | 'inventory' | 'marketing' | 'people' | 'reports' | 'system';
-export type AdminPage = 'dashboard' | 'releases' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
+export type AdminPage = 'dashboard' | 'releases' | 'analytics' | 'orders' | 'pickups' | 'returns' | 'support' | 'stores' | 'customers' | 'staff' | 'products' | 'imageIssues' | 'brands' | 'categories' | 'reviews' | 'stock' | 'transfers'
   | 'purchaseOrders' | 'suppliers' | 'locations' | 'coupons' | 'promotions' | 'giftCards' | 'homepage' | 'helpContent' | 'settings' | 'audit';
 
 export interface AdminNavItem {
@@ -30,6 +30,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'orders', group: 'sales', path: '/admin/orders', icon: ShoppingBag, permission: 'order.view' },
   { id: 'pickups', group: 'sales', path: '/admin/pickups', icon: Store, permission: 'pickup.manage' },
   { id: 'returns', group: 'sales', path: '/admin/returns', icon: RotateCcw, permission: ['returns.manage', 'returns.receive'] },
+  { id: 'support', group: 'sales', path: '/admin/support', icon: Headset, permission: 'support.manage' },
   { id: 'products', group: 'catalogue', path: '/admin/products', icon: Package, permission: 'product.manage' },
   { id: 'releases', group: 'catalogue', path: '/admin/releases', icon: CalendarClock, permission: 'product.manage' },
   { id: 'imageIssues', group: 'catalogue', path: '/admin/image-issues', icon: ImageOff, permission: 'product.manage' },
@@ -41,6 +42,7 @@ export const ADMIN_NAV: readonly AdminNavItem[] = [
   { id: 'purchaseOrders', group: 'inventory', path: '/admin/purchase-orders', icon: ClipboardList, permission: 'supplier.manage' },
   { id: 'suppliers', group: 'inventory', path: '/admin/suppliers', icon: Factory, permission: 'supplier.manage' },
   { id: 'locations', group: 'inventory', path: '/admin/locations', icon: MapPin, permission: 'warehouse.manage' },
+  { id: 'stores', group: 'inventory', path: '/admin/stores', icon: Store, permission: 'warehouse.manage' },
   { id: 'coupons', group: 'marketing', path: '/admin/coupons', icon: BadgePercent, permission: 'pricing.manage' },
   { id: 'promotions', group: 'marketing', path: '/admin/promotions', icon: Megaphone, permission: 'pricing.manage' },
   { id: 'giftCards', group: 'marketing', path: '/admin/gift-cards', icon: Gift, permission: 'pricing.manage' },

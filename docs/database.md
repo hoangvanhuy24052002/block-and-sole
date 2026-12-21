@@ -392,6 +392,19 @@ erDiagram
 - `draw_event`: append-only audit trail (update trigger), `event`, `entry_id?`, `detail`, `actor_id?`.
 - `content_page` slug `draws` (rules, needs legal review) and footer link "Draw rules".
 
+## Stores, support and notifications (Phase 14)
+- `location` gains store details: `slug` (unique, kebab-case), `address_line1/2`, `postal_code` (`A1A 1A1`), `phone`, `description`, `time_zone` (default America/Toronto), `offers_pickup` (default true; checkout and tax only offer stores with it), `listed` (default false; only a STORE with slug, address, city, province and postal code can be listed).
+- `store_hours`: (`location_id`, `day_of_week` 1–7) key, `opens_at` < `closes_at`; no row = closed. `store_holiday_hours`: one per (`location_id`, `holiday_date`), both times or none (closed), `note`. `store_image`: up to 4 per store (checked in the service), `storage_key`, size, `alt_text`, `position`.
+- `support_ticket`: `ticket_number` (`SR-` + 8), `user_id` (null for guests; set null if the account goes), `email`, `name`, `guest`, `category`, `priority`, `status`, `subject`, `order_number?`, `location_id?`, `assigned_to?`, `resolved_at`, `closed_at`, `last_message_at`, `version`.
+- `support_link`: guest links; `token_hash` (SHA-256, unique), `expires_at` (180 days). The token itself is never stored.
+- `support_message`: `author_type` CUSTOMER/STAFF, `author_id?`, `body` (≤ 5,000, plain text), `internal` (staff only).
+- `support_attachment`: `storage_key` (private root `SUPPORT_FILES_ROOT`, never public), `media_type` JPEG/PNG/WebP, `file_size` ≤ 5 MB, `width`, `height`, `content_hash`.
+- `support_event`: append-only history (update trigger): OPENED, CUSTOMER_REPLY, STAFF_REPLY, NOTE, STATUS, PRIORITY, ASSIGNED, STORE, AUTO_CLOSED with `from_value`, `to_value`, `actor_id?`.
+- Permission `support.manage` granted to ORDER_MANAGER (STAFF and ADMIN had it since V4).
+- `notification`: `user_id` (cascade), `topic` ORDER/SUPPORT/RELEASE/DRAW, `title` (≤ 150), `body` (≤ 500), `link` (site path only), `read_at`; indexes for the list and the unread count. Removed after 90 days.
+- `notification_preference`: (`user_id`, `topic`) key, `in_app`, `email`. No row = both on.
+- FAQ entries (exchanges, authenticity, contacting us, pickup stores) and footer links "Contact us" and "Find a store".
+
 ## ER diagram (Phase 1)
 
 ```mermaid
@@ -429,4 +442,5 @@ erDiagram
 | V17 `rewards` | Points ledger (append-only) and balances, points on bags and orders, minimum level and early access on promotions and codes, REWARDS homepage section, rewards settings |
 | V18 `releases` | Colourway releases with limit, members-only switch and Elite window; release and restock reminders; release purchases for limits; Elite early release setting |
 | V19 `draws` | Draw method and entry window on releases; draw entries, append-only draw events; draw rules page and footer link |
+| V20 `stores_support_notifications` | Store details, weekly and holiday hours, store photos; support tickets, guest links, messages, private attachments, append-only ticket history; `support.manage` for ORDER_MANAGER; in-app notifications and preferences; FAQ entries and footer links |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

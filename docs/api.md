@@ -440,6 +440,74 @@ Releases now have `method` (FIRST_COME, DRAW), `entryOpensAt?` and `drawPhase?` 
 | `PUT /api/v1/releases/{styleCode}/entry` | Needs `wishlist.manage`. `{sku}` → the entry. Enters or changes the size while entries are open (409 `RELEASE_CLOSED` before or after), confirmed email (403 `MEMBERS_ONLY`), not at the limit (409 `PURCHASE_LIMIT`). Rate limit 20 an hour |
 | `DELETE /api/v1/releases/{styleCode}/entry` | Withdraws while entries are open (204; 404 with no entry) |
 
+### Stores (Phase 14): public
+
+`StoreSummary {slug, name, addressLine1, addressLine2?, city, province, postalCode, phone?, offersPickup, timeZone, today {date, opensAt?, closesAt?, openNow, note?}, directionsUrl, image?}`. Times are `HH:mm` in the store's own time zone; holiday hours win over weekly hours (D93). `directionsUrl` opens the address in the visitor's map app; no map key is used.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/stores?q` | Listed stores only; public cache 1 minute. `q` (≤ 80): empty → all (`matchedBy` ALL); a postal code → stores in the same area (first 3 characters, POSTAL_AREA), else the same first letter (POSTAL_REGION); other text → city, name or province (TEXT). `{stores, matchedBy}`; no match → `NONE` with an empty list |
+| `GET /api/v1/stores/{slug}` | `{store, description?, week [{day 1–7, opensAt?, closesAt?}], upcomingHolidays [{id, date, opensAt?, closesAt?, note}] (next 60 days), images [{id, url, srcSet, width, height, alt}]}`; unlisted → 404 |
+| `GET /api/v1/stores/{slug}/stock?product={productSlug}` | `no-store`. Live products only (404 otherwise). `{productSlug, productName, brand, colours [{name, styleCode, sizes [{sku, size, level (IN_STOCK, LOW ≤ 2, OUT)}]}]}`; never exact counts |
+
+### Support tickets (Phase 14)
+
+Categories ORDER, PAYMENT, SHIPPING, RETURNS, PRODUCT, ACCOUNT, OTHER; statuses OPEN, WAITING_ON_US, WAITING_ON_CUSTOMER, RESOLVED, CLOSED; priorities LOW, NORMAL, HIGH, URGENT (D96–D98). Text is plain (no `<` or `>`, D69). Attachments: up to 3 JPG, PNG or WebP images of 5 MB each per message, checked by contents (SVG and others → 422, too many → 400, too large → 413), location data stripped, kept in private storage and served only through the API below with `no-store` and `nosniff` (D95). Multipart requests send JSON part `data` and file parts `files`.
+
+`TicketView {number (SR-XXXXXXXX), subject, category, status, orderNumber?, store? {id, name, city}, createdAt, messages [{id, fromStaff, author, message, createdAt, attachments [{id, mediaType, width, height, size}]}], canReply}`. Internal notes are never in it.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/support/contact-options` | Public. `{stores [{id, name, city}], maxFiles, maxFileMegabytes}` |
+| `POST /api/v1/support/contact` (multipart) | Public, rate limited (5 an hour per IP and per email → 429). `data {name?, email?, category, subject, message, orderNumber?, storeId?}`. Signed in with `support.use`: the ticket goes to the account (`name`, `email` ignored). Guests need name and email; replies go to that email with a private link `/help/contact/ticket#token=…` (D94). → `{number, account}` |
+| `POST /api/v1/support/guest/ticket` | `{token}` → `TicketView`. Unknown or expired token → 404. Only the token's SHA-256 hash is stored; each email carries a new token (180 days) |
+| `POST /api/v1/support/guest/messages` (multipart) | `data {token, message}` → `TicketView`. Closed ticket → 409 `TICKET_CLOSED` |
+| `POST /api/v1/support/guest/attachments/{id}` | `{token}` → the image (404 when it is not on the token's ticket) |
+| `GET /api/v1/account/support/tickets?page&pageSize` | Needs `support.use`. `{items [{number, subject, category, status, createdAt, lastMessageAt}], page, pageSize, total}`, latest activity first |
+| `POST /api/v1/account/support/tickets` (multipart) | `data {category, subject, message, orderNumber?, storeId?}` → 201 `TicketView`. The order must be the customer's own (field error otherwise) |
+| `GET /api/v1/account/support/tickets/{number}` | Another customer's ticket → 404 |
+| `POST /api/v1/account/support/tickets/{number}/messages` (multipart) | `data {message}`; 30 an hour. Reopens a resolved ticket (WAITING_ON_US); closed → 409 `TICKET_CLOSED` |
+| `GET /api/v1/account/support/tickets/{number}/attachments/{id}` | The image; 404 for other customers' tickets and internal notes |
+
+Emails: ticket received, new reply (with the reply text, never internal notes), resolved. Each also makes an in-app notification for account tickets.
+
+### Notifications (Phase 14): needs `account.manage`
+
+Topics ORDER, SUPPORT, RELEASE, DRAW (D99). Kept 90 days. Made next to the matching service emails, never instead of them.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/account/notifications?page&pageSize` (max 50) | `{items [{id, topic, title, body, link?, read, createdAt}], unread, page, pageSize, total}`, newest first. `link` is a site path |
+| `GET /api/v1/account/notifications/unread` | `{unread}` (the header bell checks it every minute) |
+| `POST /api/v1/account/notifications/{id}/read` | → `{unread}`; another account's id → 404 |
+| `POST /api/v1/account/notifications/read-all` | → `{unread: 0}` |
+| `GET /api/v1/account/notification-preferences` | `[{topic, inApp, email, emailOptional}]`; only RELEASE emails are optional (D100) |
+| `PUT /api/v1/account/notification-preferences` | `{topics [{topic, inApp, email}]}` → the list; `email` is kept on for topics whose email is not optional |
+
+### Admin: stores (Phase 14): needs `warehouse.manage`
+
+Store rows come from `location` (type STORE); new stores are still added under Locations.
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/stores` | `[{id, code, name, city?, province?, slug?, listed, offersPickup, active, images}]` |
+| `GET /api/v1/admin/stores/{id}` | `{id, code, name, active, slug?, addressLine1?, addressLine2?, city?, province?, postalCode?, phone?, description?, timeZone, offersPickup, listed, week, holidays (from a week ago to a year ahead), images, version}` |
+| `PUT /api/v1/admin/stores/{id}` | `{slug, addressLine1, addressLine2?, city, province, postalCode, phone?, description?, timeZone (Canadian America/… zones), offersPickup, listed, version}`. Slug taken → field error; listing needs an active store; stale version → 409. Turning pickup off removes the store from checkout pickup choices. Audited `store.update` |
+| `PUT /api/v1/admin/stores/{id}/hours` | `{days [7 × {day, opensAt?, closesAt?}], version}`; no times = closed; opening before closing. Audited `store.hours` |
+| `POST /api/v1/admin/stores/{id}/holidays` | `{date, opensAt?, closesAt?, note}` → 201 store; one per date (409). `DELETE …/holidays/{holidayId}`. Audited `store.holiday-add`, `store.holiday-remove` |
+| `POST /api/v1/admin/stores/{id}/images?alt=` (multipart `file`) | → 201 store. At most 4; image rules as product images, at least 600 px on the short side. `PUT …/images/{imageId}` `{alt}`, `DELETE …/images/{imageId}`. Audited `store.image-add`, `store.image-update`, `store.image-remove` |
+
+### Admin: support inbox (Phase 14): needs `support.manage`
+
+| Endpoint | Notes |
+|---|---|
+| `GET /api/v1/admin/support/tickets?status&category&priority&storeId&assigned&q&page&pageSize` | `status` ACTIVE (open and waiting) or one status; `assigned` me or none; `q` (≤ 100) matches number, subject, name or email. Most urgent first, then latest message. Rows `{number, subject, category, priority, status, customerName, email, guest, store?, assignee? {id, name}, createdAt, lastMessageAt}` |
+| `GET /api/v1/admin/support/counts` | `{open, waitingOnUs, waitingOnCustomer, resolved, closed}` |
+| `GET /api/v1/admin/support/tickets/{number}` | `{…row, customerId?, orderNumber?, resolvedAt?, messages [{…, internal}], history [{event, from?, to?, by?, at}], staff, stores, version}` |
+| `POST /api/v1/admin/support/tickets/{number}/messages` (multipart) | `data {message, internal}`. A reply is emailed and sets WAITING_ON_CUSTOMER (audited `support.reply`); an internal note is staff-only (audited `support.note`) |
+| `PUT /api/v1/admin/support/tickets/{number}` | `{status?, priority?, assignedTo? (0 removes), storeId? (0 removes), version}`; only changed fields count; stale version → 409. RESOLVED emails the customer. Audited `support.update` |
+| `GET /api/v1/admin/support/tickets/{number}/attachments/{id}` | The image, internal notes included |
+
 ### Admin: releases (Phase 13a): needs `product.manage`
 
 `AdminRelease {id, productId, productName, productStatus, brand, colourway, styleCode, image?, price, releaseAt, state (SCHEDULED, DELAYED, CANCELLED), status, purchaseLimit, membersOnly, earlyMinutes?, effectiveEarlyMinutes, note?, reminders, pairsOrdered, opened, version, method, entryOpensAt?, drawPhase?, drawnAt?, drawClosedAt?}`.

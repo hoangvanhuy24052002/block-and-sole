@@ -84,6 +84,10 @@ const AdminGiftCardsPage = lazy(() => import('@/pages/admin/GiftCardsPage').then
 const AdminGiftCardDetail = lazy(() => import('@/pages/admin/GiftCardsPage').then((m) => ({ default: m.GiftCardDetailPage })));
 const AdminHomepagePage = lazy(() => import('@/pages/admin/HomepagePage').then((m) => ({ default: m.HomepagePage })));
 const AdminHelpContentPage = lazy(() => import('@/pages/admin/HelpContentPage').then((m) => ({ default: m.HelpContentPage })));
+const AdminStoresPage = lazy(() => import('@/pages/admin/StoresAdminPage').then((m) => ({ default: m.StoresAdminPage })));
+const AdminStoreEditor = lazy(() => import('@/pages/admin/StoresAdminPage').then((m) => ({ default: m.StoreEditorPage })));
+const AdminSupportPage = lazy(() => import('@/pages/admin/SupportInboxPage').then((m) => ({ default: m.SupportInboxPage })));
+const AdminSupportTicket = lazy(() => import('@/pages/admin/SupportInboxPage').then((m) => ({ default: m.SupportTicketAdminPage })));
 const AdminSettingsPage = lazy(() => import('@/pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const giftCards = () => import('@/pages/GiftCardPages');
 const GiftCardsPage = lazy(() => giftCards().then((m) => ({ default: m.GiftCardsPage })));
@@ -91,6 +95,18 @@ const GiftCardPurchasePage = lazy(() => giftCards().then((m) => ({ default: m.Gi
 const GiftCardBalancePage = lazy(() => giftCards().then((m) => ({ default: m.GiftCardBalancePage })));
 const FaqPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.FaqPage })));
 const PolicyPage = lazy(() => import('@/pages/HelpPages').then((m) => ({ default: m.PolicyPage })));
+const stores = () => import('@/pages/StorePages');
+const StoresPage = lazy(() => stores().then((m) => ({ default: m.StoresPage })));
+const StorePage = lazy(() => stores().then((m) => ({ default: m.StorePage })));
+const support = () => import('@/pages/SupportPages');
+const ContactPage = lazy(() => support().then((m) => ({ default: m.ContactPage })));
+const GuestTicketPage = lazy(() => support().then((m) => ({ default: m.GuestTicketPage })));
+const SupportTicketsPage = lazy(() => support().then((m) => ({ default: m.SupportTicketsPage })));
+const NewTicketPage = lazy(() => support().then((m) => ({ default: m.NewTicketPage })));
+const SupportTicketPage = lazy(() => support().then((m) => ({ default: m.SupportTicketPage })));
+const notificationPages = () => import('@/pages/account/NotificationPages');
+const NotificationsPage = lazy(() => notificationPages().then((m) => ({ default: m.NotificationsPage })));
+const NotificationSettingsPage = lazy(() => notificationPages().then((m) => ({ default: m.NotificationSettingsPage })));
 const TrackOrderPage = lazy(() => import('@/pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage })));
 
 // Developer reference: the condition is false in production builds, so the page is not bundled.
@@ -134,6 +150,8 @@ export const routes: RouteObject[] = [
           { path: 'orders/:number', element: <RequirePermission permission={ORDER_PAGE}><AdminOrderDetail /></RequirePermission> },
           { path: 'returns', element: <RequirePermission permission={RETURNS_PAGE}><AdminReturnsPage /></RequirePermission> },
           { path: 'returns/:number', element: <RequirePermission permission={RETURNS_PAGE}><AdminReturnDetail /></RequirePermission> },
+          { path: 'support', element: <RequirePermission permission="support.manage"><AdminSupportPage /></RequirePermission> },
+          { path: 'support/:number', element: <RequirePermission permission="support.manage"><AdminSupportTicket /></RequirePermission> },
           { path: 'pickups', element: <RequirePermission permission="pickup.manage"><AdminPickupsPage /></RequirePermission> },
           { path: 'customers', element: <RequirePermission permission="customer.manage"><AdminCustomersPage /></RequirePermission> },
           { path: 'customers/:id', element: <RequirePermission permission="customer.manage"><AdminCustomerDetail /></RequirePermission> },
@@ -155,6 +173,8 @@ export const routes: RouteObject[] = [
           { path: 'purchase-orders/new', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrderEditor /></RequirePermission> },
           { path: 'purchase-orders/:id', element: <RequirePermission permission="supplier.manage"><AdminPurchaseOrderEditor /></RequirePermission> },
           { path: 'suppliers', element: <RequirePermission permission="supplier.manage"><AdminSuppliersPage /></RequirePermission> },
+          { path: 'stores', element: <RequirePermission permission="warehouse.manage"><AdminStoresPage /></RequirePermission> },
+          { path: 'stores/:id', element: <RequirePermission permission="warehouse.manage"><AdminStoreEditor /></RequirePermission> },
           { path: 'locations', element: <RequirePermission permission="warehouse.manage"><AdminLocationsPage /></RequirePermission> },
           { path: 'coupons', element: <RequirePermission permission="pricing.manage"><AdminCouponsPage /></RequirePermission> },
           { path: 'coupons/new', element: <RequirePermission permission="pricing.manage"><AdminCouponEditor /></RequirePermission> },
@@ -204,7 +224,11 @@ export const routes: RouteObject[] = [
           { path: 'gift-cards', element: <GiftCardsPage /> },
           { path: 'gift-cards/balance', element: <GiftCardBalancePage /> },
           { path: 'gift-cards/purchase/:number', element: <GiftCardPurchasePage /> },
+          { path: 'stores', element: <StoresPage /> },
+          { path: 'stores/:slug', element: <StorePage /> },
           { path: 'help/faq', element: <FaqPage /> },
+          { path: 'help/contact', element: <ContactPage /> },
+          { path: 'help/contact/ticket', element: <GuestTicketPage /> },
           { path: 'help/:slug', element: <PolicyPage /> },
           { path: 'sign-in', element: <SignInPage /> },
           { path: 'sign-in/two-step', element: <TwoStepPage /> },
@@ -230,6 +254,11 @@ export const routes: RouteObject[] = [
               { path: 'returns/:returnNumber', element: <AccountReturnPage /> },
               { path: 'reviews', element: <MyReviewsPage /> },
               { path: 'rewards', element: <AccountRewardsPage /> },
+              { path: 'support', element: <SupportTicketsPage /> },
+              { path: 'support/new', element: <NewTicketPage /> },
+              { path: 'support/:number', element: <SupportTicketPage /> },
+              { path: 'notifications', element: <NotificationsPage /> },
+              { path: 'notifications/settings', element: <NotificationSettingsPage /> },
             ],
           },
           ...devRoutes,

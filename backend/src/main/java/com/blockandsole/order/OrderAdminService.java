@@ -8,6 +8,8 @@ import com.blockandsole.giftcard.GiftCardService;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.notification.InAppNotificationService;
+import com.blockandsole.notification.InAppNotificationService.Topic;
 import com.blockandsole.order.OrderAdminApi.Actions;
 import com.blockandsole.order.OrderAdminApi.CancelInput;
 import com.blockandsole.order.OrderAdminApi.Customer;
@@ -79,6 +81,7 @@ public class OrderAdminService {
     private final ShipmentService shipments;
     private final CarrierProvider carriers;
     private final OutboxService outbox;
+    private final InAppNotificationService notifications;
     private final MailSettings mail;
     private final AuditService audit;
     private final StaffScope scope;
@@ -87,7 +90,8 @@ public class OrderAdminService {
 
     OrderAdminService(JdbcClient jdbc, OrderService orders, ShipmentService shipments, CarrierProvider carriers,
                       OutboxService outbox, MailSettings mail, AuditService audit, StaffScope scope, Clock clock,
-                      GiftCardService giftCards) {
+                      GiftCardService giftCards, InAppNotificationService notifications) {
+        this.notifications = notifications;
         this.giftCards = giftCards;
         this.jdbc = jdbc;
         this.orders = orders;
@@ -270,7 +274,14 @@ public class OrderAdminService {
                 List.of("Good news: order " + h.number() + " is ready to collect at " + store.name() + ", " + store.city() + ".",
                         "Bring your order number. We'll check the name on the order before handing it over."),
                 "View your order", orderLink(h), "Questions? Just reply to this email."));
+        notifyOwner(h, "Order " + h.number() + " is ready for pickup",
+                "Collect it at " + store.name() + ", " + store.city() + ". Bring your order number.");
         return view;
+    }
+
+    /** The in-app copy of an order email for the order's account (D99). */
+    private void notifyOwner(Head h, String title, String body) {
+        notifications.notify(h.userId(), Topic.ORDER, title, body, "/account/orders/" + h.number());
     }
 
     /** The customer picked it up: READY_FOR_PICKUP to COLLECTED. Staff confirm they checked the name. */
@@ -362,6 +373,7 @@ public class OrderAdminService {
         outbox.enqueueEmail(h.email(), new EmailContent("Order " + h.number() + " has shipped",
                 "Hi " + h.firstName() + ",", paragraphs, link == null ? "View your order" : "Track your package",
                 link == null ? orderLink(h) : link, "Tracking can take a few hours to show the first scan."));
+        notifyOwner(h, "Order " + h.number() + " has shipped", paragraphs.get(0) + " " + carrier + " tracking number: " + tracking);
         log.info("Order {}: box {} shipped ({})", h.number(), shipmentId, complete ? "complete" : "partial");
         return view(head(number), a);
     }
@@ -395,6 +407,7 @@ public class OrderAdminService {
                         List.of("The carrier says order " + h.number() + " was delivered. Enjoy your new pair.",
                                 "If anything is missing or not right, reply to this email and we'll sort it out."),
                         "View your order", orderLink(h), null));
+                notifyOwner(h, "Order " + h.number() + " was delivered", "Enjoy your new pair.");
             }
         }
         audit.record(a.id(), new Change("order.shipment", "order", h.number(),
@@ -461,6 +474,7 @@ public class OrderAdminService {
                         done.cardPart().signum() > 0 ? "Card refunds can take 5 to 10 business days to appear on your statement."
                                 : "The amount is back on your gift card now."),
                 "View your order", orderLink(h), "Questions? Just reply to this email."));
+        notifyOwner(h, "Refund on order " + h.number(), "We've refunded " + OrderService.money(amount) + ".");
         return view(head(number), a);
     }
 

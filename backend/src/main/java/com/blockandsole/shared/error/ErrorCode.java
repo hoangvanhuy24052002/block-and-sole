@@ -43,6 +43,8 @@ public enum ErrorCode {
     PURCHASE_LIMIT(HttpStatus.CONFLICT),
     /** A members-only release: needs a signed-in account with a confirmed email (D86). */
     MEMBERS_ONLY(HttpStatus.FORBIDDEN),
+    /** A closed support ticket takes no new messages; the customer opens a new one (D98). */
+    TICKET_CLOSED(HttpStatus.CONFLICT),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final HttpStatus status;

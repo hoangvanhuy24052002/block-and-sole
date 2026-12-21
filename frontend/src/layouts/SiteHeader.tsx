@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, ChevronRight, Menu, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, MapPin, Menu, Search } from 'lucide-react';
 import { Wordmark } from '@/components/brand/Logo';
 import { Dialog } from '@/components/ui/Dialog';
 import { Skeleton } from '@/components/ui/States';
@@ -12,6 +12,7 @@ import type { BrandLink, NavDepartment } from '@/features/catalog/types';
 import { SearchBox } from '@/features/search/SearchBox';
 import { AccountMenu } from '@/features/auth/AccountMenu';
 import { BagLink } from '@/features/cart/BagLink';
+import { NotificationBell } from '@/features/notifications/NotificationBell';
 
 /** Thin bar above the header. Text is managed in admin; an empty value hides it. */
 export function AnnouncementBar() {
@@ -115,7 +116,13 @@ export function SiteHeader() {
             <Wordmark tone="light" className={cn('w-auto transition-[height] duration-200', scrolled ? 'h-3 sm:h-3.5' : 'h-3 sm:h-4 lg:h-5')} />
           </Link>
           <div className="flex items-center justify-end sm:gap-1">
+            <Link to="/stores" aria-label={t('stores.headerLink')}
+              className="hidden h-10 items-center gap-2 rounded-control px-1.5 text-sm font-semibold text-paper hover:bg-ink sm:inline-flex sm:px-2">
+              <MapPin className="size-5" aria-hidden="true" />
+              <span className="hidden xl:inline">{t('stores.headerLink')}</span>
+            </Link>
             <AccountMenu />
+            <NotificationBell />
             <BagLink />
           </div>
         </div>
@@ -348,6 +355,12 @@ function MobileMenu() {
           )}
         </li>
       ))}
+      <li>
+        <Link to="/stores" className="flex items-center gap-2 py-3 text-base font-semibold uppercase tracking-wide">
+          <MapPin aria-hidden="true" className="size-4" />
+          {t('stores.headerLink')}
+        </Link>
+      </li>
     </ul>
   );
 }

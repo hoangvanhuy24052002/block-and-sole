@@ -72,6 +72,8 @@ function AccountFrame() {
     { to: '/account/orders', label: t('account.nav.orders'), end: false },
     ...(user?.permissions.includes('rewards.use') ? [{ to: '/account/rewards', label: t('account.nav.rewards'), end: false }] : []),
     ...(user?.permissions.includes('returns.request') ? [{ to: '/account/returns', label: t('account.nav.returns'), end: false }] : []),
+    ...(user?.permissions.includes('support.use') ? [{ to: '/account/support', label: t('account.nav.support'), end: false }] : []),
+    ...(user?.permissions.includes('account.manage') ? [{ to: '/account/notifications', label: t('account.nav.notifications'), end: false }] : []),
     { to: '/account/addresses', label: t('account.nav.addresses'), end: false },
     ...(user?.permissions.includes('wishlist.manage')
       ? [
@@ -86,8 +88,8 @@ function AccountFrame() {
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8 lg:py-12">
       <p className="text-sm font-semibold uppercase tracking-wide text-steel">{t('account.title')}</p>
       {user && !user.emailVerified && <VerifyBanner email={user.email} />}
-      <div className="mt-6 grid gap-8 lg:grid-cols-[14rem_1fr] lg:gap-12">
-        <nav aria-label={t('account.navLabel')}>
+      <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-12">
+        <nav aria-label={t('account.navLabel')} className="min-w-0">
           <ul className="flex gap-1 overflow-x-auto border-b border-line lg:flex-col lg:border-b-0">
             {sections.map((s) => (
               <li key={s.to}>

@@ -64,6 +64,9 @@ With the `dev` profile the backend seeds a demo catalogue on start (`SEED_ENABLE
 - To regenerate the catalogue JSON, manifest and prompts after editing `seed/catalogue.ts`: `node seed/build.ts`.
 - Check every stored image is present and readable: `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--app.verify-images=true` (exits 1 on problems).
 - Uploaded images are stored under `backend/data/media` (git-ignored). Files of deleted photos are removed by an hourly job after `app.storage.deleted-image-grace` (default `PT24H`); brand logos need at least `app.storage.logo-min-short-side` px (default 200). Set `STORAGE_PROVIDER=CLOUDINARY` and `CLOUDINARY_URL` to use Cloudinary instead.
+- Support ticket images are private: they are stored under `backend/data/private/support` (`SUPPORT_FILES_ROOT`, git-ignored; the Docker image uses the `private-files` volume) on local disk even when Cloudinary is used, and only the API serves them to the ticket owner and staff. Back this folder up with the database.
+- The store locator needs no map key: each store has a Directions link that opens the visitor's own map app. Store details, hours, holiday hours and photos are edited in Admin → Inventory → Stores (dev seed: Queen Street West, Toronto, and Granville Street, Vancouver).
+- Support and notification jobs run hourly with the other jobs (`app.jobs.enabled`): resolved tickets close after 14 days, in-app notifications older than 90 days are removed.
 - Low stock: a size counts as low at or below `inventory.low-stock-threshold` units available (default 5). Change it with `docker compose exec postgres psql -U blockandsole -c "UPDATE setting SET value = '8' WHERE setting_key = 'inventory.low-stock-threshold'"` until the Settings screen arrives (Phase 10).
 
 ## Demo promo codes (local only)

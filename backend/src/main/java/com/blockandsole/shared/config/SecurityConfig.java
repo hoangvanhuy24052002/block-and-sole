@@ -101,7 +101,10 @@ public class SecurityConfig {
                                 "/api/v1/products/*/availability", "/api/v1/products/*/reviews", "/api/v1/products/*/release",
                                 "/api/v1/releases", "/api/v1/search", "/api/v1/search/*",
                                 "/api/v1/content/home", "/api/v1/content/faq", "/api/v1/content/footer",
-                                "/api/v1/content/pages/*", "/api/v1/rewards/program").permitAll()
+                                "/api/v1/content/pages/*", "/api/v1/rewards/program", "/api/v1/stores", "/api/v1/stores/*",
+                                "/api/v1/stores/*/stock", "/api/v1/support/contact-options").permitAll()
+                        // The contact form works for guests; a signed-in customer's ticket goes to their account (D94).
+                        .requestMatchers(HttpMethod.POST, "/api/v1/support/contact", "/api/v1/support/guest/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         // The bag works for guests too; the service picks the account bag or the cookie bag.
                         .requestMatchers("/api/v1/cart", "/api/v1/cart/**", "/api/v1/checkout", "/api/v1/checkout/**",

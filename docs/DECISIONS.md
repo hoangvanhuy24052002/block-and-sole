@@ -447,3 +447,32 @@ Departments and their sub-categories. The storefront's navigation and addresses 
 ## D91. Draw audit trail for staff (Phase 13b)
 - `draw_event` is append-only (an update trigger refuses changes): ENTERED, CHANGED, WITHDRAWN, DRAWN, WON, WAITLISTED, OFFERED, PURCHASED, EXPIRED, NOT_SELECTED, CLOSED with time, detail and the staff member for a manual run. A manual run is also audited as `release.draw`.
 - Admin → Releases shows the method and draw stage; the draw drawer lists entries and results per size and the trail (entrants as first name and initial). There is no control to choose, add or remove a winner.
+
+## D92. Phase 14 built as one phase (owner's choice)
+Store locator, support tickets, in-app notifications and notification preferences are built and tested together, then reported once (the 14a/14b split was offered and declined).
+
+## D93. Store locator without a map provider (Phase 14)
+- Owner's choice: list only. Stores are searched by city, province or postal code (the first three characters of a Canadian postal code, the forward sortation area, match stores in that area; otherwise the city list is shown). Each store has a "Directions" link that opens its address in the visitor's own map app (a plain maps URL with the address; nothing is loaded from a map provider on our pages).
+- The map sits behind a `StoreMap` interface on the frontend with one implementation that renders nothing; a provider can be added later with a key, and the list stays fully usable without one.
+- Hours are shown in each store's own time zone; a holiday-hours entry for a date wins over the weekly hours.
+
+## D94. Who can open support tickets (Phase 14)
+- Owner's choice: signed-in customers from their account, and guests through the contact form. A guest ticket is tied to the email given; the guest gets a private link (a random token in the URL fragment, only its SHA-256 stored, like D28) that opens that ticket only, and every reply is emailed. A guest link never shows another ticket. If a signed-in customer uses the contact form the ticket goes to their account.
+
+## D95. Support attachments: images only, private (Phase 14)
+- Owner's choice: JPG, PNG and WebP, checked by contents (not the extension, no SVG), up to 3 files of 5 MB per message, location metadata removed by re-encoding. Files are stored in private storage (never on a public URL) and served only through the API to the ticket owner (or the guest link holder) and to staff with `support.manage`.
+
+## D96. Ticket categories and priority (Phase 14)
+- Owner's choice: fixed categories Order, Payment, Shipping, Returns and exchanges, Product and sizing, Account, Other. Priority (Low, Normal, High, Urgent) is set by staff; each category gives a starting priority (Payment High; Order, Shipping, Returns and exchanges Normal; Product and sizing, Account, Other Low). Customers do not choose priority.
+
+## D97. Who handles tickets (Phase 14)
+- Owner's choice: staff with `support.manage` answer tickets. STAFF and ADMIN already had it (V4); V20 adds ORDER_MANAGER. Customers have `support.use`. Everyone with `support.manage` sees every ticket (store staff included); the inbox can filter by store (a ticket is tied to a store when it is about a pickup order or the customer picks one). Staff can assign a ticket to a staff member. Every staff change is audited.
+
+## D98. Ticket statuses (Phase 14)
+- Owner's choice: OPEN → WAITING_ON_CUSTOMER (after a staff reply) → WAITING_ON_US (after a customer reply) → RESOLVED → CLOSED. A resolved ticket closes by itself after 14 days; a customer reply to a resolved ticket reopens it (WAITING_ON_US). A closed ticket takes no new messages; the customer opens a new one. Every change is in the ticket history.
+
+## D99. In-app notifications (Phase 14)
+- Owner's choice: a bell in the header for signed-in customers with order updates, ticket replies, release reminders and draw results; read and unread; kept 90 days (removed by the hourly support job). They are created next to the matching service emails, never instead of them.
+
+## D100. Notification preferences (Phase 14, moves this item out of D30)
+- Owner's choice: an account page (`/account/notifications/settings`) with an in-app switch for each topic (orders, support tickets, release reminders, draw results) and an email switch where the email is optional. Only release reminders (Notify me, early access, back in stock) are optional emails. Account, security, order, payment, support and draw emails are always sent: a draw email can carry a pay-by deadline, and a support reply is the answer the customer asked for. Download my data and delete account stay in Phase 16 (D30).

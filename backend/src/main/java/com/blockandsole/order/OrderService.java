@@ -6,6 +6,8 @@ import com.blockandsole.inventory.StockService;
 import com.blockandsole.notification.EmailContent;
 import com.blockandsole.notification.MailSettings;
 import com.blockandsole.notification.OutboxService;
+import com.blockandsole.notification.InAppNotificationService;
+import com.blockandsole.notification.InAppNotificationService.Topic;
 import com.blockandsole.order.OrderApi.HistoryView;
 import com.blockandsole.order.OrderApi.ItemView;
 import com.blockandsole.order.OrderApi.NewLine;
@@ -69,6 +71,7 @@ public class OrderService {
     private final StockService stock;
     private final CouponService coupons;
     private final OutboxService outbox;
+    private final InAppNotificationService notifications;
     private final MailSettings mail;
     private final CartService carts;
     private final TransactionTemplate tx;
@@ -85,7 +88,8 @@ public class OrderService {
     OrderService(JdbcClient jdbc, StockService stock, CouponService coupons, OutboxService outbox, MailSettings mail,
                  CartService carts, TransactionTemplate tx, Clock clock, ShipmentService shipments,
                  GiftCardService giftCards, RewardsService rewards, com.blockandsole.release.ReleaseService releases,
-                 com.blockandsole.release.DrawService draws) {
+                 com.blockandsole.release.DrawService draws, InAppNotificationService notifications) {
+        this.notifications = notifications;
         this.releases = releases;
         this.draws = draws;
         this.giftCards = giftCards;
@@ -303,6 +307,8 @@ public class OrderService {
                     List.of("Your payment for order " + order.number() + " arrived after the order was cancelled.",
                             "We have refunded " + money(back) + " in full to your payment method. It can take 5 to 10 business days to appear."),
                     "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
+            notifyOwner(order, "Order " + order.number() + " refunded",
+                    "Your payment arrived after the order was cancelled, so we refunded " + money(back) + " in full.");
             return true;
         });
         if (Boolean.TRUE.equals(settled)) {
@@ -346,6 +352,8 @@ public class OrderService {
                                 "We have cancelled the order and refunded " + money(back)
                                         + " in full to your payment method. It can take 5 to 10 business days to appear."),
                         "Keep shopping", mail.link("/"), "Questions? Just reply to this email."));
+                notifyOwner(order, "Order " + order.number() + " refunded",
+                        "Your payment arrived late and some items sold out, so we cancelled the order and refunded " + money(back) + ".");
             });
             log.info("Order {} refunded: paid after expiry and out of stock", orderId);
         }
@@ -460,6 +468,7 @@ public class OrderService {
         outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " cancelled",
                 "Hi " + order.firstName() + ",", paragraphs, "Keep shopping", mail.link("/"),
                 "Questions? Just reply to this email."));
+        notifyOwner(order, "Order " + order.number() + " cancelled", paragraphs.get(0));
         log.info("Order {} cancelled by {}", order.number(), staffReason == null ? "the customer" : "staff");
     }
 
@@ -727,14 +736,22 @@ public class OrderService {
                     "Hi " + order.firstName() + ",", paragraphs, "View your order",
                     mail.link(orderUserId(orderId) == null ? "/track-order" : "/account/orders/" + order.number()),
                     "Questions? Just reply to this email."));
+            notifyOwner(order, "Part of order " + order.number() + " was cancelled", "Reason: " + reason);
         }
         log.info("Order {}: {} unit(s) cancelled", order.number(), cancelling);
         return refund == null ? BigDecimal.ZERO.setScale(2) : refund.amount();
     }
 
+    /** The in-app copy of an order email for the order's account (D99); guests get email only. */
+    private void notifyOwner(OrderRow order, String title, String body) {
+        notifications.notify(orderUserId(order.id()), Topic.ORDER, title, body, "/account/orders/" + order.number());
+    }
+
+    /** The order's account, or null for a guest order (single() refuses a null row value, so read it as a list). */
     private Long orderUserId(long orderId) {
         return jdbc.sql("SELECT user_id FROM customer_order WHERE id = :o").param("o", orderId)
-                .query((rs, n) -> (Long) rs.getObject(1)).single();
+                .query((rs, n) -> rs.getObject(1, Long.class)).list().stream().filter(java.util.Objects::nonNull)
+                .findFirst().orElse(null);
     }
 
     /** The return this order replaces pairs for, if it is an exchange replacement. */
@@ -848,6 +865,13 @@ public class OrderService {
     public Optional<Long> userOrderId(String orderNumber, long userId) {
         return jdbc.sql("SELECT id FROM customer_order WHERE order_number = :n AND user_id = :u")
                 .param("n", orderNumber).param("u", userId).query(Long.class).optional();
+    }
+
+    /** The pickup store of an order, or empty for delivered orders. */
+    @Transactional(readOnly = true)
+    public Optional<Long> pickupLocation(long orderId) {
+        return jdbc.sql("SELECT pickup_location_id FROM customer_order WHERE id = :o AND pickup_location_id IS NOT NULL")
+                .param("o", orderId).query(Long.class).optional();
     }
 
     /** Guest order lookup: the order number and the email it was placed with must both match. */
@@ -1079,6 +1103,9 @@ public class OrderService {
         outbox.enqueueEmail(order.email(), new EmailContent("Order " + order.number() + " confirmed",
                 "Hi " + order.firstName() + ",", paragraphs, "View your order",
                 mail.link("/checkout/confirmation/" + order.number()), "Questions? Just reply to this email."));
+        notifyOwner(order, "Order " + order.number() + " confirmed", "PICKUP".equals(order.deliveryMethod())
+                ? "We've received your payment. We'll let you know when it's ready to collect."
+                : "We've received your payment. We'll let you know when it ships.");
         log.info("Order {} confirmed", order.number());
     }
 

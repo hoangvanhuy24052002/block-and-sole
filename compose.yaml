@@ -51,10 +51,12 @@ services:
       MAIL_PORT: 1025
       COOKIE_SECURE: "false"
       MEDIA_ROOT: /data/media
+      SUPPORT_FILES_ROOT: /data/private/support
       SEED_IMAGES_DIR: /seed-images
       APP_PUBLIC_URL: http://localhost:${APP_PORT:-8088}
     volumes:
       - media:/data/media
+      - private-files:/data/private
       - ./seed-images:/seed-images:ro
     depends_on:
       postgres: { condition: service_healthy }
@@ -72,3 +74,4 @@ services:
 volumes:
   postgres-data:
   media:
+  private-files:
