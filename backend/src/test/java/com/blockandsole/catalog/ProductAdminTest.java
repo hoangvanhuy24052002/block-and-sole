@@ -59,6 +59,7 @@ class ProductAdminTest {
     @Autowired ColourwayAdminService colourAdmin;
     @Autowired ImageCleanupJob cleanup;
     @Autowired StorageService storage;
+    @Autowired com.blockandsole.inventory.StockService stock;
 
     Browser admin;
     long adminId;
@@ -187,8 +188,8 @@ class ProductAdminTest {
         long size9 = variants.get(0).get("id").asLong();
         long size10 = variants.get(2).get("id").asLong();
         p = read(send(put("/api/v1/admin/colourways/" + colour + "/stock"),
-                "{\"locationId\":" + location + ",\"quantities\":[{\"variantId\":" + size9 + ",\"onHand\":4},{\"variantId\":"
-                        + size10 + ",\"onHand\":0}]}").andExpect(status().isOk()));
+                "{\"locationId\":" + location + ",\"quantities\":[{\"variantId\":" + size9 + ",\"onHand\":4,\"seenOnHand\":0},{\"variantId\":"
+                        + size10 + ",\"onHand\":0,\"seenOnHand\":0}]}").andExpect(status().isOk()));
         assertThat(p.at("/colourways/0/variants/0/stock/0/onHand").asInt()).isEqualTo(4);
         assertThat(jdbc.sql("SELECT reason || ':' || on_hand_change || ':' || user_id FROM stock_movement WHERE variant_id = :v")
                 .param("v", size9).query(String.class).list()).containsExactly("OPENING_BALANCE:4:" + adminId);
@@ -539,5 +540,37 @@ class ProductAdminTest {
         assertThat(brand.hasNonNull("logo")).isFalse();
         assertThat(audits("brand.logo", brandId)).isEqualTo(1);
         assertThat(audits("brand.logo-remove", brandId)).isEqualTo(1);
+    }
+
+    @Test
+    void savingStockThatWasSoldMeanwhileIsRefusedInsteadOfBringingPairsBack() throws Exception {
+        long product = fx.product(unique("st"), "Stock Runner", brandId, "MEN", categoryId, "x");
+        long colour = fx.colourway(product, "Cloud", "white", "120.00", null, 0);
+        fx.sizes(colour, 0, 3, 5);
+        List<Long> sizes = jdbc.sql("SELECT id FROM product_variant WHERE colourway_id = :c ORDER BY size_sort")
+                .param("c", colour).query(Long.class).list();
+        long sold = sizes.get(1);
+        long other = sizes.get(2);
+        // The editor is open with 3 and 5 on screen; then one pair of the first is sold.
+        String order = unique("sale");
+        stock.reserve(sold, 1, order);
+        stock.consume(order);
+        String body = "{\"locationId\":" + location() + ",\"quantities\":[{\"variantId\":" + other + ",\"onHand\":9,\"seenOnHand\":5},"
+                + "{\"variantId\":" + sold + ",\"onHand\":4,\"seenOnHand\":3}]}";
+        send(put("/api/v1/admin/colourways/" + colour + "/stock"), body).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STALE_VERSION"));
+        String onHand = "SELECT on_hand FROM inventory WHERE variant_id = :v";
+        assertThat(jdbc.sql(onHand).param("v", sold).query(Integer.class).single()).isEqualTo(2);
+        assertThat(jdbc.sql(onHand).param("v", other).query(Integer.class).single()).as("all or nothing").isEqualTo(5);
+
+        // With the number that is there now, it saves, and the history has the difference.
+        send(put("/api/v1/admin/colourways/" + colour + "/stock"), body.replace("\"seenOnHand\":3", "\"seenOnHand\":2"))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql(onHand).param("v", sold).query(Integer.class).single()).isEqualTo(4);
+        assertThat(jdbc.sql("SELECT on_hand_change FROM stock_movement WHERE variant_id = :v AND reason = 'ADJUSTMENT'")
+                .param("v", sold).query(Integer.class).single()).isEqualTo(2);
+        // An old page that does not say what it saw cannot save.
+        send(put("/api/v1/admin/colourways/" + colour + "/stock"), "{\"locationId\":" + location()
+                + ",\"quantities\":[{\"variantId\":" + sold + ",\"onHand\":7}]}").andExpect(status().isBadRequest());
     }
 }

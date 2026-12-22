@@ -632,7 +632,8 @@
         "SIGN_IN_REQUIRED": "Connectez-vous pour utiliser ce code.",
         "LIMIT_REACHED": "Vous avez déjà utilisé ce code.",
         "BETTER_OFFER": "Votre sac profite déjà d’une meilleure offre non cumulable avec ce code.",
-        "LEVEL_REQUIRED": "Ce code est réservé à un niveau Récompenses Block & Sole plus élevé."
+        "LEVEL_REQUIRED": "Ce code est réservé à un niveau Récompenses Block & Sole plus élevé.",
+        "NOT_FIRST_ORDER": "Ce code est réservé à votre première commande."
       }
     },
     "checkout": "Passer à la caisse",

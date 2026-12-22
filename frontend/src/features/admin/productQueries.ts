@@ -90,7 +90,7 @@ export type ProductAction =
   | { kind: 'sizes'; colourwayId: number; sizeSystem: string; from: string; to: string; width: Width; weightGrams: number | null }
   | { kind: 'updateVariant'; id: number; barcode: string; weightGrams: number | null; active: boolean; version: number }
   | { kind: 'deleteVariant'; id: number; version: number }
-  | { kind: 'stock'; colourwayId: number; locationId: number; quantities: Array<{ variantId: number; onHand: number }> }
+  | { kind: 'stock'; colourwayId: number; locationId: number; quantities: Array<{ variantId: number; onHand: number; seenOnHand: number }> }
   | { kind: 'updateImage'; id: number; imageType: ImageType; altText: string; source: string; licence: string; credit: string;
       illustrative: boolean; version: number }
   | { kind: 'primary'; id: number }
@@ -144,6 +144,12 @@ function run(action: ProductAction): Promise<AdminProduct> {
 export function useProductAction() {
   const done = useProductResult();
   return useMutation({ mutationFn: run, onSuccess: done });
+}
+
+/** Loads the product again, for when something else changed it while it was open. */
+export function useReloadProduct(id: number) {
+  const client = useQueryClient();
+  return () => client.refetchQueries({ queryKey: productKey(id), exact: true });
 }
 
 export function useDeleteProduct() {

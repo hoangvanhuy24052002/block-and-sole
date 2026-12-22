@@ -34,11 +34,11 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 
 **Prices and stock**
 - [x] **I16** Refunds to a replaced gift card go to the disabled card
-- [ ] **I17** A promotion can raise the total
-- [ ] **I18** "First order only" coupons work for returning customers
-- [ ] **I19** Checkout fails when a free item is last in the bag
-- [ ] **I20** The product editor's stock step overwrites sales
-- [ ] **I21** Shoes from a brand that was turned off can still be bought
+- [x] **I17** A promotion can raise the total
+- [x] **I18** "First order only" coupons work for returning customers
+- [x] **I19** Checkout fails when a free item is last in the bag
+- [x] **I20** The product editor's stock step overwrites sales
+- [x] **I21** Shoes from a brand that was turned off can still be bought
 
 **Quick protection**
 - [ ] **I43** Double-clicking Schedule on a new campaign sends it twice

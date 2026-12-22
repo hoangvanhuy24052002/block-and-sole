@@ -592,6 +592,7 @@
     "online": "ships online orders",
     "noPermission": "Your role cannot change stock. Someone with stock permission can fill this step in.",
     "needSizes": "Add sizes first.",
+    "changedMeanwhile": "Stock changed while you were editing, for example because a pair was sold. Nothing was saved. Check the numbers now shown and enter your change again.",
     "reserved_one": "{{count}} reserved",
     "reserved_other": "{{count}} reserved",
     "save_one": "Save {{count}} change",

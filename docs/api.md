@@ -224,7 +224,7 @@ Line: `{id, sku, size, sizeSystem, width, slug?, name, brand, colourway, styleCo
 
 Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not started, used up, sign in needed, already used, not for these items, minimum spend, more items needed, empty bag); 429 after 10 tries in 10 minutes; 400 `VALIDATION_FAILED` for an unknown province or delivery method.
 
-`CartView` also has `coupon?`, `discount`, `shipping` (standard delivery), `shippingDiscount`, `freeShippingRemaining` and `estimatedTotal` (before tax). `coupon`: `{code, description, problem?, amount?}`; `problem` is one of `NOT_ELIGIBLE`, `MIN_SPEND` (`amount` to spend), `NEEDS_MORE_ITEMS` (`amount` items), `EXPIRED`, `NOT_STARTED`, `INACTIVE`, `USED_UP`, `SIGN_IN_REQUIRED`, `LIMIT_REACHED`.
+`CartView` also has `coupon?`, `discount`, `shipping` (standard delivery), `shippingDiscount`, `freeShippingRemaining` and `estimatedTotal` (before tax). `coupon`: `{code, description, problem?, amount?}`; `problem` is one of `NOT_ELIGIBLE`, `MIN_SPEND` (`amount` to spend), `NEEDS_MORE_ITEMS` (`amount` items), `EXPIRED`, `NOT_STARTED`, `INACTIVE`, `USED_UP`, `SIGN_IN_REQUIRED`, `LEVEL_REQUIRED`, `NOT_FIRST_ORDER` (a paid order exists for this account or email), `LIMIT_REACHED`, `BETTER_OFFER`.
 
 `EstimateView`: `{province, delivery, subtotal, discount, shipping, shippingDiscount, taxes: [{type, rate, amount}], tax, total, freeShippingRemaining}`; `rate` is a fraction (0.09975 is 9.975%).
 
@@ -306,7 +306,7 @@ Every change below answers with the whole `AdminProduct` and writes an audit ent
 | `PUT /api/v1/admin/colourways/{id}`, `DELETE …` (body `{version}`) | changing a saved price needs `pricing.manage` (403); `costPrice` is kept unless the caller has `cost.view`; delete → 409 `IN_USE` if a size has stock history or orders |
 | `POST /api/v1/admin/colourways/{id}/sizes` | `{sizeSystem, from, to, width, weightGrams?}` adds every missing size in the range with SKU `STYLE-SIZE[-N\|-W\|-XW]`; 409 if none is new |
 | `PUT /api/v1/admin/variants/{id}`, `DELETE …` | `{barcode? (8–14 digits, unique), weightGrams?, active, version}` / `{version}` |
-| `PUT /api/v1/admin/colourways/{id}/stock` | also needs `stock.manage`; `{locationId, quantities: [{variantId, onHand}]}`; below reserved → 400; writes stock movements |
+| `PUT /api/v1/admin/colourways/{id}/stock` | also needs `stock.manage`; `{locationId, quantities: [{variantId, onHand, seenOnHand}]}`; `seenOnHand` is the number that was on screen, and if a size has another number now → 409 `STALE_VERSION`, nothing saved; below reserved → 400; writes stock movements |
 | `GET /api/v1/admin/size-systems`, `GET /api/v1/admin/locations` | lookups for the editor |
 | `POST /api/v1/admin/colourways/{id}/images` | multipart `file` (+ optional `imageType`) → 201; checked by `ImageInspector` (422 `IMAGE_REJECTED`); 12 per colour (409 `LIMIT_REACHED`); the first photo becomes primary |
 | `PUT /api/v1/admin/images/{id}` | `{imageType, altText?, source?, licence?, credit?, illustrative, version}` |

@@ -56,7 +56,7 @@ public class CouponService {
         }
     }
 
-    /** A coupon and, when it cannot be used now, why: INACTIVE, NOT_STARTED, EXPIRED, USED_UP, SIGN_IN_REQUIRED, LEVEL_REQUIRED, LIMIT_REACHED. */
+    /** A coupon and, when it cannot be used now, why: INACTIVE, NOT_STARTED, EXPIRED, USED_UP, SIGN_IN_REQUIRED, LEVEL_REQUIRED, NOT_FIRST_ORDER, LIMIT_REACHED. */
     public record CouponCheck(CouponRule rule, String problem) {
     }
 
@@ -121,6 +121,8 @@ public class CouponService {
     public void claimAgain(String reference) {
         record Use(long id, long couponId, Long userId, String emailHash) {
         }
+        record Limits(int perCustomer, boolean firstOrderOnly) {
+        }
         Optional<Use> released = jdbc.sql("""
                         SELECT id, coupon_id, user_id, email_hash FROM coupon_redemption
                         WHERE reference = :r AND status = 'RELEASED' FOR UPDATE
@@ -134,15 +136,22 @@ public class CouponService {
         }
         Use use = released.get();
         // Locks the coupon's row, so another checkout by the same customer waits here.
-        Integer perCustomer = jdbc.sql("""
+        Limits limits = jdbc.sql("""
                         UPDATE coupon SET times_used = times_used + 1, updated_at = now()
                         WHERE id = :id AND (total_limit IS NULL OR times_used < total_limit)
-                        RETURNING COALESCE(per_customer_limit, 0)
+                        RETURNING CASE WHEN first_order_only THEN 1 ELSE COALESCE(per_customer_limit, 0) END, first_order_only
                         """)
-                .param("id", use.couponId()).query(Integer.class).optional()
+                .param("id", use.couponId()).query((rs, n) -> new Limits(rs.getInt(1), rs.getBoolean(2))).optional()
                 .orElseThrow(() -> rejected("USED_UP"));
-        if (perCustomer > 0 && usesBy(use.couponId(), use.emailHash(), use.userId()) >= perCustomer) {
+        if (limits.perCustomer() > 0 && usesBy(use.couponId(), use.emailHash(), use.userId()) >= limits.perCustomer()) {
             throw rejected("LIMIT_REACHED");
+        }
+        if (limits.firstOrderOnly()) {
+            String email = jdbc.sql("SELECT email FROM customer_order WHERE order_number = :r").param("r", reference)
+                    .query(String.class).optional().orElse(null);
+            if (hasOrdered(use.userId(), email)) {
+                throw rejected("NOT_FIRST_ORDER");
+            }
         }
         jdbc.sql("UPDATE coupon_redemption SET status = 'CLAIMED', updated_at = now() WHERE id = :id")
                 .param("id", use.id()).update();
@@ -156,6 +165,22 @@ public class CouponService {
                         """)
                 .param("id", couponId).param("hash", emailHash).param("user", userId == null ? -1L : userId)
                 .query(Integer.class).single();
+    }
+
+    /**
+     * An earlier paid order by this account or to this email, also as a guest. Orders cancelled before they shipped
+     * don't count, and nor does the order being placed, which is not paid yet.
+     */
+    private boolean hasOrdered(Long userId, String email) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM customer_order
+                        WHERE paid_at IS NOT NULL AND status NOT IN ('AWAITING_PAYMENT', 'EXPIRED', 'CANCELLED')
+                          AND (user_id = :user OR lower(email) = :email
+                               OR lower(email) = (SELECT lower(u.email) FROM app_user u WHERE u.id = :user)))
+                        """)
+                .param("user", userId == null ? -1L : userId)
+                .param("email", email == null ? "" : email.trim().toLowerCase(Locale.ROOT))
+                .query(Boolean.class).single();
     }
 
     /** The checkout was paid: the use is final. */
@@ -202,9 +227,14 @@ public class CouponService {
         if (row.minLevel() != null && rewards.member(customer.userId()).rank() < RewardsService.Level.valueOf(row.minLevel()).ordinal()) {
             return "LEVEL_REQUIRED";
         }
-        if (row.perCustomerLimit() != null && (customer.userId() != null || customer.email() != null)) {
+        if (row.firstOrderOnly() && hasOrdered(customer.userId(), customer.email())) {
+            return "NOT_FIRST_ORDER";
+        }
+        // Someone has only one first order, whatever limit the code has.
+        Integer limit = row.firstOrderOnly() ? Integer.valueOf(1) : row.perCustomerLimit();
+        if (limit != null && (customer.userId() != null || customer.email() != null)) {
             int used = usesBy(row.id(), customer.email() == null ? "" : emailHash(customer.email()), customer.userId());
-            if (used >= row.perCustomerLimit()) {
+            if (used >= limit) {
                 return "LIMIT_REACHED";
             }
         }
@@ -277,6 +307,7 @@ public class CouponService {
             case "SIGN_IN_REQUIRED" -> "Sign in to use this code.";
             case "LIMIT_REACHED" -> "You've already used this code.";
             case "LEVEL_REQUIRED" -> "This code is for a higher Block & Sole Rewards level.";
+            case "NOT_FIRST_ORDER" -> "This code is for your first order.";
             case "NOT_ELIGIBLE" -> "This code doesn't apply to the items in your bag.";
             case "MIN_SPEND" -> "Your bag doesn't reach this code's minimum spend yet.";
             case "NEEDS_MORE_ITEMS" -> "Add more eligible items to use this code.";

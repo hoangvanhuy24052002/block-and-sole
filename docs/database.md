@@ -57,7 +57,7 @@ erDiagram
     }
 ```
 
-Also: `size_chart` (US to UK, EU, cm), `search_query_stat` (popular searches), views `variant_online_availability` and `colourway_listing` (current price, discount, available units, primary image).
+Also: `size_chart` (US to UK, EU, cm), `search_query_stat` (popular searches), views `variant_online_availability` and `colourway_listing` (active colours of active brands: current price, discount, available units, primary image).
 
 ## Accounts (Phase 3a)
 
@@ -470,4 +470,5 @@ erDiagram
 | V25 `privacy_backups` | Privacy page sentence on backups in both languages, only in unedited, unreviewed text (D141) |
 | V26 `refund_lines_checkout_details` | `refund_item.amount`, `details_hash` on `checkout_request` and `gift_card_purchase`, `customer_order.replaced` (D143) |
 | V27 `late_payment_points` | An order's points can be spent once more when its payment arrives late (`ref` `late:<order id>`) (D144) |
+| V28 `listing_needs_active_brand` | `colourway_listing` leaves out colours whose brand is turned off, so they cannot be bought from a bag or wishlist (D145) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

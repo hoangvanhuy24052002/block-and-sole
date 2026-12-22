@@ -88,7 +88,7 @@ test('an empty shop is set up, sells its first shoe and survives a restart', asy
     const image = p.colourways[0]?.images[0];
     p = await api<Product>(page, 'PUT', `/images/${image?.id}`, { imageType: 'MAIN', altText: 'First Runner, side view', illustrative: false, version: image?.version });
     p = await api<Product>(page, 'PUT', `/colourways/${colour}/stock`, {
-      locationId: warehouse.id, quantities: p.colourways[0]?.variants.map((v) => ({ variantId: v.id, onHand: 5 })),
+      locationId: warehouse.id, quantities: p.colourways[0]?.variants.map((v) => ({ variantId: v.id, onHand: 5, seenOnHand: 0 })),
     });
     p = await api<Product>(page, 'POST', `/products/${p.id}/status`, { status: 'ACTIVE', version: p.version });
     slug = p.slug;

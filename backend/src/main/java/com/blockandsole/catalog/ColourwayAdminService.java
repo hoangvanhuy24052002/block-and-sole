@@ -9,6 +9,9 @@ import com.blockandsole.catalog.ProductAdminApi.StockQuantity;
 import com.blockandsole.catalog.ProductAdminApi.VariantInput;
 import com.blockandsole.catalog.ProductAdminService.Access;
 import com.blockandsole.catalog.ProductAdminSupport.ProductRef;
+import com.blockandsole.inventory.StockLedger;
+import com.blockandsole.inventory.StockLedger.BelowReservedException;
+import com.blockandsole.inventory.StockLedger.Movement;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
@@ -54,15 +57,17 @@ public class ColourwayAdminService {
     private final CatalogueCache cache;
     private final SearchTextIndexer indexer;
     private final ProductAdminSupport support;
+    private final StockLedger ledger;
     private final Clock clock;
 
     public ColourwayAdminService(JdbcClient jdbc, AuditService audit, CatalogueCache cache, SearchTextIndexer indexer,
-                                 ProductAdminSupport support, Clock clock) {
+                                 ProductAdminSupport support, StockLedger ledger, Clock clock) {
         this.jdbc = jdbc;
         this.audit = audit;
         this.cache = cache;
         this.indexer = indexer;
         this.support = support;
+        this.ledger = ledger;
         this.clock = clock;
     }
 
@@ -272,7 +277,8 @@ public class ColourwayAdminService {
     /**
      * Sets units on hand per size at one location (step 6). Each difference is written to the stock history:
      * the first stock of a size at a location as an opening balance, later changes as adjustments.
-     * Zero stock is allowed; the size then shows as sold out.
+     * Zero stock is allowed; the size then shows as sold out. Refused with {@code STALE_VERSION} when a size no
+     * longer has the stock the admin saw, so a sale or return made meanwhile is never overwritten (D145).
      */
     @Transactional
     public long setStock(long colourwayId, StockInput in, long actorId) {
@@ -288,44 +294,34 @@ public class ColourwayAdminService {
         Map<String, Integer> before = new LinkedHashMap<>();
         Map<String, Integer> after = new LinkedHashMap<>();
         List<FieldErrorDto> errors = new ArrayList<>();
-        Timestamp now = Timestamp.from(clock.instant());
-        for (int index = 0; index < in.quantities().size(); index++) {
+        // Always in variant order, like checkout, so the two can never wait for each other.
+        List<Integer> order = java.util.stream.IntStream.range(0, in.quantities().size()).boxed()
+                .sorted(java.util.Comparator.comparing(i -> in.quantities().get(i).variantId())).toList();
+        for (int index : order) {
             StockQuantity q = in.quantities().get(index);
             String sku = skus.get(q.variantId());
             if (sku == null) {
                 errors.add(new FieldErrorDto("quantities[" + index + "]", "NotFound", "This size does not belong to the colour."));
                 continue;
             }
-            var current = jdbc.sql("SELECT on_hand, reserved FROM inventory WHERE variant_id = :v AND location_id = :l FOR UPDATE")
-                    .param("v", q.variantId()).param("l", in.locationId())
-                    .query((rs, n) -> new int[] {rs.getInt(1), rs.getInt(2)}).optional();
-            int onHand = current.map(c -> c[0]).orElse(0);
-            int reserved = current.map(c -> c[1]).orElse(0);
-            if (q.onHand() < reserved) {
+            var current = ledger.lock(q.variantId(), in.locationId());
+            int onHand = current.map(row -> row[0]).orElse(0);
+            if (onHand != q.seenOnHand()) {
+                throw new ApiException(ErrorCode.STALE_VERSION, sku + ": stock is now " + onHand + ", not "
+                        + q.seenOnHand() + ". Reload the numbers and try again.");
+            }
+            try {
+                ledger.change(q.variantId(), in.locationId(), q.onHand() - onHand, Movement.of(
+                        current.isPresent() ? "ADJUSTMENT" : "OPENING_BALANCE", "admin-product-editor", actorId));
+            } catch (BelowReservedException e) {
                 errors.add(new FieldErrorDto("quantities[" + index + "]", "BelowReserved",
-                        sku + ": " + reserved + " unit(s) are reserved for customers' checkouts, so stock cannot go below that."));
+                        sku + ": " + e.reserved() + " unit(s) are reserved for customers' checkouts, so stock cannot go below that."));
                 continue;
             }
-            int change = q.onHand() - onHand;
-            if (change == 0) {
-                continue;
+            if (q.onHand() != onHand) {
+                before.put(sku, onHand);
+                after.put(sku, q.onHand());
             }
-            if (current.isPresent()) {
-                jdbc.sql("UPDATE inventory SET on_hand = :q, version = version + 1, updated_at = :now WHERE variant_id = :v AND location_id = :l")
-                        .param("q", q.onHand()).param("now", now).param("v", q.variantId()).param("l", in.locationId()).update();
-            } else {
-                jdbc.sql("INSERT INTO inventory (variant_id, location_id, on_hand, created_at, updated_at) VALUES (:v, :l, :q, :now, :now)")
-                        .param("v", q.variantId()).param("l", in.locationId()).param("q", q.onHand()).param("now", now).update();
-            }
-            jdbc.sql("""
-                            INSERT INTO stock_movement (variant_id, location_id, on_hand_change, reason, reference, user_id, created_at)
-                            VALUES (:v, :l, :change, :reason, 'admin-product-editor', :user, :now)
-                            """)
-                    .param("v", q.variantId()).param("l", in.locationId()).param("change", change)
-                    .param("reason", current.isPresent() ? "ADJUSTMENT" : "OPENING_BALANCE")
-                    .param("user", actorId).param("now", now).update();
-            before.put(sku, onHand);
-            after.put(sku, q.onHand());
         }
         if (!errors.isEmpty()) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Some quantities are not valid.", errors);

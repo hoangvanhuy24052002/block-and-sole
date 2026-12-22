@@ -83,7 +83,8 @@ export interface RewardView {
 
 export type CouponProblem =
   | 'NOT_ELIGIBLE' | 'MIN_SPEND' | 'NEEDS_MORE_ITEMS' | 'EXPIRED' | 'NOT_STARTED'
-  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED' | 'BETTER_OFFER' | 'LEVEL_REQUIRED';
+  | 'INACTIVE' | 'USED_UP' | 'SIGN_IN_REQUIRED' | 'LIMIT_REACHED' | 'BETTER_OFFER' | 'LEVEL_REQUIRED'
+  | 'NOT_FIRST_ORDER';
 
 export interface PromotionView {
   name: string;

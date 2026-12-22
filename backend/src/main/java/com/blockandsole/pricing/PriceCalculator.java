@@ -124,9 +124,12 @@ public final class PriceCalculator {
                         BigDecimal total, CouponProblem couponProblem, BigDecimal freeShippingRemaining,
                         AppliedPromotion promotion, BigDecimal couponDiscount, AppliedReward reward, boolean shippingPerk) {
 
-        /** What the customer saves with offers on goods and delivery (rewards left out); used to choose between offers. */
-        BigDecimal savings() {
-            return discount.subtract(reward.discount()).add(shippingDiscount);
+        /**
+         * Goods after offers plus delivery (rewards left out); used to choose between offers. Savings alone would
+         * miss that a small discount can cost the free delivery that a bigger bag had earned (D145).
+         */
+        BigDecimal costWithDelivery() {
+            return merchandise.add(reward.discount()).add(shipping);
         }
     }
 
@@ -141,7 +144,7 @@ public final class PriceCalculator {
         for (CouponRule promotion : in.promotions()) {
             boolean combine = coupon != null && coupon.stackable();
             Quote q = evaluate(in, promotion, combine ? coupon : null);
-            if (q != null && q.savings().compareTo(best.savings()) > 0) {
+            if (q != null && q.costWithDelivery().compareTo(best.costWithDelivery()) < 0) {
                 best = q;
             }
         }
@@ -395,20 +398,26 @@ public final class PriceCalculator {
         return money(sum.multiply(coupon.value()).divide(HUNDRED, EXACT));
     }
 
-    /** Spreads {@code amount} over the eligible lines by value; cents left by rounding down go on the last. */
+    /**
+     * Spreads {@code amount} over the eligible lines by value. Cents left by rounding down go on the last line that
+     * can take them: a line never gets more off than it is worth, so free items get nothing.
+     */
     private static void allocate(BigDecimal[] discounts, BigDecimal[] weights, List<Integer> eligible, BigDecimal amount) {
         BigDecimal base = eligible.stream().map(i -> weights[i]).reduce(ZERO, BigDecimal::add);
         if (base.signum() == 0 || amount.signum() == 0) {
             return;
         }
-        BigDecimal left = amount;
-        for (int n = 0; n < eligible.size(); n++) {
+        BigDecimal total = amount.min(base);
+        BigDecimal left = total;
+        for (int i : eligible) {
+            discounts[i] = total.multiply(weights[i]).divide(base, 2, RoundingMode.DOWN);
+            left = left.subtract(discounts[i]);
+        }
+        for (int n = eligible.size() - 1; n >= 0 && left.signum() > 0; n--) {
             int i = eligible.get(n);
-            BigDecimal share = n == eligible.size() - 1
-                    ? left
-                    : amount.multiply(weights[i]).divide(base, 2, RoundingMode.DOWN);
-            discounts[i] = share;
-            left = left.subtract(share);
+            BigDecimal more = left.min(weights[i].subtract(discounts[i]));
+            discounts[i] = discounts[i].add(more);
+            left = left.subtract(more);
         }
     }
 

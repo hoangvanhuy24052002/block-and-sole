@@ -48,6 +48,7 @@ class PricingIntegrationTest {
     @Autowired PricingService pricing;
     @Autowired CouponService coupons;
     @Autowired TransactionTemplate tx;
+    @Autowired tools.jackson.databind.ObjectMapper json;
 
     long brand;
     long category;
@@ -270,5 +271,82 @@ class PricingIntegrationTest {
         coupons.release(ref + "b"); // a paid use is never given back
         assertThat(jdbc.sql("SELECT times_used FROM coupon WHERE id = :id").param("id", id).query(Integer.class).single())
                 .isEqualTo(1);
+    }
+
+    // --- first order only (review finding I18) ---------------------------------------------------
+
+    private String firstOrderCode() {
+        String code = coupon("'PERCENT', 10, NULL, NULL, 0, NULL, NULL, FALSE");
+        jdbc.sql("UPDATE coupon SET first_order_only = TRUE WHERE code = :c").param("c", code).update();
+        return code;
+    }
+
+    @Test
+    void aFirstOrderCodeIsForPeopleWhoNeverPaidForAnOrder() throws Exception {
+        String sku = shoe("80.00", "FOOTWEAR_ADULT");
+        String code = firstOrderCode();
+        Browser customer = new Browser(mvc);
+        String email = com.blockandsole.auth.AuthTestSupport.newEmail();
+        com.blockandsole.auth.AuthTestSupport.signUpVerified(customer, jdbc, email);
+        add(customer, sku, 1).andExpect(status().isOk());
+        apply(customer, code).andExpect(status().isOk()).andExpect(jsonPath("$.discount").value(8.00));
+        customer.perform(delete("/api/v1/cart/coupon")).andExpect(status().isOk());
+
+        String number = com.blockandsole.order.OrderTestSupport.buy(mvc, customer, json, sku, email);
+        add(customer, sku, 1).andExpect(status().isOk());
+        apply(customer, code).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("This code is for your first order."));
+
+        // An order cancelled before it shipped was never really their first.
+        jdbc.sql("UPDATE customer_order SET status = 'CANCELLED' WHERE order_number = :n").param("n", number).update();
+        apply(customer, code).andExpect(status().isOk());
+    }
+
+    @Test
+    void anEarlierGuestOrderWithTheSameEmailCountsToo() throws Exception {
+        String sku = shoe("80.00", "FOOTWEAR_ADULT");
+        String code = firstOrderCode();
+        String email = com.blockandsole.auth.AuthTestSupport.newEmail();
+        com.blockandsole.order.OrderTestSupport.buy(mvc, new Browser(mvc), json, sku, email.toUpperCase());
+
+        Browser customer = new Browser(mvc);
+        long userId = com.blockandsole.auth.AuthTestSupport.signUpVerified(customer, jdbc, email);
+        add(customer, sku, 1).andExpect(status().isOk());
+        apply(customer, code).andExpect(status().isUnprocessableContent());
+        // Typing another email at checkout does not get around it, and nor does a new account.
+        String other = com.blockandsole.auth.AuthTestSupport.newEmail();
+        assertThatThrownBy(() -> tx.executeWithoutResult(s ->
+                coupons.claim(couponId(code), new CouponCustomer(userId, other), CatalogueFixtures.unique("first"))))
+                .isInstanceOf(ApiException.class).hasMessage("This code is for your first order.");
+        long stranger = com.blockandsole.auth.AuthTestSupport.signUpVerified(new Browser(mvc), jdbc, other);
+        assertThatThrownBy(() -> tx.executeWithoutResult(s ->
+                coupons.claim(couponId(code), new CouponCustomer(stranger, email), CatalogueFixtures.unique("first"))))
+                .isInstanceOf(ApiException.class).hasMessage("This code is for your first order.");
+    }
+
+    @Test
+    void aFirstOrderCodeWorksOncePerCustomerEvenWithoutALimitOfItsOwn() throws Exception {
+        long id = couponId(firstOrderCode());
+        String email = com.blockandsole.auth.AuthTestSupport.newEmail();
+        long userId = com.blockandsole.auth.AuthTestSupport.signUpVerified(new Browser(mvc), jdbc, email);
+        String run = CatalogueFixtures.unique("once");
+        int won = race(4, i -> () -> tx.executeWithoutResult(s -> coupons.claim(id, new CouponCustomer(userId, email), run + "-" + i)));
+        assertThat(won).isEqualTo(1);
+    }
+
+    @Test
+    void aLatePaymentCannotTakeAFirstOrderCodeBackAfterAnotherPaidOrder() throws Exception {
+        long id = couponId(firstOrderCode());
+        Browser customer = new Browser(mvc);
+        String email = com.blockandsole.auth.AuthTestSupport.newEmail();
+        long userId = com.blockandsole.auth.AuthTestSupport.signUpVerified(customer, jdbc, email);
+        String ref = CatalogueFixtures.unique("late");
+        tx.executeWithoutResult(s -> coupons.claim(id, new CouponCustomer(userId, email), ref));
+        coupons.release(ref);
+        tx.executeWithoutResult(s -> coupons.claimAgain(ref)); // nothing bought meanwhile: it counts again
+        coupons.release(ref);
+        com.blockandsole.order.OrderTestSupport.buy(mvc, customer, json, shoe("80.00", "FOOTWEAR_ADULT"), email);
+        assertThatThrownBy(() -> tx.executeWithoutResult(s -> coupons.claimAgain(ref)))
+                .isInstanceOf(ApiException.class).hasMessage("This code is for your first order.");
     }
 }

@@ -258,4 +258,24 @@ class CartTest {
         assertThat(carts.deleteStaleGuestCarts()).isGreaterThanOrEqualTo(1);
         assertThat(cart(guest).get("itemCount").asInt()).isZero();
     }
+
+    @Test
+    void aShoeWhoseBrandWasTurnedOffCannotBeBought() throws Exception {
+        Browser guest = new Browser(mvc);
+        add(guest, white.get(2), 1).andExpect(status().isOk());
+        jdbc.sql("UPDATE brand SET active = FALSE WHERE id = (SELECT brand_id FROM product WHERE id = :p)").param("p", productId).update();
+        JsonNode bag = cart(guest);
+        assertThat(bag.at("/items/0/state").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(bag.get("readyForCheckout").asBoolean()).isFalse();
+        assertThat(bag.get("subtotal").asDouble()).isZero();
+        assertThat(bag.get("estimatedTotal").asDouble()).isZero();
+        add(new Browser(mvc), white.get(2), 1).andExpect(status().is4xxClientError());
+        guest.perform(post("/api/v1/checkout").header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(com.blockandsole.order.OrderTestSupport.ONTARIO.formatted("brand-off@example.com")))
+                .andExpect(status().is4xxClientError());
+        // Turned on again: everything is back.
+        jdbc.sql("UPDATE brand SET active = TRUE WHERE id = (SELECT brand_id FROM product WHERE id = :p)").param("p", productId).update();
+        assertThat(cart(guest).get("readyForCheckout").asBoolean()).isTrue();
+    }
 }

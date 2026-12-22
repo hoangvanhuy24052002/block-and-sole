@@ -19,7 +19,7 @@ Fixed 2026-12-22, each with tests that failed first (D142).
 
 ### Payments, orders and refunds
 
-I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143). I1 and I10 to I15 were fixed the same day (D144).
+I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143). I1 and I10 to I15 were fixed the same day (D144), and I17 to I21 after them (D145).
 
 - [x] **I1. Oversell when payment lands as the hold expires.** `J/order/OrderService.java:268`, `J/inventory/StockService.java:133`. The number of units actually sold is not checked. *Fix:* compare it with the units ordered, or lock the reservations. Very small window.
 - [x] **I2. A refund for a cancelled order can be missed.** `J/order/OrderService.java:403`. The retry sweep covers expired orders only. *Fix:* include cancelled orders that are paid.
@@ -40,11 +40,11 @@ I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D1
 ### Prices, gift cards and stock
 
 - [x] **I16. Refunds to a replaced gift card go to the disabled card.** `J/giftcard/GiftCardService.java:244`. *Fix:* credit the newest replacement.
-- [ ] **I17. A promotion can raise the total.** `J/pricing/PriceCalculator.java:128`. 5% off $100 loses free delivery: $104.99 before tax. *Fix:* choose by goods plus delivery.
-- [ ] **I18. "First order only" coupons work for returning customers.** `J/pricing/CouponService.java:153`. *Fix:* check for earlier paid orders.
-- [ ] **I19. Checkout fails when a free item is last in the bag** and points or a stackable code are used. `J/pricing/PriceCalculator.java:399`. *Fix:* never give the leftover cent to a $0 line.
-- [ ] **I20. The product editor's stock step overwrites sales** and creates pairs that do not exist. `J/catalog/ColourwayAdminService.java:277`, `F/features/admin/products/StockStep.tsx:64`. *Fix:* send the quantity the admin saw, refuse a mismatch, and go through `StockLedger`.
-- [ ] **I21. Shoes from a turned-off brand can still be bought** from a bag or wishlist. `J/cart/CartService.java:455`, `:623`, `:712`. *Fix:* add the brand check to the `colourway_listing` view.
+- [x] **I17. A promotion can raise the total.** `J/pricing/PriceCalculator.java:128`. 5% off $100 loses free delivery: $104.99 before tax. *Fix:* choose by goods plus delivery.
+- [x] **I18. "First order only" coupons work for returning customers.** `J/pricing/CouponService.java:153`. *Fix:* check for earlier paid orders.
+- [x] **I19. Checkout fails when a free item is last in the bag** and points or a stackable code are used. `J/pricing/PriceCalculator.java:399`. *Fix:* never give the leftover cent to a $0 line.
+- [x] **I20. The product editor's stock step overwrites sales** and creates pairs that do not exist. `J/catalog/ColourwayAdminService.java:277`, `F/features/admin/products/StockStep.tsx:64`. *Fix:* send the quantity the admin saw, refuse a mismatch, and go through `StockLedger`.
+- [x] **I21. Shoes from a turned-off brand can still be bought** from a bag or wishlist. `J/cart/CartService.java:455`, `:623`, `:712`. *Fix:* add the brand check to the `colourway_listing` view.
 - [ ] **I22. The discount report counts points as coupon discount.** `J/analytics/AnalyticsService.java:310`. *Fix:* subtract `reward_discount` and show rewards separately.
 - [ ] **I23. Offer dates labelled store time use the computer's time zone.** `F/features/admin/products/options.ts:36`, `F/pages/admin/OffersPage.tsx:313`. *Fix:* use `storeTimeToIso` and its inverse everywhere.
 - [ ] **I24. Two pages share one cache key for locations**, so transfer and staff location lists can be empty. `F/features/admin/productQueries.ts:186`, `F/features/admin/inventory/queries.ts:23`. *Fix:* separate keys.

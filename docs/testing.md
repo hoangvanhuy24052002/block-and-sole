@@ -93,11 +93,11 @@ Who: *Session*. Write each test first and see it fail, then fix the problem. Det
 
 **Prices and stock**
 - [x] **I16** Refund to a gift card that was replaced: the money is on the new card
-- [ ] **I17** No promotion ever makes the total higher, delivery included ($95 to $105 bags)
-- [ ] **I18** A returning customer cannot use a "first order only" coupon, signed in or as a guest with the same email
-- [ ] **I19** A free item last in the bag, with points and a stackable code: checkout works
-- [ ] **I20** A pair is sold while the stock step is open: saving does not bring it back
-- [ ] **I21** A brand is turned off while its shoe is in a bag and a wishlist: it cannot be bought
+- [x] **I17** No promotion ever makes the total higher, delivery included ($95 to $105 bags)
+- [x] **I18** A returning customer cannot use a "first order only" coupon, signed in or as a guest with the same email
+- [x] **I19** A free item last in the bag, with points and a stackable code: checkout works
+- [x] **I20** A pair is sold while the stock step is open: saving does not bring it back
+- [x] **I21** A brand is turned off while its shoe is in a bag and a wishlist: it cannot be bought
 
 **Quick protection**
 - [ ] **I43** Double-clicking Schedule makes one campaign

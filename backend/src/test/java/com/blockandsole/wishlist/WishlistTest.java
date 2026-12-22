@@ -125,4 +125,15 @@ class WishlistTest {
         add(customer, styleCode, null).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("LIMIT_REACHED"));
     }
+
+    @Test
+    void aShoeWhoseBrandWasTurnedOffCannotBeMovedToTheBag() throws Exception {
+        long item = json.readTree(add(customer, styleCode, skus.get(1)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).at("/items/0/id").asLong();
+        jdbc.sql("UPDATE brand SET active = FALSE WHERE id = (SELECT brand_id FROM product WHERE id = :p)").param("p", productId).update();
+        customer.perform(get("/api/v1/wishlist")).andExpect(jsonPath("$.items[0].state").value("UNAVAILABLE"))
+                .andExpect(jsonPath("$.items[0].price").doesNotExist());
+        customer.perform(post("/api/v1/wishlist/items/" + item + "/move-to-bag")).andExpect(status().is4xxClientError());
+        add(customer, styleCode, null).andExpect(status().isNotFound());
+    }
 }

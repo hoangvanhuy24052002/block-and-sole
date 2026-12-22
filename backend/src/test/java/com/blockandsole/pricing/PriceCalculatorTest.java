@@ -239,7 +239,8 @@ class PriceCalculatorTest {
 
     @Test
     void aPromotionLimitedToABrandLeavesOtherItemsAlone() {
-        Line other = new Line(2, 2, 99, Set.of(10L), "FOOTWEAR_ADULT", false, m("50.00"), 1);
+        // $110 stays above the free-delivery threshold after $5 off, so the promotion is a real saving.
+        Line other = new Line(2, 2, 99, Set.of(10L), "FOOTWEAR_ADULT", false, m("60.00"), 1);
         Quote q = quote(List.of(line(1, "50.00", 1), other), null,
                 List.of(promotion(1, "Brand week", "PERCENT", "10", "0", List.of(new Target("BRAND", 1, false)))));
         assertThat(q.lines().get(0).discount()).isEqualByComparingTo("5.00");
@@ -350,5 +351,64 @@ class PriceCalculatorTest {
         assertThat(elite.shipping()).isEqualByComparingTo("0.00");
         assertThat(elite.shippingPerk()).isTrue();
         assertThat(elite.total()).isEqualByComparingTo("56.50");
+    }
+
+    // --- review findings I17 and I19 ------------------------------------------------------------
+
+    @Test
+    void aPromotionNeverMakesTheTotalHigherDeliveryIncluded() {
+        for (List<Tax> taxes : List.of(ON, BC, List.<Tax>of())) {
+            for (int dollars = 95; dollars <= 115; dollars++) {
+                List<Line> bag = List.of(line(1, dollars + ".00", 1));
+                BigDecimal without = quote(bag, null, Delivery.STANDARD, taxes).total();
+                for (String type : List.of("PERCENT", "FIXED")) {
+                    for (int value = 1; value <= 15; value++) {
+                        Quote with = PriceCalculator.calculate(new Input(bag, null, Delivery.STANDARD, RATES, taxes,
+                                List.of(promotion(1, "Sale", type, value + "", "0", List.of()))));
+                        assertThat(with.total()).as("$%d, %s %d", dollars, type, value).isLessThanOrEqualTo(without);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void theChosenPromotionIsTheOneThatCostsLeastWithDelivery() {
+        List<CouponRule> both = List.of(promotion(1, "Five", "PERCENT", "5", "0", List.of()),
+                promotion(2, "Fifteen", "PERCENT", "15", "0", List.of()));
+        // $100: 5% off would cost 95 + 9.99; 15% off costs 85 + 9.99, less than 100 with free delivery.
+        Quote q = quote(List.of(line(1, "100.00", 1)), null, both);
+        assertThat(q.promotion().id()).isEqualTo(2);
+        // Pickup is free anyway, so 5% off is a real saving there.
+        Quote pickup = PriceCalculator.calculate(new Input(List.of(line(1, "100.00", 1)), null, Delivery.PICKUP, RATES,
+                List.of(), both.subList(0, 1)));
+        assertThat(pickup.promotion().id()).isEqualTo(1);
+        assertThat(pickup.total()).isEqualByComparingTo("95.00");
+    }
+
+    @Test
+    void leftoverCentsNeverGoToAFreeItem() {
+        List<CouponRule> freeSocks = List.of(promotion(1, "Free socks", "PERCENT", "100", "0", List.of(new Target("PRODUCT", 3, false))));
+        List<Line> bag = List.of(line(1, "33.33", 1), line(2, "66.68", 1), line(3, "12.00", 1));
+        Quote points = PriceCalculator.calculate(new Input(bag, null, Delivery.STANDARD, RATES, ON, freeSocks,
+                new PriceCalculator.Reward(1000, m("5.00"), 50, 5000, 1000), PriceCalculator.ShippingPerk.NONE));
+        Quote code = quote(bag, stackable(coupon("FIXED", "10", null, null, "0", List.of())), freeSocks);
+        assertThat(points.discount()).isEqualByComparingTo("17.00");
+        assertThat(code.discount()).isEqualByComparingTo("22.00");
+        for (Quote q : List.of(points, code)) {
+            assertThat(q.lines().get(2).net()).isEqualByComparingTo("0.00");
+            assertThat(q.lines()).allSatisfy(l -> assertThat(l.net()).isGreaterThanOrEqualTo(BigDecimal.ZERO));
+            assertThat(q.lines().stream().map(PriceCalculator.PricedLine::discount).reduce(BigDecimal.ZERO, BigDecimal::add))
+                    .isEqualByComparingTo(q.discount());
+        }
+    }
+
+    @Test
+    void leftoverCentsNeverTakeALinePastItsPrice() {
+        // Everything but one cent off: rounding leaves more cents than the one-cent last line can take.
+        Quote q = quote(List.of(line(1, "3.33", 1), line(2, "3.33", 1), line(3, "3.33", 1), line(4, "0.01", 1)),
+                coupon("FIXED", "9.98", null, null, "0", List.of()), Delivery.PICKUP, List.of());
+        assertThat(q.discount()).isEqualByComparingTo("9.98");
+        assertThat(q.lines()).allSatisfy(l -> assertThat(l.net()).isGreaterThanOrEqualTo(BigDecimal.ZERO));
     }
 }

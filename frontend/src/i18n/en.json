@@ -632,7 +632,8 @@
         "SIGN_IN_REQUIRED": "Sign in to use this code.",
         "LIMIT_REACHED": "You’ve already used this code.",
         "BETTER_OFFER": "Your bag already gets a better offer that can’t be combined with this code.",
-        "LEVEL_REQUIRED": "This code is for a higher Block & Sole Rewards level."
+        "LEVEL_REQUIRED": "This code is for a higher Block & Sole Rewards level.",
+        "NOT_FIRST_ORDER": "This code is for your first order."
       }
     },
     "checkout": "Checkout",

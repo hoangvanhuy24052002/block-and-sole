@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/lib/api';
 import { Button } from '@/components/ui/Button';
 import { SelectField } from '@/components/ui/Field';
 import { toast } from '@/components/ui/toast-store';
@@ -7,7 +8,7 @@ import { useSession } from '@/features/auth/queries';
 import { FormAlert } from '../components';
 import { saveErrorMessage } from '../format';
 import { hasPermission } from '../nav';
-import { useLocations, useProductAction } from '../productQueries';
+import { useLocations, useProductAction, useReloadProduct } from '../productQueries';
 import type { AdminColourway, AdminProduct } from '../types';
 import { StepHeading } from './BasicsStep';
 
@@ -37,7 +38,7 @@ export function StockStep({ product, onNext }: { product: AdminProduct; onNext: 
               }))} />
           </div>
           {chosen && sized.map((colour) => (
-            <ColourStock key={`${colour.id}-${chosen}`} colour={colour} locationId={Number(chosen)} />
+            <ColourStock key={`${colour.id}-${chosen}`} productId={product.id} colour={colour} locationId={Number(chosen)} />
           ))}
         </>
       )}
@@ -46,15 +47,17 @@ export function StockStep({ product, onNext }: { product: AdminProduct; onNext: 
   );
 }
 
-function ColourStock({ colour, locationId }: { colour: AdminColourway; locationId: number }) {
+function ColourStock({ productId, colour, locationId }: { productId: number; colour: AdminColourway; locationId: number }) {
   const { t } = useTranslation();
   const action = useProductAction();
+  const reload = useReloadProduct(productId);
   const level = (variantId: number) =>
     colour.variants.find((v) => v.id === variantId)?.stock.find((s) => s.locationId === locationId);
   const saved = (variantId: number) => String(level(variantId)?.onHand ?? 0);
-  const [values, setValues] = useState<Record<number, string>>({});
+  // What was typed, with the number that was on screen then: a sale made meanwhile must not be overwritten.
+  const [edits, setEdits] = useState<Record<number, { value: string; seen: number }>>({});
   const [error, setError] = useState<string | null>(null);
-  const value = (variantId: number) => values[variantId] ?? saved(variantId);
+  const value = (variantId: number) => edits[variantId]?.value ?? saved(variantId);
   const changed = colour.variants.filter((v) => value(v.id) !== saved(v.id));
 
   return (
@@ -63,10 +66,18 @@ function ColourStock({ colour, locationId }: { colour: AdminColourway; locationI
       setError(null);
       action.mutate({
         kind: 'stock', colourwayId: colour.id, locationId,
-        quantities: changed.map((v) => ({ variantId: v.id, onHand: Number(value(v.id) || 0) })),
+        quantities: changed.map((v) => ({ variantId: v.id, onHand: Number(value(v.id) || 0), seenOnHand: edits[v.id]?.seen ?? 0 })),
       }, {
-        onSuccess: () => { setValues({}); toast.success(t('admin.stock.saved', { name: colour.name })); },
-        onError: (e) => setError(saveErrorMessage(t, e)),
+        onSuccess: () => { setEdits({}); toast.success(t('admin.stock.saved', { name: colour.name })); },
+        onError: (e) => {
+          if (e instanceof ApiError && e.code === 'STALE_VERSION') {
+            setError(t('admin.stock.changedMeanwhile'));
+            setEdits({});
+            void reload();
+          } else {
+            setError(saveErrorMessage(t, e));
+          }
+        },
       });
     }}>
       <h3 className="font-semibold">{colour.name} <span className="font-normal text-steel">· {colour.styleCode}</span></h3>
@@ -78,7 +89,13 @@ function ColourStock({ colour, locationId }: { colour: AdminColourway; locationI
             <label key={variant.id} className="grid gap-1 text-sm">
               <span className="font-semibold">{variant.sizeLabel}</span>
               <input inputMode="numeric" value={value(variant.id)} aria-describedby={reserved ? `res-${colour.id}-${variant.id}` : undefined}
-                onChange={(e) => setValues({ ...values, [variant.id]: e.target.value.replace(/\D/g, '').slice(0, 5) })}
+                onChange={(e) => setEdits({
+                  ...edits,
+                  [variant.id]: {
+                    value: e.target.value.replace(/\D/g, '').slice(0, 5),
+                    seen: edits[variant.id]?.seen ?? level(variant.id)?.onHand ?? 0,
+                  },
+                })}
                 className="h-10 w-full rounded-control border border-line px-2 hover:border-steel" />
               {reserved > 0 && (
                 <span id={`res-${colour.id}-${variant.id}`} className="text-xs text-steel">{t('admin.stock.reserved', { count: reserved })}</span>

@@ -147,7 +147,9 @@ public final class ProductAdminApi {
     public record StockInput(@NotNull Long locationId, @NotEmpty @Size(max = 60) List<@Valid StockQuantity> quantities) {
     }
 
-    public record StockQuantity(@NotNull Long variantId, @NotNull @Min(0) @Max(99999) Integer onHand) {
+    /** {@code seenOnHand}: the number that was on screen when the admin typed the new one. */
+    public record StockQuantity(@NotNull Long variantId, @NotNull @Min(0) @Max(99999) Integer onHand,
+                                @NotNull @Min(0) Integer seenOnHand) {
     }
 
     // --- images ---------------------------------------------------------------------------------

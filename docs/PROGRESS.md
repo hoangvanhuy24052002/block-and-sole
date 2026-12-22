@@ -341,7 +341,14 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] Browser tests: 49 pass on a copy of the dev database
 - [x] V26 and V27 applied to a copy of the dev database
 - [ ] Not tried against Stripe itself: a declined card and the second try on the confirmation page (the tests use the fake provider)
-- [ ] Next: I17–I21 (prices and stock), before the first real order (D140)
+
+### Review fixes: prices and stock ✅ (2026-12-22)
+- [x] I17 to I21 (docs/CODE_REVIEW.md, D145), with V28. C1 to C3 and I1 to I21 (D140) are all fixed
+- [x] 11 new backend and 1 new frontend tests. Full runs: backend 395 tests, frontend typecheck, lint, 196 unit tests and build
+- [x] Browser tests: 49 pass on a copy of the dev database
+- [x] V28 applied to a copy of the dev database
+- [ ] Not run: `rehearsal.spec.ts`, which needs an empty production-like shop (its stock call was changed to send `seenOnHand`)
+- [ ] Next: the "Quick protection" fixes in docs/launch-checklist.md (I43, and confirm I41, I42 and I50), then docs/testing.md, part 2 (B1 to B20)
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
