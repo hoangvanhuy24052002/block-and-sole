@@ -62,6 +62,10 @@ public class PaymentService {
                     return;
                 }
                 succeeded(order.providerRef());
+            } else if ("FAILED".equals(status.state())) {
+                orders.markPaymentFailed(order.providerRef());
+            } else if ("PROCESSING".equals(status.state())) {
+                orders.markPaymentProcessing(order.providerRef());
             }
         } catch (PaymentProviderException e) {
             // The webhook will still arrive; the confirmation page shows "confirming".

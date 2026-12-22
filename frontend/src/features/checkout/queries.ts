@@ -30,6 +30,13 @@ export function useStartCheckout() {
   });
 }
 
+/** Another try after a failed payment: the same order, so nothing is held or charged twice. */
+export function usePayAgain(orderNumber: string) {
+  return useMutation({
+    mutationFn: () => api<StartView>(`/checkout/${encodeURIComponent(orderNumber)}/pay`, { method: 'POST' }),
+  });
+}
+
 /** Asks the server to check the payment with the provider and returns the order. Polls while it is pending. */
 export function useConfirmOrder(orderNumber: string) {
   const client = useQueryClient();

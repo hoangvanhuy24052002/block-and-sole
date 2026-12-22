@@ -80,13 +80,18 @@ class StripePaymentProvider implements PaymentProvider {
     @Override
     public Status status(String providerRef) {
         PaymentIntent intent = call(() -> client.v1().paymentIntents().retrieve(providerRef));
-        String state = switch (intent.getStatus()) {
+        return new Status(state(intent), BigDecimal.valueOf(intent.getAmount()).movePointLeft(2));
+    }
+
+    static String state(PaymentIntent intent) {
+        return switch (intent.getStatus()) {
             case "succeeded" -> "SUCCEEDED";
             case "processing", "requires_capture" -> "PROCESSING";
             case "canceled" -> "CANCELLED";
+            // After a declined card Stripe waits for another one and keeps the error of the last try.
+            case "requires_payment_method" -> intent.getLastPaymentError() == null ? "OPEN" : "FAILED";
             default -> "OPEN";
         };
-        return new Status(state, BigDecimal.valueOf(intent.getAmount()).movePointLeft(2));
     }
 
     @Override

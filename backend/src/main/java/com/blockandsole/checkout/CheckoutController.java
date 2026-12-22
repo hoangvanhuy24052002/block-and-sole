@@ -76,6 +76,12 @@ class CheckoutController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(checkout.confirm(owner(request), orderNumber));
     }
 
+    /** After a failed payment: what the browser needs to try again on the same order. */
+    @PostMapping("/{orderNumber}/pay")
+    ResponseEntity<StartView> payAgain(@PathVariable String orderNumber, HttpServletRequest request) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(checkout.payAgain(owner(request), orderNumber));
+    }
+
     /** A gift card code is a guess at a secret: each lookup counts against the balance-check limit (D71). */
     private void countGiftCardLookup(String code, HttpServletRequest request) {
         if (code != null && !code.isBlank()) {

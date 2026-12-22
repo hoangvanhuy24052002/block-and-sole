@@ -47,7 +47,7 @@ public interface PaymentProvider {
     record Started(String providerRef, String clientSecret) {
     }
 
-    /** {@code state}: SUCCEEDED, PROCESSING, OPEN (waiting for the customer), FAILED or CANCELLED. */
+    /** {@code state}: SUCCEEDED, PROCESSING, OPEN (waiting for the customer), FAILED (declined; they may try again) or CANCELLED. */
     record Status(String state, BigDecimal amount) {
     }
 

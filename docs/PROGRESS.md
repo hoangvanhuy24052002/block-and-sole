@@ -334,7 +334,14 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] Browser tests: 49 pass on a copy of the dev database (one failed first: the new order links in Settings were too small to tap, fixed)
 - [x] V26 tried on a copy of the dev database: the old refunds' line amounts add up to the refunds
 - [ ] Not tried against Stripe itself: a refund that keeps failing, and an earlier order paid while the customer checks out again (the tests use the fake provider)
-- [ ] Next: I1, I10–I15, then I17–I21, before the first real order (D140)
+
+### Review fixes: checkout and late payments ✅ (2026-12-22)
+- [x] I1 and I10 to I15 (docs/CODE_REVIEW.md, D144), with V27
+- [x] 13 new backend and 2 new frontend tests. Full runs: backend 384 tests, frontend typecheck, lint, 195 unit tests and build
+- [x] Browser tests: 49 pass on a copy of the dev database
+- [x] V26 and V27 applied to a copy of the dev database
+- [ ] Not tried against Stripe itself: a declined card and the second try on the confirmation page (the tests use the fake provider)
+- [ ] Next: I17–I21 (prices and stock), before the first real order (D140)
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
@@ -350,7 +357,7 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [ ] Gift card purchases with a real Stripe test payment are covered by backend tests with the fake provider only; try one by hand once Stripe test keys are in `.env` (setup.md).
 - [ ] Each Playwright returns run leaves one delivered test order "BS-R…" with a completed return and exchange, its free exchange order (confirmed, not shipped), a customer and a test administrator in the dev database; its refund task is marked failed so nothing reaches Stripe.
 - [ ] Return labels: customers mail returns at their own cost (D74); prepaid labels would need a carrier account (not planned yet). Refused items are not sent back automatically: staff arrange that with the customer.
-- [ ] A draw winner who pays late (after their order expired and the hold passed on) is handled by the late-payment rules: the pair is held again if stock allows, otherwise refunded (D88).
+- [ ] A draw winner who pays late (after their order expired and the hold passed on) gets the pair still held for them; if it went to someone else, they are refunded (D88, D144).
 - [ ] Each Playwright release or draw run leaves its test customer and test administrator in the dev database; release and draw rows on the test colourway are removed.
 - [ ] Each Playwright campaigns run leaves a confirmed-then-unsubscribed guest subscriber, a sent campaign "E2E winter …" and a test administrator in the dev database (consent events are append-only). It sends one campaign email to every dev subscriber who never bought (all at example addresses, in Mailpit).
 - [ ] In the Phase 15 full run, bag.spec "Buy now" timed out once waiting for the page to go quiet (60 s limit); it passed on the rerun in 5.6 s. Watch for it in the Phase 16 full run.

@@ -315,6 +315,17 @@ public class CheckoutService {
         return orders.view(id);
     }
 
+    /**
+     * Another try at paying an order whose payment failed: the same order and provider payment, so nothing is held
+     * or charged twice. Without a client secret when the order no longer waits for payment.
+     */
+    public StartView payAgain(CartOwner owner, String orderNumber) {
+        long id = orders.ownedOrderId(orderNumber, owner.userId(), owner.guestHash())
+                .orElseThrow(() -> ApiException.notFound("Order"));
+        payments.checkWithProvider(orders.placed(id));
+        return resume(orders.placed(id));
+    }
+
     private static String ownerKey(CartOwner owner) {
         return owner.userId() != null ? "u:" + owner.userId() : owner.guestHash() != null ? "g:" + owner.guestHash() : null;
     }

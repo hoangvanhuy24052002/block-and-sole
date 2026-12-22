@@ -50,6 +50,7 @@ class DrawTest {
     @Autowired CatalogueFixtures fx;
     @Autowired ObjectMapper json;
     @Autowired FakePaymentProvider provider;
+    @Autowired com.blockandsole.order.OrderService orders;
     @Autowired DrawService draws;
 
     @BeforeEach
@@ -418,5 +419,59 @@ class DrawTest {
         pay(checkout(winner, 200).get("orderNumber").asString());
         assertThat(statuses(id)).containsExactly("PURCHASED");
         assertThat(onHand(shoe)).isZero();
+    }
+
+    /** The order's 15 minutes run out. */
+    private void expireOrder(String number) {
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - interval '1 minute' WHERE order_number = :n").param("n", number).update();
+        orders.expireDue();
+    }
+
+    private String orderState(String number) {
+        return jdbc.sql("SELECT status || '/' || payment_status FROM customer_order WHERE order_number = :n").param("n", number)
+                .query(String.class).single();
+    }
+
+    @Test
+    void aWinnerWhosePaymentArrivesLateGetsTheHeldPair() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        long id = drawRelease(admin(), shoe, 1);
+        openEntries(id);
+        Browser winner = member();
+        enter(winner, shoe, 200);
+        closeEntries(id);
+        assertThat(draws.run(id, null).winners()).isEqualTo(1);
+        String number = checkout(winner, 200).get("orderNumber").asString();
+        expireOrder(number);
+        assertThat(activeHolds(id)).isEqualTo(1);
+        pay(number);
+        assertThat(orderState(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(statuses(id)).containsExactly("PURCHASED");
+        assertThat(activeHolds(id)).isZero();
+        assertThat(onHand(shoe)).isZero();
+    }
+
+    @Test
+    void aWinnerWhoPaysAfterThePairWentToTheWaitlistIsRefunded() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        long id = drawRelease(admin(), shoe, 1);
+        openEntries(id);
+        List<Browser> members = List.of(member(), member());
+        for (Browser m : members) {
+            enter(m, shoe, 200);
+        }
+        closeEntries(id);
+        assertThat(draws.run(id, null).winners()).isEqualTo(1);
+        Browser winner = read(members.get(0), "/api/v1/cart").get("itemCount").asInt() == 1 ? members.get(0) : members.get(1);
+        String number = checkout(winner, 200).get("orderNumber").asString();
+        expireOrder(number);
+        lapse(id, "WON");
+        draws.settle(id);
+        assertThat(statuses(id)).containsExactly("EXPIRED", "OFFERED");
+        pay(number);
+        assertThat(orderState(number)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(statuses(id)).containsExactly("EXPIRED", "OFFERED");
+        assertThat(activeHolds(id)).isEqualTo(1);
+        assertThat(onHand(shoe)).isEqualTo(1);
     }
 }

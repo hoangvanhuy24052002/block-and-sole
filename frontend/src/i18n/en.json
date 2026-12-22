@@ -705,7 +705,17 @@
     },
     "refunded": {
       "heading": "This order was cancelled",
-      "body": "Your payment arrived after your items were released and they’ve sold out since. We’ve refunded you in full and emailed {{email}}."
+      "body": "We couldn’t complete this order after your payment, so we’ve refunded you in full and emailed {{email}}."
+    },
+    "failed": {
+      "heading": "Your payment didn’t go through",
+      "body": "You haven’t been charged. We hold your items for 15 minutes from when you ordered, so try again or use another card.",
+      "again": "Try again",
+      "pay": "Payment"
+    },
+    "cancelled": {
+      "heading": "This order was cancelled",
+      "body": "It wasn’t paid, so nothing was charged."
     },
     "expired": {
       "heading": "This order expired",

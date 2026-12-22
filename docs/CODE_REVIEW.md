@@ -19,9 +19,9 @@ Fixed 2026-12-22, each with tests that failed first (D142).
 
 ### Payments, orders and refunds
 
-I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143).
+I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143). I1 and I10 to I15 were fixed the same day (D144).
 
-- [ ] **I1. Oversell when payment lands as the hold expires.** `J/order/OrderService.java:268`, `J/inventory/StockService.java:133`. The number of units actually sold is not checked. *Fix:* compare it with the units ordered, or lock the reservations. Very small window.
+- [x] **I1. Oversell when payment lands as the hold expires.** `J/order/OrderService.java:268`, `J/inventory/StockService.java:133`. The number of units actually sold is not checked. *Fix:* compare it with the units ordered, or lock the reservations. Very small window.
 - [x] **I2. A refund for a cancelled order can be missed.** `J/order/OrderService.java:403`. The retry sweep covers expired orders only. *Fix:* include cancelled orders that are paid.
 - [x] **I3. "Edit details" or a reload blocks the customer with their own first order** for up to 15 minutes (last pair, release limit, coupon, gift card, points, draw pair). `F/pages/CheckoutPage.tsx:164`, `J/checkout/CheckoutService.java:200`. *Fix:* cancel the same bag's earlier unpaid order when a new one is placed.
 - [x] **I4. Editing details after a failed first try still pays for the old order.** `F/pages/CheckoutPage.tsx:74`, `F/pages/GiftCardPages.tsx:65`. The same key is reused, so the old address or gift card recipient is kept. *Fix:* new key when the details change, and compare a hash on the server. Do together with I3.
@@ -30,12 +30,12 @@ I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D1
 - [x] **I7. Typing `1,50` refunds $150.** `F/features/admin/orders/options.ts:65`. *Fix:* accept commas only as thousands separators.
 - [x] **I8. Refund and pickup dialogs ignore cancelled units.** `F/pages/admin/OrderDetailPage.tsx:616`, `:696`, `J/order/OrderAdminService.java:467`. Staff may hand over a refunded pair. *Fix:* subtract cancelled units.
 - [x] **I9. Failed refunds stop quietly after 8 tries** (about 8 hours), while the order says refunded. `J/notification/OutboxSender.java:118`, `J/settings/SettingsAdminService.java:164`. *Fix:* a failed state, a warning in Settings and a retry button.
-- [ ] **I10. Late payment keeps the coupon discount without using the coupon, and skips the release limit.** `J/order/OrderService.java:327`. *Fix:* claim the coupon and check the limit again.
-- [ ] **I11. Late payment keeps the points discount and the points.** `J/rewards/RewardsService.java:259`, `M/V17__rewards.sql:45`. A unique index silently blocks the second charge. *Fix:* allow the second entry and fail loudly if it is not written.
-- [ ] **I12. A draw winner who pays late** can be refunded as sold out, or have a second pair held. `J/order/OrderService.java:327`, `J/release/DrawService.java:560`. *Fix:* take the held pair back first, then mark the entry purchased.
-- [ ] **I13. Two checkouts can block each other** when they hold the same sizes in a different order. `J/order/OrderService.java:182`, `:332`, `:379`. *Fix:* reserve in size-id order. Not reproduced.
-- [ ] **I14. A failed redirect payment shows "Confirming your payment…"** with no way to pay again. `F/pages/OrderConfirmationPage.tsx:19`. *Fix:* add a failed state with a retry.
-- [ ] **I15. No test covers a declined card.** `backend/src/test/java/com/blockandsole/checkout/CheckoutTest.java`. *Fix:* test failed, then paid, with stock taken once.
+- [x] **I10. Late payment keeps the coupon discount without using the coupon, and skips the release limit.** `J/order/OrderService.java:327`. *Fix:* claim the coupon and check the limit again.
+- [x] **I11. Late payment keeps the points discount and the points.** `J/rewards/RewardsService.java:259`, `M/V17__rewards.sql:45`. A unique index silently blocks the second charge. *Fix:* allow the second entry and fail loudly if it is not written.
+- [x] **I12. A draw winner who pays late** can be refunded as sold out, or have a second pair held. `J/order/OrderService.java:327`, `J/release/DrawService.java:560`. *Fix:* take the held pair back first, then mark the entry purchased.
+- [x] **I13. Two checkouts can block each other** when they hold the same sizes in a different order. `J/order/OrderService.java:182`, `:332`, `:379`. *Fix:* reserve in size-id order. Not reproduced.
+- [x] **I14. A failed redirect payment shows "Confirming your payment…"** with no way to pay again. `F/pages/OrderConfirmationPage.tsx:19`. *Fix:* add a failed state with a retry.
+- [x] **I15. No test covers a declined card.** `backend/src/test/java/com/blockandsole/checkout/CheckoutTest.java`. *Fix:* test failed, then paid, with stock taken once.
 
 ### Prices, gift cards and stock
 

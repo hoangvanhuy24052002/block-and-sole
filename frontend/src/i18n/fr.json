@@ -705,7 +705,17 @@
     },
     "refunded": {
       "heading": "Cette commande a été annulée",
-      "body": "Votre paiement est arrivé après la libération de vos articles, qui se sont épuisés depuis. Nous vous avons remboursé en entier et avons écrit à {{email}}."
+      "body": "Nous n’avons pas pu exécuter cette commande après votre paiement. Nous vous avons remboursé en entier et avons écrit à {{email}}."
+    },
+    "failed": {
+      "heading": "Votre paiement n’a pas été accepté",
+      "body": "Rien n’a été facturé. Vos articles sont réservés pendant 15 minutes à partir de la commande : réessayez ou utilisez une autre carte.",
+      "again": "Réessayer",
+      "pay": "Paiement"
+    },
+    "cancelled": {
+      "heading": "Cette commande a été annulée",
+      "body": "Elle n’a pas été payée; rien n’a été facturé."
     },
     "expired": {
       "heading": "Cette commande a expiré",

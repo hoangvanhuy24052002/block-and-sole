@@ -676,3 +676,11 @@ Store locator, support tickets, in-app notifications and notification preference
 - **Cancelled units (I8)** cannot be refunded again and are not in the refund and pickup windows.
 - **Failed refunds (I9).** FAILED is worked out from the outbox task, not stored. The order shows it with "Send again" (`refund.issue`, audited), and Settings lists the orders. Refunds held after a restore (D139) are not failed, so "Send again" cannot release them. A full refund that Stripe says was already made counts as done.
 - **Replaced gift cards (I16).** Money going back to a card that was replaced goes to the newest card, and emails name that card.
+
+## D144. Checkout and late payments: review findings I1 and I10 to I15 (2026-12-22)
+- **Paid as the hold ends (I1).** Marking an order paid locks its stock holds while it counts them, and the expiry job skips locked holds. So a pair counted for an order is still there to sell.
+- **Late payments (I10, I12).** A payment for an expired order is honoured only if the order can have back everything expiry gave up: the pair (a draw winner's own held pair first), the coupon use, room under the release limit, the gift card part and the points. If anything is gone, the order is cancelled and refunded in full, and the email says why.
+- The customer ordered in time, so a code that has since ended or been turned off still counts. Its limits do not bend: someone else may have taken the last use. A release that was cancelled since is refunded.
+- **Points taken again (I11).** V27 lets an order have one more REDEEM entry, with its own ref (`late:<order id>`). If that entry cannot be written, the order is not confirmed.
+- **Lock order (I13).** An order's sizes are reserved in variant order, whatever their order in the bag, like every other stock change. The expiry job uses one transaction per order, so it never holds one order's stock while waiting for another's; an order that fails no longer holds up the rest.
+- **Failed payments (I14).** The confirmation page says the payment failed and lets the customer pay again there (`POST /checkout/{number}/pay`): same order, same Stripe payment, same 15-minute hold. Chosen over sending them back to checkout, which would replace the order and ask for the address again. The server also learns of a decline by asking Stripe, so the page is right before the webhook arrives.

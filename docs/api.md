@@ -236,6 +236,7 @@ Errors: 422 `COUPON_REJECTED` with the reason in `detail` (unknown, expired, not
 | `POST /api/v1/checkout/quote` | `{delivery, address?: {line1, line2, city, province, postalCode}, storeId?}` | `{subtotal, discount, couponCode?, shipping, shippingDiscount, taxes, tax, total, taxProvince}` |
 | `POST /api/v1/checkout` + header `Idempotency-Key` (8–100 of `A-Z a-z 0-9 _ -`) | `{email, firstName, lastName, phone?, delivery, address?, storeId?, giftCardCode?, marketingOptIn?}` (`marketingOptIn`: signed in → News at once; guest → confirmation email after the order, D101) | `{orderNumber, clientSecret?, publishableKey, total, currency, expiresAt, status}` |
 | `POST /api/v1/checkout/{orderNumber}/confirm` | | `OrderView` after checking the payment with Stripe |
+| `POST /api/v1/checkout/{orderNumber}/pay` | | After a failed payment: `StartView` for the same order and payment; no `clientSecret` when the order no longer waits for payment. 404 for someone else's order |
 
 `delivery` is `STANDARD`, `EXPRESS` or `PICKUP` (needs `storeId`). The same `Idempotency-Key` from the same bag returns the same order and payment. The browser passes `clientSecret` to Stripe's Payment Element. `OrderView`: `{orderNumber, status, paymentStatus, email, firstName, deliveryMethod, address[], pickupStore?, items: [{sku, name, brand, colourway, size, quantity, unitPrice, discount, lineTotal}], subtotal, discount, couponCode?, shipping, taxes, tax, total, currency, createdAt, paidAt?, expiresAt}`; only the account or guest bag that placed the order can read it (404 otherwise).
 

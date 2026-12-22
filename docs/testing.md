@@ -75,7 +75,7 @@ Who: *Session*. Write each test first and see it fail, then fix the problem. Det
 - [x] **C3** After a password reset, a password change or a confirmed email change, an older email-change link no longer works
 
 **Payments and refunds**
-- [ ] **I1** Payment arrives in the same second the hold ends, with one pair left: never two sold
+- [x] **I1** Payment arrives in the same second the hold ends, with one pair left: never two sold
 - [x] **I2** A cancelled order that was paid is refunded, also when the first try fails
 - [x] **I3** A customer goes back, edits details and orders the last pair again: allowed
 - [x] **I4** Address or gift card recipient changed after a failed try: the new details are used
@@ -84,12 +84,12 @@ Who: *Session*. Write each test first and see it fail, then fix the problem. Det
 - [x] **I7** `1,50`, `1.50`, `1,500` and `1,500.00` in the refund box: the right amount, or a clear refusal
 - [x] **I8** An order with one cancelled item: refund and pickup windows show only what is left
 - [x] **I9** A refund that keeps failing is shown to staff and can be sent again
-- [ ] **I10** Late payment with a coupon and a release limit: the coupon is used up, the limit holds
-- [ ] **I11** Late payment with points: the points are taken once
-- [ ] **I12** A draw winner pays late: one pair, or one full refund
-- [ ] **I13** Two shoppers check out the same two sizes in opposite order, many times: both finish
-- [ ] **I14** A failed payment offers "try again", and the second try works
-- [ ] **I15** Card declined, then accepted: paid once, stock taken once
+- [x] **I10** Late payment with a coupon and a release limit: the coupon is used up, the limit holds
+- [x] **I11** Late payment with points: the points are taken once
+- [x] **I12** A draw winner pays late: one pair, or one full refund
+- [x] **I13** Two shoppers check out the same two sizes in opposite order, many times: both finish
+- [x] **I14** A failed payment offers "try again", and the second try works
+- [x] **I15** Card declined, then accepted: paid once, stock taken once
 
 **Prices and stock**
 - [x] **I16** Refund to a gift card that was replaced: the money is on the new card

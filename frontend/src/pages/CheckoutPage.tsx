@@ -5,10 +5,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Gift, Lock } from 'lucide-react';
-import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
-import { buttonClasses } from '@/components/ui/buttonStyles';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { cn } from '@/lib/cn';
 import { ApiError } from '@/lib/api';
@@ -19,7 +17,7 @@ import { PROVINCES } from '@/features/account/types';
 import { formatPrice } from '@/features/catalog/format';
 import { useCart } from '@/features/cart/queries';
 import { useCheckoutOptions, useQuote, useStartCheckout } from '@/features/checkout/queries';
-import { stripeFor } from '@/features/checkout/stripe';
+import { PaymentForm } from '@/features/checkout/PaymentForm';
 import { formatPoints } from '@/features/rewards/format';
 import type { CartView } from '@/features/cart/types';
 import type { CheckoutRequest, Delivery, OptionsView, QuoteRequest, StartView } from '@/features/checkout/types';
@@ -267,9 +265,7 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
               <p className="flex items-center gap-2 text-sm text-steel">
                 <Lock aria-hidden="true" className="size-4" />{t('checkout.secure')}
               </p>
-              <Elements stripe={stripeFor(started.publishableKey)} options={{ clientSecret: started.clientSecret }}>
-                <PaymentForm started={started} />
-              </Elements>
+              <PaymentForm started={started} onPaid={() => navigate(`/checkout/confirmation/${started.orderNumber}`)} />
             </section>
           )}
         </div>
@@ -388,46 +384,6 @@ function SummaryRow({ label, value, sale }: { label: string; value: string; sale
     <div className={cn('flex justify-between', sale && 'text-brick')}>
       <dt>{label}</dt>
       <dd className="font-semibold">{value}</dd>
-    </div>
-  );
-}
-
-/** Stripe's card fields and the pay button. Success is decided by the server, never by this page. */
-function PaymentForm({ started }: { started: StartView }) {
-  const { t } = useTranslation();
-  const stripe = useStripe();
-  const elements = useElements();
-  const navigate = useNavigate();
-  const [paying, setPaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const confirmation = `/checkout/confirmation/${started.orderNumber}`;
-
-  const pay = async () => {
-    if (!stripe || !elements) return;
-    setPaying(true);
-    setError(null);
-    const result = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: `${window.location.origin}${confirmation}` },
-      redirect: 'if_required',
-    });
-    setPaying(false);
-    if (result.error) {
-      setError(result.error.message ?? t('checkout.paymentFailed'));
-      return;
-    }
-    navigate(confirmation);
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <PaymentElement />
-      {error && <p role="alert" className="text-sm font-semibold text-brick">{error}</p>}
-      <Button size="lg" onClick={() => void pay()} loading={paying} disabled={!stripe || !elements}>
-        {t('checkout.pay', { amount: formatPrice(started.amountDue) })}
-      </Button>
-      <p className="text-xs text-steel">{t('checkout.holdNote')}</p>
-      <Link to="/bag" className={cn(buttonClasses('ghost'), 'self-start')}>{t('checkout.backToBag')}</Link>
     </div>
   );
 }

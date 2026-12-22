@@ -446,6 +446,38 @@ public class ReleaseService {
 
     // --- errors -----------------------------------------------------------------------------------
 
+    /**
+     * The payment of an expired order arrived late: checks its releases again, under the same lock as
+     * {@link #claim}. It was placed in time, so opening rules no longer matter; the purchase limit does (they may
+     * have bought another pair since), and so does a cancelled release. The expired order does not count as bought.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void claimAgain(long orderId) {
+        record Claimed(int quantity, Long userId, String emailHash, String addressHash) {
+        }
+        int early = earlyMinutesSetting();
+        List<Release> locked = jdbc.sql(SELECT
+                        + " WHERE r.id IN (SELECT release_id FROM release_purchase WHERE order_id = :o) ORDER BY r.id FOR UPDATE")
+                .param("o", orderId).query((rs, n) -> release(rs, early)).list();
+        for (Release r : locked) {
+            if ("CANCELLED".equals(r.state())) {
+                throw new ApiException(ErrorCode.RELEASE_CLOSED, "This release was cancelled.");
+            }
+            Claimed c = jdbc.sql("""
+                            SELECT quantity, user_id, email_hash, address_hash FROM release_purchase
+                            WHERE order_id = :o AND release_id = :r
+                            """)
+                    .param("o", orderId).param("r", r.id())
+                    .query((rs, n) -> new Claimed(rs.getInt("quantity"), (Long) rs.getObject("user_id"),
+                            rs.getString("email_hash"), rs.getString("address_hash")))
+                    .single();
+            int already = bought(r.id(), c.userId(), c.emailHash(), c.addressHash());
+            if (already + c.quantity() > r.purchaseLimit()) {
+                throw limit(r, already);
+            }
+        }
+    }
+
     private ApiException closed(Release r, Access a) {
         String message = switch (a.reason()) {
             case "CANCELLED" -> "This release was cancelled.";

@@ -469,4 +469,5 @@ erDiagram
 | V24 `slug_redirects` | Old product and brand slugs and category paths, kept by triggers, for redirects (D123) |
 | V25 `privacy_backups` | Privacy page sentence on backups in both languages, only in unedited, unreviewed text (D141) |
 | V26 `refund_lines_checkout_details` | `refund_item.amount`, `details_hash` on `checkout_request` and `gift_card_purchase`, `customer_order.replaced` (D143) |
+| V27 `late_payment_points` | An order's points can be spent once more when its payment arrives late (`ref` `late:<order id>`) (D144) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

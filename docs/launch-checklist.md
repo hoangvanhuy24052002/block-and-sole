@@ -16,7 +16,7 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 - [x] **C3** A password reset does not cancel a pending email change, so someone with the old password can still take the account
 
 **Payments and refunds**
-- [ ] **I1** One pair too many can be sold when a payment lands just as its hold ends
+- [x] **I1** One pair too many can be sold when a payment lands just as its hold ends
 - [x] **I2** The refund of a cancelled order can be missed
 - [x] **I3** "Edit details" or a reload blocks customers with their own first order for up to 15 minutes
 - [x] **I4** Editing details after a failed first try still pays for the old order
@@ -25,12 +25,12 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 - [x] **I7** Typing `1,50` refunds $150
 - [x] **I8** Refund and pickup windows ignore cancelled items
 - [x] **I9** Failed refunds stop quietly after about 8 hours, while the order says refunded
-- [ ] **I10** A late payment keeps the coupon discount without using up the coupon, and skips the release limit
-- [ ] **I11** A late payment keeps both the points discount and the points
-- [ ] **I12** A draw winner who pays late can be refunded as sold out, or have a second pair held
-- [ ] **I13** Two checkouts can block each other
-- [ ] **I14** A failed payment shows "Confirming your payment…" with no way to pay again
-- [ ] **I15** No test covers a declined card
+- [x] **I10** A late payment keeps the coupon discount without using up the coupon, and skips the release limit
+- [x] **I11** A late payment keeps both the points discount and the points
+- [x] **I12** A draw winner who pays late can be refunded as sold out, or have a second pair held
+- [x] **I13** Two checkouts can block each other
+- [x] **I14** A failed payment shows "Confirming your payment…" with no way to pay again
+- [x] **I15** No test covers a declined card
 
 **Prices and stock**
 - [x] **I16** Refunds to a replaced gift card go to the disabled card

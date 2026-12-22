@@ -45,6 +45,7 @@ class CheckoutTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
     @Autowired CatalogueFixtures fx;
     @Autowired ObjectMapper json;
     @Autowired FakePaymentProvider provider;
@@ -444,5 +445,153 @@ class CheckoutTest {
         assertThat(state(first)).isEqualTo("CONFIRMED/PAID");
         assertThat(onHand(sku)).isEqualTo(4);
         assertThat(provider.starts.get()).isEqualTo(1);
+    }
+
+    /** Puts a new code on the bag: 10% off, {@code uses} uses in total. */
+    private String couponOn(Browser b, int uses) throws Exception {
+        String code = CatalogueFixtures.unique("L").toUpperCase().replace("-", "");
+        jdbc.sql("INSERT INTO coupon (code, description, type, value, total_limit) VALUES (:c, 'Ten', 'PERCENT', 10, :n)")
+                .param("c", code).param("n", uses).update();
+        b.perform(put("/api/v1/cart/coupon").contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"))
+                .andExpect(status().isOk());
+        return code;
+    }
+
+    private void expire(String number) {
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '1 minute' WHERE order_number = :n").param("n", number).update();
+        orders.expireDue();
+        assertThat(state(number)).startsWith("EXPIRED/");
+    }
+
+    private int used(String code) {
+        return jdbc.sql("SELECT times_used FROM coupon WHERE code = :c").param("c", code).query(Integer.class).single();
+    }
+
+    @Test
+    void aLatePaymentTakesItsCouponUseAgain() throws Exception {
+        Browser guest = guestWith(shoe("80.00", 5));
+        String code = couponOn(guest, 1);
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        expire(number);
+        assertThat(used(code)).isZero();
+        // The code ended in the meantime: they ordered in time, so it still counts for them.
+        jdbc.sql("UPDATE coupon SET ends_at = now() - INTERVAL '1 second' WHERE code = :c").param("c", code).update();
+        webhook("evt_lc_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(used(code)).isEqualTo(1);
+        assertThat(one("SELECT status FROM coupon_redemption WHERE reference = :n", number)).isEqualTo("REDEEMED");
+    }
+
+    @Test
+    void aLatePaymentWhoseCouponWasUsedUpMeanwhileIsRefunded() throws Exception {
+        String sku = shoe("80.00", 5);
+        Browser guest = guestWith(sku);
+        String code = couponOn(guest, 1);
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        expire(number);
+        jdbc.sql("UPDATE coupon SET times_used = 1 WHERE code = :c").param("c", code).update(); // someone else got the last use
+        webhook("evt_lu_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(used(code)).isEqualTo(1);
+        assertThat(onHand(sku)).isEqualTo(5);
+        assertThat(reserved(sku)).isZero();
+        // The pair did not sell out, so the email must not say so.
+        assertThat(one("SELECT body_text FROM outbox_message WHERE subject = 'Your order ' || :n || ' was refunded'", number))
+                .doesNotContain("sold out").contains("refunded");
+    }
+
+    @Test
+    void aDeclinedCardThenAnotherOnePaysOnceAndSellsOnce() throws Exception {
+        String sku = shoe("80.00", 5);
+        Browser guest = guestWith(sku);
+        JsonNode started = body(start(guest, UUID.randomUUID().toString(), ONTARIO));
+        String number = started.get("orderNumber").asString();
+        String ref = "pi_" + number;
+        webhook("evt_no1_" + number, "payment_intent.payment_failed", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        webhook("evt_no2_" + number, "payment_intent.payment_failed", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("AWAITING_PAYMENT/FAILED");
+        assertThat(reserved(sku)).isEqualTo(1);
+
+        // Trying again is the same order and the same payment.
+        JsonNode again = body(guest.perform(post("/api/v1/checkout/" + number + "/pay")).andExpect(status().isOk()));
+        assertThat(again.get("clientSecret").asString()).isEqualTo(started.get("clientSecret").asString());
+        assertThat(provider.starts.get()).isEqualTo(1);
+        new Browser(mvc).perform(post("/api/v1/checkout/" + number + "/pay")).andExpect(status().isNotFound());
+
+        webhook("evt_yes_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isEqualTo(4);
+        assertThat(reserved(sku)).isZero();
+        assertThat(outboxCount("subject = :v", "Order " + number + " confirmed")).isEqualTo(1);
+        assertThat(body(guest.perform(post("/api/v1/checkout/" + number + "/pay"))).has("clientSecret")).isFalse();
+    }
+
+    @Test
+    void theServerSideCheckSeesAFailedTryAndTheNextOne() throws Exception {
+        Browser guest = guestWith(shoe("80.00", 5));
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        // No webhook arrived: each time the customer comes back, the server asks the provider.
+        for (String[] step : new String[][] {{"FAILED", "FAILED"}, {"PROCESSING", "PENDING"}, {"FAILED", "FAILED"}, {"SUCCEEDED", "PAID"}}) {
+            provider.states.put("pi_" + number, new PaymentProvider.Status(step[0], new BigDecimal("101.69")));
+            guest.perform(post("/api/v1/checkout/" + number + "/confirm")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.paymentStatus").value(step[1]));
+        }
+    }
+
+    @Test
+    void twoShoppersWithTheSameSizesInOppositeOrderBothFinish() throws Exception {
+        String one = shoe("80.00", 200);
+        String two = shoe("90.00", 200);
+        try (ExecutorService pool = Executors.newFixedThreadPool(6)) {
+            for (int round = 0; round < 8; round++) {
+                List<Browser> shoppers = new ArrayList<>();
+                for (int i = 0; i < 6; i++) {
+                    Browser b = guestWith(i % 2 == 0 ? one : two);
+                    b.perform(post("/api/v1/cart/items").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"sku\":\"%s\",\"quantity\":1}".formatted(i % 2 == 0 ? two : one))).andExpect(status().isOk());
+                    shoppers.add(b);
+                }
+                CountDownLatch go = new CountDownLatch(1);
+                List<Future<Integer>> answers = new ArrayList<>();
+                for (Browser b : shoppers) {
+                    answers.add(pool.submit(() -> {
+                        go.await();
+                        return start(b, UUID.randomUUID().toString(), ONTARIO).andReturn().getResponse().getStatus();
+                    }));
+                }
+                go.countDown();
+                for (Future<Integer> answer : answers) {
+                    assertThat(answer.get()).isEqualTo(200);
+                }
+            }
+        }
+    }
+
+    @Test
+    void expiringSeveralOrdersNeverHoldsOneOrdersStockWhileWaitingForAnother() throws Exception {
+        String first = shoe("80.00", 5);
+        String second = shoe("80.00", 5);
+        String a = body(start(guestWith(first), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        String b = body(start(guestWith(second), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '2 hours' WHERE order_number = :n").param("n", a).update();
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '1 hour' WHERE order_number = :n").param("n", b).update();
+        String lock = "SELECT i.variant_id FROM inventory i JOIN product_variant v ON v.id = i.variant_id WHERE v.sku = :s FOR UPDATE OF i";
+        try (ExecutorService pool = Executors.newFixedThreadPool(1)) {
+            Future<Integer> job = tx.execute(s -> {
+                jdbc.sql(lock).param("s", second).query(Long.class).list();
+                Future<Integer> running = pool.submit(orders::expireDue); // stops at the second order
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+                jdbc.sql("SET LOCAL lock_timeout = '2s'").update();
+                jdbc.sql(lock).param("s", first).query(Long.class).list(); // free: the first order is already done
+                return running;
+            });
+            assertThat(job.get()).isGreaterThanOrEqualTo(2);
+        }
+        assertThat(state(a)).isEqualTo("EXPIRED/PENDING");
+        assertThat(state(b)).isEqualTo("EXPIRED/PENDING");
     }
 }

@@ -31,6 +31,7 @@ class StockServiceTest {
     @Autowired StockService stock;
     @Autowired JdbcClient jdbc;
     @Autowired CatalogueFixtures fx;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     long variantId;
 
@@ -144,5 +145,21 @@ class StockServiceTest {
     void theDatabaseRefusesToReserveMoreThanIsOnHand() {
         assertThatThrownBy(() -> jdbc.sql("UPDATE inventory SET reserved = on_hand + 1 WHERE variant_id = :v")
                 .param("v", variantId).update()).hasMessageContaining("inventory_reserved_within_on_hand");
+    }
+
+    @Test
+    void aHoldThatRunsOutWhileItsPaymentIsHandledStaysWithThePayment() {
+        String reference = ref();
+        StockService.Reservation r = stock.reserve(variantId, 1, reference);
+        jdbc.sql("UPDATE stock_reservation SET expires_at = :t WHERE id = :id")
+                .param("t", Timestamp.from(Instant.now().minusSeconds(1))).param("id", r.id()).update();
+        int sold = tx.execute(s -> {
+            assertThat(stock.lockActiveUnits(reference)).isEqualTo(1);
+            stock.expireDue(); // the job, in its own transaction, in the same moment
+            return stock.consume(reference);
+        });
+        assertThat(sold).isEqualTo(1);
+        assertThat(levels()).containsExactly(0, 0);
+        assertThat(reasons()).containsExactly("RESERVED", "SOLD");
     }
 }

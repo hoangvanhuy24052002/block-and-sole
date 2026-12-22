@@ -64,7 +64,8 @@ public class StockService {
      * Holds {@code quantity} units of a variant for a checkout, from one location that ships online
      * (the one with the most available first). Throws {@link ErrorCode#OUT_OF_STOCK} when no single
      * location can cover it. Joins the caller's transaction, so a checkout reserving several lines
-     * holds all of them or none.
+     * holds all of them or none. Several sizes in one transaction: reserve them in variant order, the order
+     * every other stock change uses, or two shoppers can block each other.
      */
     @Transactional
     public Reservation reserve(long variantId, int quantity, String reference) {
@@ -129,11 +130,14 @@ public class StockService {
                 .query(Integer.class).list().stream().mapToInt(Integer::intValue).sum();
     }
 
-    /** Units still held (ACTIVE) for a checkout reference. */
-    @Transactional(readOnly = true)
-    public int activeUnits(String reference) {
-        return jdbc.sql("SELECT COALESCE(SUM(quantity), 0) FROM stock_reservation WHERE reference = :r AND status = 'ACTIVE'")
-                .param("r", reference).query(Integer.class).single();
+    /**
+     * Units still held (ACTIVE) for a checkout reference. Locks those holds until the caller's transaction ends:
+     * {@link #expireDue} skips locked rows, so what was counted here is still there to {@link #consume}.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int lockActiveUnits(String reference) {
+        return jdbc.sql("SELECT quantity FROM stock_reservation WHERE reference = :r AND status = 'ACTIVE' ORDER BY id FOR UPDATE")
+                .param("r", reference).query(Integer.class).list().stream().mapToInt(Integer::intValue).sum();
     }
 
     /** Gives back every active reservation of a checkout (cancelled or failed payment). Returns units released. */

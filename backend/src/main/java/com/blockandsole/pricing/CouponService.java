@@ -112,6 +112,52 @@ public class CouponService {
         log.info("Coupon {} claimed for checkout {}", couponId, reference);
     }
 
+    /**
+     * Takes a released use again: the payment of an expired checkout arrived late. They ordered in time, so the
+     * code's dates and on/off switch no longer matter, but its limits do: {@code COUPON_REJECTED} when someone
+     * else took the last use or this customer used it on another order. Does nothing without a released use.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void claimAgain(String reference) {
+        record Use(long id, long couponId, Long userId, String emailHash) {
+        }
+        Optional<Use> released = jdbc.sql("""
+                        SELECT id, coupon_id, user_id, email_hash FROM coupon_redemption
+                        WHERE reference = :r AND status = 'RELEASED' FOR UPDATE
+                        """)
+                .param("r", reference)
+                .query((rs, n) -> new Use(rs.getLong("id"), rs.getLong("coupon_id"), (Long) rs.getObject("user_id"),
+                        rs.getString("email_hash")))
+                .optional();
+        if (released.isEmpty()) {
+            return;
+        }
+        Use use = released.get();
+        // Locks the coupon's row, so another checkout by the same customer waits here.
+        Integer perCustomer = jdbc.sql("""
+                        UPDATE coupon SET times_used = times_used + 1, updated_at = now()
+                        WHERE id = :id AND (total_limit IS NULL OR times_used < total_limit)
+                        RETURNING COALESCE(per_customer_limit, 0)
+                        """)
+                .param("id", use.couponId()).query(Integer.class).optional()
+                .orElseThrow(() -> rejected("USED_UP"));
+        if (perCustomer > 0 && usesBy(use.couponId(), use.emailHash(), use.userId()) >= perCustomer) {
+            throw rejected("LIMIT_REACHED");
+        }
+        jdbc.sql("UPDATE coupon_redemption SET status = 'CLAIMED', updated_at = now() WHERE id = :id")
+                .param("id", use.id()).update();
+        log.info("Coupon {} claimed again for checkout {}", use.couponId(), reference);
+    }
+
+    private int usesBy(long couponId, String emailHash, Long userId) {
+        return jdbc.sql("""
+                        SELECT count(*) FROM coupon_redemption
+                        WHERE coupon_id = :id AND status <> 'RELEASED' AND (email_hash = :hash OR user_id = :user)
+                        """)
+                .param("id", couponId).param("hash", emailHash).param("user", userId == null ? -1L : userId)
+                .query(Integer.class).single();
+    }
+
     /** The checkout was paid: the use is final. */
     @Transactional
     public void redeem(String reference) {
@@ -157,13 +203,7 @@ public class CouponService {
             return "LEVEL_REQUIRED";
         }
         if (row.perCustomerLimit() != null && (customer.userId() != null || customer.email() != null)) {
-            int used = jdbc.sql("""
-                            SELECT count(*) FROM coupon_redemption
-                            WHERE coupon_id = :id AND status <> 'RELEASED' AND (email_hash = :hash OR user_id = :user)
-                            """)
-                    .param("id", row.id()).param("hash", customer.email() == null ? "" : emailHash(customer.email()))
-                    .param("user", customer.userId() == null ? -1L : customer.userId())
-                    .query(Integer.class).single();
+            int used = usesBy(row.id(), customer.email() == null ? "" : emailHash(customer.email()), customer.userId());
             if (used >= row.perCustomerLimit()) {
                 return "LIMIT_REACHED";
             }

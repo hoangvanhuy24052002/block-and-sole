@@ -213,18 +213,7 @@ public class OrderService {
         // Release rules again, under a lock on each release: opening time, members only, purchase limit (D83).
         releases.claim(id, o.userId(), o.email(), com.blockandsole.release.ReleaseService.addressKey(o.line1(), o.postalCode()),
                 o.lines().stream().map(l -> new com.blockandsole.release.ReleaseService.Bought(l.variantId(), l.quantity())).toList());
-        // A draw winner's held pair moves into this order; only the rest is reserved now (D89).
-        Map<Long, Integer> held = new java.util.HashMap<>(
-                draws.takeHolds(id, number, o.userId(),
-                        o.lines().stream().map(NewLine::variantId).collect(java.util.stream.Collectors.toSet()),
-                        now.plus(StockService.RESERVATION_TTL)));
-        for (NewLine l : o.lines()) {
-            int fromHold = Math.min(l.quantity(), held.getOrDefault(l.variantId(), 0));
-            held.merge(l.variantId(), -fromHold, Integer::sum);
-            if (l.quantity() > fromHold) {
-                stock.reserve(l.variantId(), l.quantity() - fromHold, number);
-            }
-        }
+        hold(id, number, o.userId(), o.lines());
         if (o.couponId() != null) {
             coupons.claim(o.couponId(), new CouponCustomer(o.userId(), o.email()), number);
         }
@@ -247,6 +236,24 @@ public class OrderService {
             confirmed(order);
         }
         return placed(id);
+    }
+
+    /**
+     * Holds an order's stock: a draw winner's held pair moves into the order, and only the rest is reserved (D89).
+     * In variant order, whatever the order in the bag, so two shoppers never wait for each other (D144).
+     */
+    private void hold(long orderId, String number, Long userId, List<NewLine> lines) {
+        Map<Long, Integer> held = new java.util.HashMap<>(
+                draws.takeHolds(orderId, number, userId,
+                        lines.stream().map(NewLine::variantId).collect(java.util.stream.Collectors.toSet()),
+                        clock.instant().plus(StockService.RESERVATION_TTL)));
+        for (NewLine l : lines.stream().sorted(java.util.Comparator.comparingLong(NewLine::variantId)).toList()) {
+            int fromHold = Math.min(l.quantity(), held.getOrDefault(l.variantId(), 0));
+            held.merge(l.variantId(), -fromHold, Integer::sum);
+            if (l.quantity() > fromHold) {
+                stock.reserve(l.variantId(), l.quantity() - fromHold, number);
+            }
+        }
     }
 
     /** Remembers the provider payment started for an order. Safe to repeat. */
@@ -304,7 +311,8 @@ public class OrderService {
             return PaidOutcome.LATE;
         }
         int ordered = lines(order.id()).stream().mapToInt(NewLine::quantity).sum();
-        if (stock.activeUnits(order.number()) < ordered) {
+        // Locks the holds, so the expiry job cannot release one between this check and the sale (D144).
+        if (stock.lockActiveUnits(order.number()) < ordered) {
             // Part of the 15-minute hold lapsed just before the payment arrived: settle it like a late payment.
             stock.release(order.number());
             draws.orderReleased(order.id());
@@ -332,9 +340,36 @@ public class OrderService {
         });
     }
 
+    /** The provider is working on another try after a failed one: the order waits for its answer again. */
+    @Transactional
+    public void markPaymentProcessing(String providerRef) {
+        lockByPayment(providerRef).ifPresent(order -> {
+            if ("FAILED".equals(order.paymentStatus()) && "AWAITING_PAYMENT".equals(order.status())) {
+                movePayment(order, "PENDING", "Another payment attempt is being processed");
+            }
+        });
+    }
+
+    /** Why a late payment could not be honoured: the order cannot have again what it had when it was placed. */
+    private static final Set<ErrorCode> LATE_REFUND = Set.of(ErrorCode.OUT_OF_STOCK,
+            ErrorCode.CHECKOUT_CHANGED, ErrorCode.COUPON_REJECTED, ErrorCode.PURCHASE_LIMIT, ErrorCode.RELEASE_CLOSED);
+
+    private static String lateReason(ErrorCode code, Lang l) {
+        return switch (code) {
+            case OUT_OF_STOCK -> l.t("some of them have sold out since", "certains articles se sont épuisés depuis");
+            case COUPON_REJECTED -> l.t("the code on it can't be used any more", "le code utilisé n’est plus valable");
+            case PURCHASE_LIMIT -> l.t("with your newer order it would pass the limit of pairs per customer",
+                    "avec votre commande plus récente, elle dépasserait la limite de paires par client");
+            case RELEASE_CLOSED -> l.t("the release has been cancelled since", "le lancement a été annulé depuis");
+            default -> l.t("the gift card balance or points on it have been used since",
+                    "le solde de la carte-cadeau ou les points utilisés ont servi depuis");
+        };
+    }
+
     /**
-     * A payment arrived for an expired order: hold the stock again and confirm, or, if it is gone, cancel
-     * the order, refund in full through the outbox and tell the customer. Each branch is one transaction.
+     * A payment arrived for an expired order: take again everything expiry gave back (stock or the held draw
+     * pair, coupon use, purchase limit, gift card, points) and confirm. If any of it is gone, cancel the order,
+     * refund in full through the outbox and tell the customer (D144). Each branch is one transaction.
      */
     public void resolveLatePayment(long orderId) {
         Boolean settled = tx.execute(s -> {
@@ -368,9 +403,11 @@ public class OrderService {
                 if (!"EXPIRED".equals(order.status()) || !"PAID".equals(order.paymentStatus())) {
                     return;
                 }
-                for (NewLine l : lines(orderId)) {
-                    stock.reserve(l.variantId(), l.quantity(), order.number());
-                }
+                Long userId = jdbc.sql("SELECT user_id FROM customer_order WHERE id = :id").param("id", orderId)
+                        .query((rs, n) -> Optional.ofNullable((Long) rs.getObject("user_id"))).single().orElse(null);
+                releases.claimAgain(orderId);
+                hold(orderId, order.number(), userId, lines(orderId));
+                coupons.claimAgain(order.number());
                 GiftPart gift = giftPart(orderId);
                 if (gift.amount().signum() > 0 && giftCards.heldFor(orderId).signum() == 0) {
                     // Expiry gave the gift card part back: take it again, or refund the card payment below.
@@ -379,11 +416,13 @@ public class OrderService {
                 // Expiry gave the points back too: take them again (CHECKOUT_CHANGED when they are spent).
                 rewards.redeemAgain(orderId);
                 stock.consume(order.number());
+                draws.orderPaid(orderId);
+                coupons.redeem(order.number());
                 moveOrder(order, "CONFIRMED", "Late payment: stock held again");
                 confirmed(order);
             });
         } catch (ApiException e) {
-            if (e.code() != ErrorCode.OUT_OF_STOCK && e.code() != ErrorCode.CHECKOUT_CHANGED) {
+            if (!LATE_REFUND.contains(e.code())) {
                 throw e;
             }
             tx.executeWithoutResult(s -> {
@@ -391,62 +430,83 @@ public class OrderService {
                 if (!"EXPIRED".equals(order.status())) {
                     return;
                 }
-                moveOrder(order, "CANCELLED", "Late payment: items no longer available");
+                moveOrder(order, "CANCELLED", "Late payment: " + lateReason(e.code(), Lang.EN));
                 BigDecimal back = refundInFull(order, "Refunded in full automatically");
                 Lang l = order.lang();
                 outbox.enqueueEmail(order.email(), new EmailContent(
                         l.t("Your order " + order.number() + " was refunded", "Votre commande " + order.number() + " a été remboursée"),
                         EmailContent.hi(l, order.firstName()),
                         List.of(l.t("Your payment for order " + order.number() + " reached us after the 15 minutes we hold items for, "
-                                                + "and some of them have sold out since.",
+                                                + "and " + lateReason(e.code(), l) + ".",
                                         "Votre paiement pour la commande " + order.number() + " nous est parvenu après les 15 minutes "
-                                                + "de réservation, et certains articles se sont épuisés depuis."),
+                                                + "de réservation, et " + lateReason(e.code(), l) + "."),
                                 l.t("We have cancelled the order and refunded " + l.money(back)
                                                 + " in full to your payment method. It can take 5 to 10 business days to appear.",
                                         "Nous avons annulé la commande et remboursé " + l.money(back) + " en entier sur votre mode "
                                                 + "de paiement. Le remboursement peut prendre de 5 à 10 jours ouvrables à paraître.")),
                         keepShopping(l), mail.link(l, "/"), questions(l), l));
                 notifyOwner(order, l.t("Order " + order.number() + " refunded", "Commande " + order.number() + " remboursée"),
-                        l.t("Your payment arrived late and some items sold out, so we cancelled the order and refunded " + l.money(back) + ".",
-                                "Votre paiement est arrivé en retard et des articles se sont épuisés; nous avons annulé la commande "
+                        l.t("Your payment arrived late and " + lateReason(e.code(), l) + ", so we cancelled the order and refunded "
+                                        + l.money(back) + ".",
+                                "Votre paiement est arrivé en retard et " + lateReason(e.code(), l) + "; nous avons annulé la commande "
                                         + "et remboursé " + l.money(back) + "."));
             });
-            log.info("Order {} refunded: paid after expiry and out of stock", orderId);
+            log.info("Order {} refunded: paid after expiry, {}", orderId, e.code());
         }
     }
 
-    /** Expires unpaid orders that passed their 15 minutes, then settles any late payments. Returns how many expired. */
+    /**
+     * Expires unpaid orders that passed their 15 minutes, then settles any late payments. Returns how many expired.
+     * One transaction per order: it never keeps one order's stock locked while it waits for another's (D144), and
+     * an order that fails does not hold up the rest.
+     */
     public int expireDue() {
-        Integer expired = tx.execute(s -> {
-            List<Long> due = jdbc.sql("""
-                            SELECT id FROM customer_order WHERE status = 'AWAITING_PAYMENT' AND expires_at <= :now
-                            ORDER BY expires_at LIMIT 50 FOR UPDATE SKIP LOCKED
-                            """)
-                    .param("now", Timestamp.from(clock.instant())).query(Long.class).list();
-            for (long id : due) {
-                OrderRow order = lock(id);
-                moveOrder(order, "EXPIRED", "Not paid within 15 minutes");
-                stock.release(order.number());
-                draws.orderReleased(id);
-                coupons.release(order.number());
-                giftCards.release(id, "Order " + order.number() + " expired unpaid");
-                rewards.release(id, "Given back: order " + order.number() + " expired unpaid");
-                List<String> open = jdbc.sql("""
-                                UPDATE payment SET status = 'CANCELLED', updated_at = now()
-                                WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
-                                """).param("id", id).query(String.class).list();
-                open.forEach(ref -> outbox.enqueueTask("PAYMENT_CANCEL", ref, order.number()));
+        List<Long> due = jdbc.sql("""
+                        SELECT id FROM customer_order WHERE status = 'AWAITING_PAYMENT' AND expires_at <= :now
+                        ORDER BY expires_at LIMIT 50
+                        """)
+                .param("now", Timestamp.from(clock.instant())).query(Long.class).list();
+        int expired = 0;
+        for (long id : due) {
+            try {
+                expired += Boolean.TRUE.equals(tx.execute(s -> expire(id))) ? 1 : 0;
+            } catch (RuntimeException e) {
+                log.error("Order {} could not be expired; trying again next time", id, e);
             }
-            return due.size();
-        });
+        }
         // CANCELLED and still PAID: the refund of a payment that came after the cancel failed halfway.
         List<Long> late = jdbc.sql("SELECT id FROM customer_order WHERE status IN ('EXPIRED', 'CANCELLED') AND payment_status = 'PAID' LIMIT 20")
                 .query(Long.class).list();
         late.forEach(this::resolveLatePayment);
-        if (expired != null && expired > 0) {
+        if (expired > 0) {
             log.info("Expired {} unpaid order(s)", expired);
         }
-        return expired == null ? 0 : expired;
+        return expired;
+    }
+
+    /** False when the order was paid, cancelled or taken by another instance since it was listed. */
+    private boolean expire(long id) {
+        boolean waiting = jdbc.sql("""
+                        SELECT id FROM customer_order WHERE id = :id AND status = 'AWAITING_PAYMENT' AND expires_at <= :now
+                        FOR UPDATE SKIP LOCKED
+                        """)
+                .param("id", id).param("now", Timestamp.from(clock.instant())).query(Long.class).optional().isPresent();
+        if (!waiting) {
+            return false;
+        }
+        OrderRow order = lock(id);
+        moveOrder(order, "EXPIRED", "Not paid within 15 minutes");
+        stock.release(order.number());
+        draws.orderReleased(id);
+        coupons.release(order.number());
+        giftCards.release(id, "Order " + order.number() + " expired unpaid");
+        rewards.release(id, "Given back: order " + order.number() + " expired unpaid");
+        jdbc.sql("""
+                        UPDATE payment SET status = 'CANCELLED', updated_at = now()
+                        WHERE order_id = :id AND status = 'PENDING' RETURNING provider_ref
+                        """).param("id", id).query(String.class).list()
+                .forEach(ref -> outbox.enqueueTask("PAYMENT_CANCEL", ref, order.number()));
+        return true;
     }
 
     /** Provider confirmed a refund. */
@@ -927,7 +987,7 @@ public class OrderService {
         String note = "Exchange for return " + returnNumber;
         history(id, "ORDER", null, "AWAITING_PAYMENT", note);
         history(id, "PAYMENT", null, "PENDING", null);
-        for (ExchangeLine l : lines) {
+        for (ExchangeLine l : lines.stream().sorted(java.util.Comparator.comparingLong(ExchangeLine::variantId)).toList()) {
             stock.sellNow(l.variantId(), l.quantity(), number);
         }
         OrderRow order = lock(id);

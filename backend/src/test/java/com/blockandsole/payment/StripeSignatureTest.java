@@ -59,4 +59,15 @@ class StripeSignatureTest {
         assertThat(new StripePaymentProvider("", "", "", new ObjectMapper()).configured()).isFalse();
         assertThat(stripe.configured()).isTrue();
     }
+
+    @Test
+    void aDeclinedCardIsToldApartFromAPaymentNotTriedYet() {
+        com.stripe.model.PaymentIntent intent = new com.stripe.model.PaymentIntent();
+        intent.setStatus("requires_payment_method");
+        assertThat(StripePaymentProvider.state(intent)).isEqualTo("OPEN");
+        intent.setLastPaymentError(new com.stripe.model.StripeError());
+        assertThat(StripePaymentProvider.state(intent)).isEqualTo("FAILED");
+        intent.setStatus("processing");
+        assertThat(StripePaymentProvider.state(intent)).isEqualTo("PROCESSING");
+    }
 }

@@ -529,7 +529,7 @@ public class DrawService {
             return Map.of();
         }
         Map<Long, Integer> moved = new HashMap<>();
-        List<Entry> held = jdbc.sql(ENTRY + " WHERE user_id = :u AND variant_id IN (:variants) AND status IN ('WON', 'OFFERED') FOR UPDATE")
+        List<Entry> held = jdbc.sql(ENTRY + " WHERE user_id = :u AND variant_id IN (:variants) AND status IN ('WON', 'OFFERED') ORDER BY variant_id, id FOR UPDATE")
                 .param("u", userId).param("variants", orderedVariants).query((rs, n) -> entry(rs)).list();
         for (Entry e : held) {
             int units = stock.transfer(PREFIX + e.id(), orderNumber, expiresAt);
@@ -561,7 +561,7 @@ public class DrawService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void orderReleased(long orderId) {
-        List<Entry> back = jdbc.sql(ENTRY + " WHERE order_id = :o AND status IN ('WON', 'OFFERED') FOR UPDATE")
+        List<Entry> back = jdbc.sql(ENTRY + " WHERE order_id = :o AND status IN ('WON', 'OFFERED') ORDER BY variant_id, id FOR UPDATE")
                 .param("o", orderId).query((rs, n) -> entry(rs)).list();
         Instant now = clock.instant();
         for (Entry e : back) {

@@ -1,12 +1,14 @@
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CheckCircle2, Clock, XCircle } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/buttonStyles';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
 import { formatPrice } from '@/features/catalog/format';
-import { useConfirmOrder } from '@/features/checkout/queries';
+import { PaymentForm } from '@/features/checkout/PaymentForm';
+import { useConfirmOrder, usePayAgain } from '@/features/checkout/queries';
 import { useSession } from '@/features/auth/queries';
 import type { OrderView } from '@/features/checkout/types';
 
@@ -14,18 +16,20 @@ function percent(rate: number): string {
   return `${Number((rate * 100).toFixed(3))}%`;
 }
 
-type State = 'confirmed' | 'pending' | 'refunded' | 'expired';
+type State = 'confirmed' | 'pending' | 'failed' | 'refunded' | 'cancelled' | 'expired';
 
 function stateOf(order: OrderView): State {
   if (order.paymentStatus === 'PAID' && order.status !== 'CANCELLED') return 'confirmed';
-  if (order.paymentStatus === 'REFUNDED' || order.status === 'CANCELLED') return 'refunded';
+  if (order.paymentStatus === 'REFUNDED' || order.paymentStatus === 'PAID') return 'refunded';
+  if (order.status === 'CANCELLED') return 'cancelled';
   if (order.status === 'EXPIRED') return 'expired';
+  if (order.paymentStatus === 'FAILED') return 'failed';
   return 'pending';
 }
 
 /**
  * After payment. The server checks the payment with Stripe before this page says "confirmed";
- * while Stripe is still processing it says so and checks again.
+ * while Stripe is still processing it says so and checks again. A failed payment can be tried again here.
  */
 export function OrderConfirmationPage() {
   const { t } = useTranslation();
@@ -62,6 +66,8 @@ export function OrderConfirmationPage() {
           <p className="mt-2 text-steel">{t(`confirmation.${state}.body`, { email: o.email, number: o.orderNumber })}</p>
         </div>
       </div>
+
+      {state === 'failed' && <PayAgain orderNumber={o.orderNumber} onDone={() => void order.refetch()} />}
 
       <section aria-labelledby="order-heading" className="mt-10 rounded-card bg-offwhite p-6">
         <h2 id="order-heading" className="text-xl font-bold">{t('confirmation.order', { number: o.orderNumber })}</h2>
@@ -101,10 +107,33 @@ export function OrderConfirmationPage() {
       </section>
 
       <div className="mt-8 flex flex-wrap gap-3">
-        <Link to="/" className={buttonClasses('primary', 'lg')}>{t('confirmation.keepShopping')}</Link>
-        {state !== 'expired' && <Link to={signedIn ? `/account/orders/${o.orderNumber}` : '/track-order'} className={buttonClasses('secondary', 'lg')}>{t('confirmation.viewOrder')}</Link>}
-        {state === 'expired' && <Link to="/bag" className={buttonClasses('secondary', 'lg')}>{t('checkout.backToBag')}</Link>}
+        <Link to="/" className={buttonClasses(state === 'failed' ? 'secondary' : 'primary', 'lg')}>{t('confirmation.keepShopping')}</Link>
+        {(state === 'confirmed' || state === 'pending' || state === 'refunded') && <Link to={signedIn ? `/account/orders/${o.orderNumber}` : '/track-order'} className={buttonClasses('secondary', 'lg')}>{t('confirmation.viewOrder')}</Link>}
+        {(state === 'expired' || state === 'cancelled') && <Link to="/bag" className={buttonClasses('secondary', 'lg')}>{t('checkout.backToBag')}</Link>}
       </div>
+    </div>
+  );
+}
+
+/** Opens the card fields again for the same order. `onDone` asks the server how the order stands now. */
+function PayAgain({ orderNumber, onDone }: { orderNumber: string; onDone: () => void }) {
+  const { t } = useTranslation();
+  const again = usePayAgain(orderNumber);
+  if (again.data?.clientSecret) {
+    return (
+      <section aria-labelledby="pay-again-heading" className="mt-8 flex flex-col gap-4">
+        <h2 id="pay-again-heading" className="text-xl font-bold">{t('confirmation.failed.pay')}</h2>
+        <PaymentForm started={again.data} onPaid={onDone} />
+      </section>
+    );
+  }
+  return (
+    <div className="mt-8 flex flex-col items-start gap-3">
+      <Button size="lg" loading={again.isPending}
+        onClick={() => again.mutate(undefined, { onSuccess: (view) => { if (!view.clientSecret) onDone(); } })}>
+        {t('confirmation.failed.again')}
+      </Button>
+      {again.isError && <p role="alert" className="text-sm font-semibold text-brick">{errorMessage(t, again.error)}</p>}
     </div>
   );
 }

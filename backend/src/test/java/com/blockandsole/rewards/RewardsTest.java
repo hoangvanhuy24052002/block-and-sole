@@ -417,4 +417,27 @@ class RewardsTest {
         guest.perform(put("/api/v1/cart/reward").contentType(MediaType.APPLICATION_JSON).content("{\"points\":1000}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void aLatePaymentTakesThePointsAgainOnce() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "120.00", 5);
+        Browser customer = new Browser(mvc);
+        String email = newEmail();
+        long userId = AuthTestSupport.signUpVerified(customer, jdbc, email);
+        rewards.adjust(userId, 500, "Top up", userId);
+        send(customer, post("/api/v1/cart/items"), "{\"sku\":\"%s\",\"quantity\":1}".formatted(shoe.sku()), 200);
+        send(customer, put("/api/v1/cart/reward"), "{\"points\":1000}", 200);
+        String number = startCheckout(customer, email);
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - interval '1 minute' WHERE order_number = :n").param("n", number).update();
+        orders.expireDue();
+        assertThat(balance(userId)).isEqualTo(1000);
+
+        pay(number);
+        assertThat(jdbc.sql("SELECT status FROM customer_order WHERE order_number = :n").param("n", number).query(String.class).single())
+                .isEqualTo("CONFIRMED");
+        assertThat(balance(userId)).isZero();
+        // Cancelled after all: the points come back once.
+        orders.cancel(orderId(number), userId);
+        assertThat(balance(userId)).isEqualTo(1000);
+    }
 }

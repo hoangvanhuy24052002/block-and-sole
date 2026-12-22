@@ -54,6 +54,7 @@ class ReleaseTest {
     @Autowired CatalogueFixtures fx;
     @Autowired ObjectMapper json;
     @Autowired FakePaymentProvider provider;
+    @Autowired com.blockandsole.order.OrderService orders;
     @Autowired RewardsService rewards;
     @Autowired ReleaseAlertService alerts;
     @Autowired ReleaseService releases;
@@ -420,5 +421,48 @@ class ReleaseTest {
         pay(second);
         // Paid now, so it counts.
         add(buyer, shoe.sku(), 1, 409);
+    }
+
+    /** The order's 15 minutes run out. */
+    private void expireOrder(String number) {
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - interval '1 minute' WHERE order_number = :n").param("n", number).update();
+        orders.expireDue();
+    }
+
+    private String orderState(String number) {
+        return jdbc.sql("SELECT status || '/' || payment_status FROM customer_order WHERE order_number = :n").param("n", number)
+                .query(String.class).single();
+    }
+
+    @Test
+    void aLatePaymentCannotPassThePurchaseLimit() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "200.00", 5);
+        long id = release(admin(), shoe, 60, 1, false, 0).get("id").asLong();
+        moveTo(id, Instant.now().minus(1, ChronoUnit.MINUTES));
+        Browser buyer = new Browser(mvc);
+        AuthTestSupport.signUpVerified(buyer, jdbc, newEmail());
+        add(buyer, shoe.sku(), 1, 200);
+        String body = OrderTestSupport.ONTARIO.formatted(newEmail());
+        String first = checkout(buyer, body, 200).get("orderNumber").asString();
+        expireOrder(first);
+        String second = checkout(buyer, body, 200).get("orderNumber").asString();
+        pay(second);
+        pay(first);
+        assertThat(orderState(second)).isEqualTo("CONFIRMED/PAID");
+        assertThat(orderState(first)).isEqualTo("CANCELLED/REFUNDED");
+    }
+
+    @Test
+    void aLatePaymentWithinThePurchaseLimitIsConfirmed() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "200.00", 5);
+        long id = release(admin(), shoe, 60, 1, false, 0).get("id").asLong();
+        moveTo(id, Instant.now().minus(1, ChronoUnit.MINUTES));
+        Browser buyer = new Browser(mvc);
+        AuthTestSupport.signUpVerified(buyer, jdbc, newEmail());
+        add(buyer, shoe.sku(), 1, 200);
+        String number = checkout(buyer, OrderTestSupport.ONTARIO.formatted(newEmail()), 200).get("orderNumber").asString();
+        expireOrder(number);
+        pay(number);
+        assertThat(orderState(number)).isEqualTo("CONFIRMED/PAID");
     }
 }

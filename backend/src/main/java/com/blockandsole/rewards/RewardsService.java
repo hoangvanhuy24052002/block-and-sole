@@ -259,9 +259,10 @@ public class RewardsService {
     public void redeemAgain(long orderId) {
         order(orderId).filter(o -> o.userId() != null && o.rewardPoints() > 0).ifPresent(o -> {
             int missing = o.rewardPoints() - held(orderId);
-            if (missing > 0) {
-                post(new Entry(o.userId(), "REDEEM", -missing, null, orderId, null,
-                        "Spent on order " + o.number() + " (payment arrived late)", null, true));
+            if (missing > 0 && !post(new Entry(o.userId(), "REDEEM", -missing, null, orderId, "late:" + orderId,
+                    "Spent on order " + o.number() + " (payment arrived late)", null, true))) {
+                // Never let the discount go through without the points.
+                throw new IllegalStateException("Points for order " + o.number() + " were not taken again");
             }
         });
     }
