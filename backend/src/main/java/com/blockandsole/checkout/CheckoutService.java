@@ -45,6 +45,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Checkout (spec sections 9 and 11): quote, place the order (stock held, coupon claimed), start the
@@ -69,12 +70,14 @@ public class CheckoutService {
     private final JdbcClient jdbc;
     private final GiftCardService giftCards;
     private final RewardsService rewards;
+    private final TransactionTemplate tx;
 
     private final com.blockandsole.campaign.SubscriptionService subscriptions;
 
     CheckoutService(CartService carts, PricingService pricing, OrderService orders, PaymentService payments,
                     PaymentProvider provider, JdbcClient jdbc, GiftCardService giftCards, RewardsService rewards,
-                    com.blockandsole.campaign.SubscriptionService subscriptions) {
+                    com.blockandsole.campaign.SubscriptionService subscriptions, TransactionTemplate tx) {
+        this.tx = tx;
         this.subscriptions = subscriptions;
         this.rewards = rewards;
         this.giftCards = giftCards;
@@ -181,7 +184,23 @@ public class CheckoutService {
         return new Prepared(bag, quote, delivery, taxProvince, postal, coupon, card, applied, quote.total().subtract(applied));
     }
 
+    /**
+     * The totals. An unpaid order of this customer would be replaced when they place a new one ({@link #start}),
+     * so they are worked out as if it were already gone, in a transaction that is always undone (D143).
+     */
     public QuoteView quote(CartOwner owner, QuoteRequest r) {
+        String ownerKey = ownerKey(owner);
+        if (ownerKey == null || orders.unpaid(ownerKey).isEmpty()) {
+            return quoteNow(owner, r);
+        }
+        return tx.execute(s -> {
+            s.setRollbackOnly();
+            orders.unpaid(ownerKey).forEach(o -> orders.replace(o.id()));
+            return quoteNow(owner, r);
+        });
+    }
+
+    private QuoteView quoteNow(CartOwner owner, QuoteRequest r) {
         Prepared p = prepare(owner, r);
         Quote q = p.quote();
         return new QuoteView(q.subtotal(), q.discount(), p.coupon() == null ? null : p.coupon().code(),
@@ -195,16 +214,26 @@ public class CheckoutService {
 
     /**
      * Places the order and starts its payment. The same {@code Idempotency-Key} from the same bag always
-     * returns the same order and payment, so a double-click creates one order and one charge.
+     * returns the same order and payment, so a double-click creates one order and one charge. A new key means the
+     * details or the bag changed: it replaces the customer's earlier unpaid order (D143).
      */
     public StartView start(CartOwner owner, String idempotencyKey, CheckoutRequest r) {
-        String ownerKey = owner.userId() != null ? "u:" + owner.userId() : owner.guestHash() != null ? "g:" + owner.guestHash() : null;
+        String ownerKey = ownerKey(owner);
         if (ownerKey == null) {
             throw new ApiException(ErrorCode.CHECKOUT_CHANGED, "Your bag is empty.");
         }
-        Optional<Placed> existing = orders.findByRequest(ownerKey, idempotencyKey);
+        String detailsHash = GiftCardService.hash(r.toString());
+        Optional<Placed> existing = orders.findByRequest(ownerKey, idempotencyKey, detailsHash);
         if (existing.isPresent()) {
             return resume(existing.get());
+        }
+        for (Placed earlier : orders.unpaid(ownerKey)) {
+            // Paid a moment ago, before we heard of it: that order goes ahead instead of a second one.
+            payments.checkWithProvider(earlier);
+            if (!orders.replace(earlier.id())) {
+                throw new ApiException(ErrorCode.CHECKOUT_CHANGED, "Your payment for order " + earlier.orderNumber()
+                        + " went through, so that order is confirmed. We emailed you the details.");
+            }
         }
         Prepared p = prepare(owner, new QuoteRequest(r.delivery(), r.address(), r.storeId(), r.giftCardCode()));
         Quote q = p.quote();
@@ -235,13 +264,14 @@ public class CheckoutService {
                 q.taxes().stream().map(t -> new NewTax(t.type(), t.rate(), t.amount())).toList(),
                 q.promotion() == null ? null : q.promotion().id(), q.promotion() == null ? null : q.promotion().name(),
                 q.promotion() == null ? java.math.BigDecimal.ZERO.setScale(2) : q.promotion().discount(),
-                p.giftCard() == null ? null : p.giftCard().id(), p.giftApplied(), q.reward().points(), q.reward().discount());
+                p.giftCard() == null ? null : p.giftCard().id(), p.giftApplied(), q.reward().points(), q.reward().discount(),
+                detailsHash);
         Placed placed;
         try {
             placed = orders.place(order);
         } catch (DuplicateKeyException e) {
             // A simultaneous request with the same key won: return its order.
-            placed = orders.findByRequest(ownerKey, idempotencyKey).orElseThrow(() -> e);
+            placed = orders.findByRequest(ownerKey, idempotencyKey, detailsHash).orElseThrow(() -> e);
             return resume(placed);
         }
         if (Boolean.TRUE.equals(r.marketingOptIn())) {
@@ -283,6 +313,10 @@ public class CheckoutService {
                 .orElseThrow(() -> ApiException.notFound("Order"));
         payments.checkWithProvider(orders.placed(id));
         return orders.view(id);
+    }
+
+    private static String ownerKey(CartOwner owner) {
+        return owner.userId() != null ? "u:" + owner.userId() : owner.guestHash() != null ? "g:" + owner.guestHash() : null;
     }
 
     private static boolean blank(String s) {

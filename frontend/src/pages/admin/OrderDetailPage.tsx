@@ -16,7 +16,8 @@ import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/c
 import { formatDateTime } from '@/features/admin/format';
 import { hasPermission } from '@/features/admin/nav';
 import {
-  CARRIERS, REFUND_REASONS, TRACKING_NUMBER, orderErrorMessage, orderTone, parseAmount, paymentTone, suggestedRefund, unitsLeft,
+  CARRIERS, REFUND_REASONS, TRACKING_NUMBER, openUnits, orderErrorMessage, orderTone, parseAmount, paymentTone, suggestedRefund,
+  unitsLeft,
 } from '@/features/admin/orders/options';
 import { useAdminOrder, useOrderAction, type OrderAction } from '@/features/admin/orders/queries';
 import type { AdminOrder, Carrier, OrderStatus, PaymentStatus, RefundReason } from '@/features/admin/orders/types';
@@ -349,6 +350,18 @@ function ShipmentsPanel({ order, busy, onStatus }: {
 
 function RefundsPanel({ order }: { order: AdminOrder }) {
   const { t } = useTranslation();
+  const { data: session } = useSession();
+  const action = useOrderAction(order.orderNumber);
+  const canRetry = hasPermission(session?.user, 'refund.issue');
+
+  const retry = async (refundId: number) => {
+    try {
+      await action.mutateAsync({ kind: 'retryRefund', refundId });
+      toast.success(t('admin.orders.refundRetried'));
+    } catch (e) {
+      toast.error(orderErrorMessage(t, e));
+    }
+  };
   return (
     <Panel className="grid gap-3 p-4">
       <h2 className="font-display text-lg font-bold">{t('admin.orders.refunds')}</h2>
@@ -364,8 +377,18 @@ function RefundsPanel({ order }: { order: AdminOrder }) {
               )}
               {refund.note && <p>{refund.note}</p>}
               <p className="text-steel">{formatDateTime(refund.createdAt)} · {refund.createdBy ?? '—'}</p>
+              {refund.status === 'FAILED' && (
+                <div className="mt-2 grid justify-items-start gap-2">
+                  <p className="text-brick">{t('admin.orders.refundFailedHint')}</p>
+                  {canRetry && (
+                    <Button type="button" variant="secondary" disabled={action.isPending} onClick={() => void retry(refund.id)}>
+                      {t('admin.orders.refundRetry')}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
-            <Badge tone={refund.status === 'SUCCEEDED' ? 'success' : 'accent'}>{t(`admin.refundStatus.${refund.status}`)}</Badge>
+            <Badge tone={refund.status === 'SUCCEEDED' ? 'success' : refund.status === 'FAILED' ? 'sale' : 'accent'}>{t(`admin.refundStatus.${refund.status}`)}</Badge>
           </li>
         ))}
       </ul>
@@ -561,6 +584,8 @@ function ShipDialog({ order, onClose }: { order: AdminOrder; onClose: () => void
 function RefundDialog({ order, onClose }: { order: AdminOrder; onClose: () => void }) {
   const { t } = useTranslation();
   const action = useOrderAction(order.orderNumber);
+  // What staff saw when they opened this. It must not follow the page: a second send of the same refund has to be refused.
+  const [refundedSoFar] = useState(order.refundedTotal);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState<RefundReason>('PRICE_ADJUSTMENT');
@@ -587,7 +612,7 @@ function RefundDialog({ order, onClose }: { order: AdminOrder; onClose: () => vo
     const items = Object.entries(picked).filter(([, units]) => units > 0)
       .map(([itemId, quantity]) => ({ itemId: Number(itemId), quantity }));
     try {
-      await action.mutateAsync({ kind: 'refund', input: { amount: value, reason, note: note.trim() || undefined,
+      await action.mutateAsync({ kind: 'refund', input: { amount: value, refundedSoFar, reason, note: note.trim() || undefined,
         items: items.length > 0 ? items : undefined } });
       toast.success(t('admin.orders.refundedToast', { amount: formatMoney(value) }));
       onClose();
@@ -605,7 +630,7 @@ function RefundDialog({ order, onClose }: { order: AdminOrder; onClose: () => vo
         <fieldset className="grid gap-2">
           <legend className="mb-1 font-semibold">{t('admin.orders.refundItems')}</legend>
           <p className="text-sm text-steel">{t('admin.orders.refundItemsHint')}</p>
-          {order.items.map((item) => (
+          {order.items.filter((item) => openUnits(item) > 0).map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-3 text-sm">
               <label htmlFor={`refund-${item.id}`} className="min-w-0">
                 <span className="block font-semibold">{item.productName}</span>
@@ -613,7 +638,7 @@ function RefundDialog({ order, onClose }: { order: AdminOrder; onClose: () => vo
               </label>
               <select id={`refund-${item.id}`} value={picked[item.id] ?? 0} onChange={(e) => pick(item.id, Number(e.target.value))}
                 className="h-11 w-20 shrink-0 rounded-control border border-line bg-paper px-3 hover:border-steel">
-                {Array.from({ length: item.quantity + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
+                {Array.from({ length: openUnits(item) + 1 }, (_, n) => <option key={n} value={n}>{n}</option>)}
               </select>
             </div>
           ))}
@@ -693,7 +718,8 @@ function CollectDialog({ order, onClose }: { order: AdminOrder; onClose: () => v
       <form id="collect-form" noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
         <FormAlert message={formError} />
         <ul className="list-inside list-disc text-sm">
-          {order.items.map((item) => <li key={item.id}>{item.quantity} × {item.productName} · {item.sizeLabel}</li>)}
+          {order.items.filter((item) => openUnits(item) > 0)
+            .map((item) => <li key={item.id}>{openUnits(item)} × {item.productName} · {item.sizeLabel}</li>)}
         </ul>
         <Checkbox label={t('admin.orders.identityChecked')} checked={checked} onChange={(e) => setChecked(e.target.checked)} />
       </form>

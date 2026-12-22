@@ -280,7 +280,7 @@ erDiagram
 - `order_status_history`: `field` (`ORDER` or `PAYMENT`), from, to, note, who, when.
 - `payment`: provider and its reference (unique), amount, status; at most one open or succeeded payment per order.
 - `payment_event`: unique (provider, event id), so each webhook is handled once.
-- `checkout_request`: (owner, `Idempotency-Key`) → order.
+- `checkout_request`: (owner, `Idempotency-Key`) → order; `details_hash` (V26) of the details sent with the key.
 - `outbox_message.kind` now also allows `PAYMENT_CANCEL` and `PAYMENT_REFUND` (provider work retried like email).
 
 ## Shipments and reviews (Phase 6)
@@ -350,7 +350,7 @@ erDiagram
 - `user_token` purpose adds INVITE (staff invitation link, 7 days).
 - `order_note` and `customer_note`: staff-only notes (up to 1000 characters, author, time), append-only.
 - `customer_order.refunded_total` (0 to total; backfilled for orders already refunded in full) and index `customer_order_status_idx` (status, newest first) for the work queue.
-- `refund` (order, payment reference, amount > 0, reason PRICE_ADJUSTMENT / DAMAGED / LATE_DELIVERY / MISSING_ITEM / GOODWILL / OTHER, note, status PENDING → SUCCEEDED, who issued it, when completed) and `refund_item` (optional units per order item).
+- `refund` (order, payment reference, amount > 0, reason PRICE_ADJUSTMENT / DAMAGED / LATE_DELIVERY / MISSING_ITEM / GOODWILL / OTHER, note, status PENDING → SUCCEEDED, who issued it, when completed) and `refund_item` (optional units per order item, with the `amount` given back for them, V26).
 - `outbox_message` kind adds REFUND (one task per refund; the idempotency key sent to Stripe is `bs-refund-{id}`).
 - `shipment.created_by`: the staff member who shipped the box.
 
@@ -468,4 +468,5 @@ erDiagram
 | V23 `french_content` | French for the seeded homepage, FAQ, footer and policy pages; privacy page paragraph on download and deletion |
 | V24 `slug_redirects` | Old product and brand slugs and category paths, kept by triggers, for redirects (D123) |
 | V25 `privacy_backups` | Privacy page sentence on backups in both languages, only in unedited, unreviewed text (D141) |
+| V26 `refund_lines_checkout_details` | `refund_item.amount`, `details_hash` on `checkout_request` and `gift_card_purchase`, `customer_order.replaced` (D143) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

@@ -95,7 +95,7 @@ class AnalyticsTest {
 
         // Refund $56.50 of $113.00: half the merchandise ($50.00) comes off net sales.
         admin.perform(post("/api/v1/admin/orders/" + first + "/refunds").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":56.50,\"reason\":\"GOODWILL\"}")).andExpect(status().isCreated());
+                .content("{\"amount\":56.50,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}")).andExpect(status().isCreated());
         JsonNode refunded = dashboard();
         assertThat(kpi(after, "sales", "netSales").subtract(kpi(refunded, "sales", "netSales"))).isEqualByComparingTo("50.00");
         assertThat(report("refunds").get("totals").get("amount").decimalValue()).isGreaterThanOrEqualTo(new BigDecimal("56.50"));

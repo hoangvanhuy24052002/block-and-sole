@@ -37,6 +37,7 @@ export type OrderAction =
   | { kind: 'cancel'; reason: string }
   | { kind: 'cancelItems'; items: LineQuantity[]; reason: string }
   | { kind: 'refund'; input: RefundInput }
+  | { kind: 'retryRefund'; refundId: number }
   | { kind: 'note'; body: string };
 
 /** Every step returns the updated order, which replaces the cached one; lists and the audit log refresh. */
@@ -58,6 +59,8 @@ export function useOrderAction(number: string) {
           return api<AdminOrder>(`${base}/cancel-items`, { method: 'POST', body: { items: action.items, reason: action.reason } });
         case 'refund':
           return api<AdminOrder>(`${base}/refunds`, { method: 'POST', body: action.input });
+        case 'retryRefund':
+          return api<AdminOrder>(`${base}/refunds/${action.refundId}/retry`, { method: 'POST', body: {} });
         case 'note':
           return api<AdminOrder>(`${base}/notes`, { method: 'POST', body: { body: action.body } });
         default:
@@ -71,6 +74,9 @@ export function useOrderAction(number: string) {
       void client.invalidateQueries({ queryKey: ['admin', 'audit'] });
       void client.invalidateQueries({ queryKey: ['admin', 'customers'] });
       void client.invalidateQueries({ queryKey: ['admin', 'returns'] });
+      void client.invalidateQueries({ queryKey: ['admin', 'settings'] });
     },
+    // The step may have worked although its answer got lost, or someone else was first: show the order as it is.
+    onError: () => client.invalidateQueries({ queryKey: [...ordersKey, 'one', number] }),
   });
 }

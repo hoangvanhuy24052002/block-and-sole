@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createQueryClient } from '@/app/queryClient';
 import { routes } from '@/app/router';
 import { useToasts } from '@/components/ui/toast-store';
-import { mockApi, signedIn } from '@/test/apiMock';
+import { mockApi, problem, sentTo, signedIn } from '@/test/apiMock';
 import { parseAmount, suggestedRefund, unitsLeft } from './options';
 import type { AdminOrder, OrderItem } from './types';
 
@@ -64,6 +64,20 @@ describe('order helpers', () => {
     expect(parseAmount('12.505')).toBeNull();
     expect(parseAmount('ten')).toBeNull();
   });
+
+  it('never reads a decimal comma as a bigger amount', () => {
+    expect(parseAmount('1,50')).toBeNull();
+    expect(parseAmount('12,5')).toBeNull();
+    expect(parseAmount('1,50.00')).toBeNull();
+    expect(parseAmount('1234,567')).toBeNull();
+    expect(parseAmount('1,500')).toBe(1500);
+    expect(parseAmount('1,234,567.89')).toBe(1234567.89);
+  });
+
+  it('suggests nothing for units that were cancelled', () => {
+    const order = { ...ORDER, items: [{ ...ITEM, cancelledQuantity: 1 }] , tax: 26 };
+    expect(suggestedRefund(order, { 1: 2 })).toBe(113);
+  });
 });
 
 describe('orders admin', () => {
@@ -114,6 +128,57 @@ describe('orders admin', () => {
     await user.type(within(dialog).getByLabelText(/Amount/), '400');
     await user.click(within(dialog).getByRole('button', { name: 'Refund' }));
     expect(await within(dialog).findByText('Refund at most $339.00.')).toBeInTheDocument();
+  });
+
+  it('sends what was refunded when the dialog opened, also on a second try', async () => {
+    let order = { ...ORDER, refundedTotal: 10, refundable: 329 };
+    mockApi({ '/auth/session': MANAGER, '/admin/orders/BS-TEST0001': () => order,
+      '/admin/orders/BS-TEST0001/refunds': () => {
+        // The first try worked on the server, but its answer never arrived.
+        order = { ...order, refundedTotal: 30, refundable: 309 };
+        return problem(409, 'STALE_VERSION', '$30.00 has been refunded on this order by now. Check its refunds first.');
+      } });
+    renderAt('/admin/orders/BS-TEST0001');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Refund' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText(/Amount/), '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    expect(await within(dialog).findByText(/has been refunded on this order by now/)).toBeInTheDocument();
+    // The page behind catches up; the open dialog still belongs to the old total.
+    await waitFor(() => expect(within(dialog).getAllByText(/Up to \$309.00/)).not.toHaveLength(0));
+    await user.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(sentTo('/admin/orders/BS-TEST0001/refunds')).toHaveLength(2));
+    expect(sentTo('/admin/orders/BS-TEST0001/refunds').map((r) => r.body?.refundedSoFar)).toEqual([10, 10]);
+  });
+
+  it('leaves cancelled units out of the refund and pickup dialogs', async () => {
+    mockApi({ '/auth/session': MANAGER, '/admin/orders/BS-TEST0001': { ...ORDER, status: 'READY_FOR_PICKUP', deliveryMethod: 'PICKUP',
+      items: [{ ...ITEM, cancelledQuantity: 1 }, { ...ITEM, id: 2, sizeLabel: 'US M 10', quantity: 1, cancelledQuantity: 1 }],
+      actions: { ...ORDER.actions, ship: false, collect: true } } });
+    renderAt('/admin/orders/BS-TEST0001');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Refund' }));
+    const refund = await screen.findByRole('dialog');
+    expect(within(within(refund).getByRole('combobox', { name: /US M 9/ })).getAllByRole('option')).toHaveLength(2);
+    expect(within(refund).queryByRole('combobox', { name: /US M 10/ })).not.toBeInTheDocument();
+    await user.click(within(refund).getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: /Hand over/ }));
+    const collect = await screen.findByRole('dialog');
+    expect(within(collect).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1 × Ridge Runner · US M 9']);
+  });
+
+  it('shows a refund that failed and sends it again', async () => {
+    const refund = { id: 5, amount: 20, giftCardAmount: 0, reason: 'DAMAGED' as const, createdAt: '2026-12-10T16:00:00Z' };
+    mockApi({ '/auth/session': MANAGER,
+      '/admin/orders/BS-TEST0001': { ...ORDER, refunds: [{ ...refund, status: 'FAILED' }] },
+      '/admin/orders/BS-TEST0001/refunds/5/retry': { ...ORDER, refunds: [{ ...refund, status: 'PENDING' }] } });
+    renderAt('/admin/orders/BS-TEST0001');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Failed')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send again' }));
+    expect(await screen.findByText('Sending')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send again' })).not.toBeInTheDocument();
   });
 });
 

@@ -53,4 +53,35 @@ class RefundMathTest {
         assertThat(RefundMath.items(o, Map.of(1L, 1)).get(1L)).isEqualByComparingTo("113.00");
         assertThat(RefundMath.items(o, Map.of(1L, 5)).get(1L)).isEqualByComparingTo("226.00");
     }
+
+    private static RefundMath.Past past(int units, String amount, boolean gone) {
+        return new RefundMath.Past(1, units, d(amount), gone);
+    }
+
+    @Test
+    void earlierRefundsComeOffTheUnitsTheyWereFor() {
+        // Three pairs at $113.00 each.
+        RefundMath.Order o = new RefundMath.Order(List.of(new RefundMath.Line(1, 3, d("300.00"), "FOOTWEAR_ADULT")),
+                d("0.00"), List.of(new RefundMath.Tax("HST", d("39.00"), Set.of())));
+        assertThat(RefundMath.left(o, 1, 2, 0, List.of())).isEqualByComparingTo("226.00");
+        assertThat(RefundMath.left(o, 1, 1, 0, List.of(past(1, "113.00", false)))).isEqualByComparingTo("0.00");
+        assertThat(RefundMath.left(o, 1, 1, 0, List.of(past(3, "30.00", false)))).isEqualByComparingTo("103.00");
+        // One pair cancelled and paid back, then $20 off one of those left: the next to go gives $93, the last $113.
+        List<RefundMath.Past> two = List.of(past(1, "113.00", true), past(1, "20.00", false));
+        assertThat(RefundMath.left(o, 1, 1, 1, two)).isEqualByComparingTo("93.00");
+        assertThat(RefundMath.left(o, 1, 2, 1, two)).isEqualByComparingTo("206.00");
+        // Never more than the line has left.
+        assertThat(RefundMath.left(o, 1, 1, 2, List.of(past(2, "226.00", true), past(1, "100.00", false), past(1, "13.00", false))))
+                .isEqualByComparingTo("0.00");
+    }
+
+    @Test
+    void aRefundIsSharedByValueAndNeverAboveWhatTheUnitsCost() {
+        RefundMath.Order o = new RefundMath.Order(List.of(new RefundMath.Line(1, 1, d("100.00"), "FOOTWEAR_ADULT"),
+                new RefundMath.Line(2, 1, d("50.00"), "FOOTWEAR_ADULT")), d("0.00"), List.of());
+        var parts = RefundMath.split(o, Map.of(1L, 1, 2L, 1), d("10.00"));
+        assertThat(parts.get(1L).amount()).isEqualByComparingTo("6.67");
+        assertThat(parts.get(2L).amount()).isEqualByComparingTo("3.33");
+        assertThat(RefundMath.split(o, Map.of(2L, 1), d("80.00")).get(2L).amount()).isEqualByComparingTo("50.00");
+    }
 }

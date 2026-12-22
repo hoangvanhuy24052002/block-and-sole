@@ -230,7 +230,7 @@ class OrderAdminTest {
 
         // No shipping, cancelling or refunds for store staff, and nothing for another store's order.
         act(clerk, ours + "/cancel", "{\"reason\":\"Customer asked\"}", 403);
-        act(clerk, ours + "/refunds", "{\"amount\":5.00,\"reason\":\"GOODWILL\"}", 403);
+        act(clerk, ours + "/refunds", "{\"amount\":5.00,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}", 403);
         act(clerk, theirs + "/start", null, 404);
         clerk.perform(post("/api/v1/admin/orders/" + theirs + "/notes").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"body\":\"Hello\"}")).andExpect(status().isNotFound());
@@ -302,23 +302,23 @@ class OrderAdminTest {
         Browser manager = staff("ORDER_MANAGER");
 
         JsonNode partial = act(manager, number + "/refunds", """
-                {"amount":10.00,"reason":"PRICE_ADJUSTMENT","note":"Price dropped the next day","items":[{"itemId":%d,"quantity":1}]}"""
+                {"amount":10.00,"refundedSoFar":0,"reason":"PRICE_ADJUSTMENT","note":"Price dropped the next day","items":[{"itemId":%d,"quantity":1}]}"""
                 .formatted(itemId(number)), 201);
         assertThat(partial.get("paymentStatus").asString()).isEqualTo("PARTIALLY_REFUNDED");
         assertThat(partial.get("refundable").decimalValue()).isEqualByComparingTo(total.subtract(new BigDecimal("10.00")));
         assertThat(partial.at("/refunds/0/status").asString()).isEqualTo("PENDING");
         assertThat(emails(email, "We've refunded $10.00")).isEqualTo(1);
-        assertThat(act(manager, number + "/refunds", "{\"amount\":5.00,\"reason\":\"GOODWILL\"}", 201)
+        assertThat(act(manager, number + "/refunds", "{\"amount\":5.00,\"refundedSoFar\":10.00,\"reason\":\"GOODWILL\"}", 201)
                 .get("paymentStatus").asString()).isEqualTo("PARTIALLY_REFUNDED");
 
         // More than what is left is refused; then the rest, which completes the refund.
         BigDecimal left = total.subtract(new BigDecimal("15.00"));
         JsonNode tooMuch = act(manager, number + "/refunds",
-                "{\"amount\":%s,\"reason\":\"GOODWILL\"}".formatted(left.add(new BigDecimal("0.01"))), 400);
+                "{\"amount\":%s,\"refundedSoFar\":15.00,\"reason\":\"GOODWILL\"}".formatted(left.add(new BigDecimal("0.01"))), 400);
         assertThat(tooMuch.at("/errors/0/field").asString()).isEqualTo("amount");
-        assertThat(act(manager, number + "/refunds", "{\"amount\":%s,\"reason\":\"DAMAGED\"}".formatted(left), 201)
+        assertThat(act(manager, number + "/refunds", "{\"amount\":%s,\"refundedSoFar\":15.00,\"reason\":\"DAMAGED\"}".formatted(left), 201)
                 .get("paymentStatus").asString()).isEqualTo("REFUNDED");
-        assertThat(act(manager, number + "/refunds", "{\"amount\":1.00,\"reason\":\"GOODWILL\"}", 409).get("code").asString())
+        assertThat(act(manager, number + "/refunds", "{\"amount\":1.00,\"refundedSoFar\":%s,\"reason\":\"GOODWILL\"}".formatted(total), 409).get("code").asString())
                 .isEqualTo("ORDER_STATE");
         // Refunds never change stock (items coming back are returns, Phase 11).
         assertThat(jdbc.sql("SELECT count(*) FROM stock_movement WHERE reference = :n AND reason = 'CANCELLED'")
@@ -355,7 +355,7 @@ class OrderAdminTest {
         // Only refund.issue may refund.
         Browser keeper = staff("INVENTORY_MANAGER");
         keeper.perform(post("/api/v1/admin/orders/" + number + "/refunds").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"amount\":1.00,\"reason\":\"GOODWILL\"}")).andExpect(status().isForbidden());
+                .content("{\"amount\":1.00,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}")).andExpect(status().isForbidden());
     }
 
     @Test
@@ -373,7 +373,7 @@ class OrderAdminTest {
             for (Browser b : List.of(one, two)) {
                 Callable<Integer> call = () -> b.perform(post("/api/v1/admin/orders/" + number + "/refunds")
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content("{\"amount\":%s,\"reason\":\"GOODWILL\"}".formatted(amount)))
+                                .content("{\"amount\":%s,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}".formatted(amount)))
                         .andReturn().getResponse().getStatus();
                 results.add(pool.submit(call));
             }
@@ -381,11 +381,102 @@ class OrderAdminTest {
             for (Future<Integer> r : results) {
                 statuses.add(r.get());
             }
-            assertThat(statuses).containsExactlyInAnyOrder(201, 400);
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409);
         } finally {
             pool.shutdownNow();
         }
         assertThat(jdbc.sql("SELECT refunded_total FROM customer_order WHERE order_number = :n").param("n", number)
                 .query(BigDecimal.class).single()).isEqualByComparingTo(amount);
+    }
+
+    private JsonNode refund(Browser b, String number, String amount, String soFar, Integer units, int expected) throws Exception {
+        return act(b, number + "/refunds", "{\"amount\":%s,\"reason\":\"DAMAGED\",\"refundedSoFar\":%s%s}".formatted(amount, soFar,
+                units == null ? "" : ",\"items\":[{\"itemId\":%d,\"quantity\":%d}]".formatted(itemId(number), units)), expected);
+    }
+
+    private JsonNode cancelUnits(Browser b, String number, int units) throws Exception {
+        return act(b, number + "/cancel-items", "{\"items\":[{\"itemId\":%d,\"quantity\":%d}],\"reason\":\"Damaged in the warehouse\"}"
+                .formatted(itemId(number), units), 200);
+    }
+
+    @Test
+    void theSameRefundSentAgainIsRefused() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 4);
+        String number = buy(new Browser(mvc), shoe.sku(), newEmail(), 1, null);
+        Browser manager = staff("ORDER_MANAGER");
+        refund(manager, number, "20.00", "0", null, 201);
+        JsonNode again = refund(manager, number, "20.00", "0", null, 409);
+        assertThat(again.get("code").asString()).isEqualTo("STALE_VERSION");
+        assertThat(again.get("detail").asString()).contains("$20.00");
+        // Without saying what was refunded so far there is no protection, so that is refused too.
+        act(manager, number + "/refunds", "{\"amount\":20.00,\"reason\":\"DAMAGED\"}", 400);
+        assertThat(refund(manager, number, "20.00", "20.00", null, 201).get("refundedTotal").decimalValue()).isEqualByComparingTo("40");
+    }
+
+    @Test
+    void cancellingAnItemStaffAlreadyRefundedDoesNotRefundItTwice() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 9);
+        Browser manager = staff("ORDER_MANAGER");
+        // Two pairs, $113.00 each with tax. One is refunded by hand, then cancelled: nothing more for that one.
+        String number = buy(new Browser(mvc), shoe.sku(), newEmail(), 2, null);
+        refund(manager, number, "113.00", "0", 1, 201);
+        assertThat(cancelUnits(manager, number, 1).get("refundedTotal").decimalValue()).isEqualByComparingTo("113.00");
+        assertThat(cancelUnits(manager, number, 1).get("refundedTotal").decimalValue()).isEqualByComparingTo("226.00");
+
+        // $10 off each of three pairs: a cancelled pair gives back its $103.00, and only its own $10 comes off.
+        String three = buy(new Browser(mvc), shoe.sku(), newEmail(), 3, null);
+        refund(manager, three, "30.00", "0", 3, 201);
+        assertThat(cancelUnits(manager, three, 1).get("refundedTotal").decimalValue()).isEqualByComparingTo("133.00");
+        assertThat(cancelUnits(manager, three, 1).get("refundedTotal").decimalValue()).isEqualByComparingTo("236.00");
+    }
+
+    @Test
+    void cancelledUnitsCannotBeChosenForARefund() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 4);
+        String number = buy(new Browser(mvc), shoe.sku(), newEmail(), 2, null);
+        Browser manager = staff("ORDER_MANAGER");
+        cancelUnits(manager, number, 1);
+        assertThat(refund(manager, number, "50.00", "113.00", 2, 400).at("/errors/0/field").asString()).isEqualTo("items");
+        refund(manager, number, "50.00", "113.00", 1, 201);
+    }
+
+    @Test
+    void aRefundThatFailedForGoodIsShownAndCanBeSentAgain() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 4);
+        Browser admin = staff("ADMIN");
+        Browser manager = staff("ORDER_MANAGER");
+        String part = buy(new Browser(mvc), shoe.sku(), newEmail(), 1, null);
+        String whole = buy(new Browser(mvc), shoe.sku(), newEmail(), 1, null);
+        refund(manager, part, "20.00", "0", null, 201);
+        act(manager, whole + "/cancel", "{\"reason\":\"Damaged in the warehouse\"}", 200);
+        long partId = json.readTree(manager.perform(get("/api/v1/admin/orders/" + part)).andReturn().getResponse()
+                .getContentAsString()).at("/refunds/0/id").asLong();
+        // Still being tried: there is nothing to send again.
+        assertThat(act(manager, part + "/refunds/" + partId + "/retry", null, 409).get("code").asString()).isEqualTo("ORDER_STATE");
+        for (String number : List.of(part, whole)) {
+            jdbc.sql("UPDATE outbox_message SET status = 'FAILED', attempts = 8, last_error = 'Card network down' WHERE kind <> 'EMAIL' AND subject = :n")
+                    .param("n", number).update();
+            manager.perform(get("/api/v1/admin/orders/" + number)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.refunds[0].status").value("FAILED"));
+            admin.perform(get("/api/v1/admin/settings")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.integrations.refundsFailed").value(org.hamcrest.Matchers.greaterThan(0)))
+                    .andExpect(jsonPath("$.integrations.refundsFailedOrders").value(hasItem(number)));
+            long id = json.readTree(manager.perform(get("/api/v1/admin/orders/" + number)).andReturn().getResponse()
+                    .getContentAsString()).at("/refunds/0/id").asLong();
+            act(staff("INVENTORY_MANAGER"), number + "/refunds/" + id + "/retry", null, 403);
+            assertThat(act(manager, number + "/refunds/" + id + "/retry", null, 200).at("/refunds/0/status").asString()).isEqualTo("PENDING");
+            assertThat(jdbc.sql("SELECT status || ' ' || attempts FROM outbox_message WHERE kind <> 'EMAIL' AND subject = :n")
+                    .param("n", number).query(String.class).single()).isEqualTo("PENDING 0");
+            assertThat(jdbc.sql("SELECT count(*) FROM audit_log WHERE action = 'order.refund-retry' AND entity_id = :n")
+                    .param("n", number).query(Integer.class).single()).isEqualTo(1);
+        }
+        // Another order's refund cannot be reached through this one.
+        act(manager, whole + "/refunds/" + partId + "/retry", null, 409);
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() + interval '1 day' WHERE status = 'PENDING'").update();
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() - interval '1 minute' WHERE status = 'PENDING' AND kind <> 'EMAIL' AND subject IN (:n)")
+                .param("n", List.of(part, whole)).update();
+        assertThat(outbox.sendDue()).isEqualTo(2);
+        assertThat(provider.refunded).containsExactly("pi_" + whole);
+        assertThat(provider.partialRefunds).hasSize(1);
     }
 }

@@ -62,7 +62,8 @@ function PurchaseForm({ opts }: { opts: GiftCardOptions }) {
   const { t } = useTranslation();
   const session = useSession();
   const start = useStartPurchase();
-  const [key, setKey] = useState(() => crypto.randomUUID());
+  /** One key per set of details: a repeated click returns the same purchase, a new recipient never the old one (D143). */
+  const [attempt, setAttempt] = useState(() => ({ key: crypto.randomUUID() as string, details: '' }));
   const [started, setStarted] = useState<PurchaseStart | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const user = session.data?.user;
@@ -95,12 +96,13 @@ function PurchaseForm({ opts }: { opts: GiftCardOptions }) {
 
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
+    const request = { amount: Number(v.amount), recipientName: v.recipientName, recipientEmail: v.recipientEmail,
+      senderName: v.senderName, message: v.message || undefined, buyerEmail: v.buyerEmail };
+    const details = JSON.stringify(request);
+    const key = attempt.details && attempt.details !== details ? crypto.randomUUID() : attempt.key;
+    setAttempt({ key, details });
     try {
-      setStarted(await start.mutateAsync({
-        key,
-        request: { amount: Number(v.amount), recipientName: v.recipientName, recipientEmail: v.recipientEmail,
-          senderName: v.senderName, message: v.message || undefined, buyerEmail: v.buyerEmail },
-      }));
+      setStarted(await start.mutateAsync({ key, request }));
     } catch (error) {
       if (error instanceof ApiError) {
         for (const f of error.fieldErrors) setError(f.field as keyof Values, { message: f.message });
@@ -167,7 +169,7 @@ function PurchaseForm({ opts }: { opts: GiftCardOptions }) {
 
           {formError && <p role="alert" className="text-sm font-semibold text-brick">{formError}</p>}
           {locked ? (
-            <Button type="button" variant="secondary" onClick={() => { setKey(crypto.randomUUID()); setStarted(null); }}>
+            <Button type="button" variant="secondary" onClick={() => { setAttempt({ key: crypto.randomUUID(), details: '' }); setStarted(null); }}>
               {t('checkout.editDetails')}
             </Button>
           ) : (

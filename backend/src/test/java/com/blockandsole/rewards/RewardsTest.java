@@ -156,7 +156,7 @@ class RewardsTest {
         JsonNode order = read(manager, "/api/v1/admin/orders/" + number);
         BigDecimal half = order.get("total").decimalValue().divide(BigDecimal.TWO);
         send(manager, post("/api/v1/admin/orders/" + number + "/refunds"),
-                "{\"amount\":%s,\"reason\":\"GOODWILL\"}".formatted(half.toPlainString()), 201);
+                "{\"amount\":%s,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}".formatted(half.toPlainString()), 201);
         mine = read(customer, "/api/v1/account/rewards");
         assertThat(mine.at("/summary/balance").asInt()).isEqualTo(1100);
         assertThat(mine.at("/summary/spend").decimalValue()).isEqualByComparingTo("60.00");

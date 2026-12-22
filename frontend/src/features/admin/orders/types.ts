@@ -65,7 +65,8 @@ export interface Refund {
   giftCardAmount: number;
   reason: RefundReason;
   note?: string;
-  status: 'PENDING' | 'SUCCEEDED';
+  /** FAILED: the payment provider kept refusing it, and nothing sends it again by itself. */
+  status: 'PENDING' | 'SUCCEEDED' | 'FAILED';
   createdAt: string;
   createdBy?: string;
 }
@@ -154,6 +155,8 @@ export interface ShipInput {
 
 export interface RefundInput {
   amount: number;
+  /** The order's refundedTotal when the dialog opened: the server refuses the same refund sent twice (D143). */
+  refundedSoFar: number;
   reason: RefundReason;
   note?: string;
   items?: LineQuantity[];

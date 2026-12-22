@@ -423,4 +423,29 @@ class ReturnTest {
         assertThat(cancelled.get("refundedTotal").decimalValue()).isEqualByComparingTo("226.00");
         assertThat(onHand(skus.get(2))).isEqualTo(before + 2);
     }
+
+    @Test
+    void aReturnedItemStaffAlreadyRefundedInPartGivesBackOnlyTheRest() throws Exception {
+        List<String> skus = shoe("100.00", 0, 0, 3);
+        Browser customer = new Browser(mvc);
+        String email = newEmail();
+        AuthTestSupport.signUp(customer, jdbc, email);
+        String number = buy(customer, skus.get(2), email, 1);
+        long item = itemId(number);
+        Browser manager = staff("ORDER_MANAGER");
+        send(manager, "/api/v1/admin/orders/" + number + "/refunds", """
+                {"amount":20.00,"reason":"DAMAGED","refundedSoFar":0,"items":[{"itemId":%d,"quantity":1}]}""".formatted(item), 201);
+        deliver(number, 2);
+        String rn = send(customer, "/api/v1/account/orders/" + number + "/returns", request("RETURN", "MAIL", "TOO_SMALL", item, 1, null), 201)
+                .get("returnNumber").asString();
+        send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
+        long returnItem = read(manager, "/api/v1/admin/returns/" + rn, 200).at("/items/0/id").asLong();
+        JsonNode received = send(manager, "/api/v1/admin/returns/" + rn + "/receive",
+                "{\"locationId\":%d,\"items\":[{\"returnItemId\":%d,\"condition\":\"SELLABLE\"}]}".formatted(warehouse(), returnItem), 200);
+        assertThat(received.at("/items/0/maxRefund").decimalValue()).isEqualByComparingTo("93.00");
+        JsonNode done = send(manager, "/api/v1/admin/returns/" + rn + "/refund",
+                "{\"items\":[{\"returnItemId\":%d,\"amount\":93.00}]}".formatted(returnItem), 200);
+        assertThat(done.get("refundAmount").decimalValue()).isEqualByComparingTo("93.00");
+        assertThat(done.at("/items/0/maxRefund").decimalValue()).isEqualByComparingTo("93.00");
+    }
 }

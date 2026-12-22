@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -94,16 +95,18 @@ public class GiftCardPurchaseService {
             throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE, "Online payment isn't available right now.");
         }
         String keyHash = GiftCardService.hash(requestKey);
-        Optional<Row> existing = byKey(keyHash);
+        // The same key with other details is refused: that purchase would go to the old recipient (D143).
+        String detailsHash = GiftCardService.hash(r.toString());
+        Optional<Row> existing = byKey(keyHash, detailsHash);
         Row purchase;
         if (existing.isPresent()) {
             purchase = existing.get();
         } else {
             BigDecimal amount = validate(r);
             try {
-                purchase = tx.execute(s -> insert(keyHash, userId, r, amount));
+                purchase = tx.execute(s -> insert(keyHash, detailsHash, userId, r, amount));
             } catch (DuplicateKeyException e) {
-                purchase = byKey(keyHash).orElseThrow(() -> e);
+                purchase = byKey(keyHash, detailsHash).orElseThrow(() -> e);
             }
         }
         if (purchase == null) {
@@ -152,25 +155,30 @@ public class GiftCardPurchaseService {
         }
     }
 
-    private Row insert(String keyHash, Long userId, PurchaseRequest r, BigDecimal amount) {
+    private Row insert(String keyHash, String detailsHash, Long userId, PurchaseRequest r, BigDecimal amount) {
         String message = r.message() == null || r.message().isBlank() ? null : r.message().trim();
         long id = jdbc.sql("""
                         INSERT INTO gift_card_purchase (purchase_number, request_key_hash, user_id, buyer_name, buyer_email,
-                            recipient_name, recipient_email, message, amount, locale)
-                        VALUES (:number, :key, :user, :buyer, :buyerEmail, :rname, :remail, :message, :amount, :locale)
+                            recipient_name, recipient_email, message, amount, locale, details_hash)
+                        VALUES (:number, :key, :user, :buyer, :buyerEmail, :rname, :remail, :message, :amount, :locale, :details)
                         RETURNING id
                         """)
                 .param("number", newNumber()).param("key", keyHash).param("user", userId, java.sql.Types.BIGINT)
                 .param("buyer", r.senderName().trim()).param("buyerEmail", r.buyerEmail().trim())
                 .param("rname", r.recipientName().trim()).param("remail", r.recipientEmail().trim())
-                .param("message", message).param("amount", amount)
+                .param("message", message).param("amount", amount).param("details", detailsHash)
                 .param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code())
                 .query(Long.class).single();
         log.info("Gift card purchase {} started ({})", id, amount);
         return byId(id);
     }
 
-    private Optional<Row> byKey(String keyHash) {
+    private Optional<Row> byKey(String keyHash, String detailsHash) {
+        boolean changed = jdbc.sql("SELECT EXISTS (SELECT 1 FROM gift_card_purchase WHERE request_key_hash = :k AND details_hash <> :d)")
+                .param("k", keyHash).param("d", detailsHash).query(Boolean.class).single();
+        if (changed) {
+            throw new ApiException(ErrorCode.CHECKOUT_CHANGED, "Your details changed. Continue to payment again.");
+        }
         return jdbc.sql("SELECT " + COLUMNS + " FROM gift_card_purchase WHERE request_key_hash = :k").param("k", keyHash)
                 .query((rs, n) -> row(rs)).optional();
     }
@@ -191,10 +199,7 @@ public class GiftCardPurchaseService {
                 .orElseThrow(() -> ApiException.notFound("Gift card purchase"));
         if (!"PAID".equals(purchase.status()) && purchase.providerRef() != null) {
             try {
-                PaymentProvider.Status status = provider.status(purchase.providerRef());
-                if ("SUCCEEDED".equals(status.state()) && status.amount().compareTo(purchase.amount()) == 0) {
-                    markPaid(purchase.providerRef());
-                }
+                markPaidIfProviderSaysSo(purchase);
             } catch (PaymentProviderException e) {
                 log.warn("Server-side payment check failed for gift card purchase {}: {}", purchase.number(), e.getMessage());
             }
@@ -202,6 +207,55 @@ public class GiftCardPurchaseService {
         }
         return new PurchaseView(purchase.number(), purchase.status(), purchase.paymentStatus(), purchase.amount(),
                 purchase.currency(), purchase.recipientName(), mask(purchase.recipientEmail()), purchase.paidAt());
+    }
+
+    private boolean markPaidIfProviderSaysSo(Row purchase) {
+        PaymentProvider.Status status = provider.status(purchase.providerRef());
+        if (!"SUCCEEDED".equals(status.state())) {
+            return false;
+        }
+        if (status.amount().compareTo(purchase.amount()) != 0) {
+            log.error("Payment {} amount {} does not match gift card purchase {}", purchase.providerRef(), status.amount(),
+                    purchase.number());
+            return false;
+        }
+        // Called from inside this class, so @Transactional on markPaid does not apply: open the transaction here.
+        return Boolean.TRUE.equals(tx.execute(s -> markPaid(purchase.providerRef())));
+    }
+
+    /**
+     * Asks the provider about purchases of the last three days that are still unpaid after 15 minutes, in case
+     * the buyer paid, left, and no webhook got through (D142). Most of them were simply abandoned, so each run
+     * takes a random few: none can keep the others waiting. Returns how many turned out to be paid.
+     */
+    public int checkUnpaid() {
+        if (!provider.configured()) {
+            return 0;
+        }
+        Instant now = clock.instant();
+        List<Row> unpaid = jdbc.sql("SELECT " + COLUMNS + """
+                         FROM gift_card_purchase
+                        WHERE status = 'AWAITING_PAYMENT' AND provider_ref IS NOT NULL
+                          AND created_at BETWEEN :from AND :to ORDER BY random() LIMIT 50
+                        """)
+                .param("from", Timestamp.from(now.minus(Duration.ofDays(3))))
+                .param("to", Timestamp.from(now.minus(Duration.ofMinutes(15))))
+                .query((rs, n) -> row(rs)).list();
+        int paid = 0;
+        for (Row purchase : unpaid) {
+            try {
+                if (markPaidIfProviderSaysSo(purchase)) {
+                    paid++;
+                }
+            } catch (PaymentProviderException e) {
+                log.warn("Checking unpaid gift card purchases stopped at {}: {}", purchase.number(), e.getMessage());
+                break; // the provider is probably down: the next run tries again
+            }
+        }
+        if (paid > 0) {
+            log.warn("{} gift card purchase(s) were paid without a webhook getting through", paid);
+        }
+        return paid;
     }
 
     static String mask(String email) {

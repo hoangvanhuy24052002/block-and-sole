@@ -23,11 +23,13 @@ public final class SettingsAdminApi {
 
     /**
      * Whether payment, email and image storage are set up. Only states, never keys or passwords.
-     * {@code paymentMode}: TEST, LIVE or UNKNOWN; null when payment is not configured.
+     * {@code paymentMode}: TEST, LIVE or UNKNOWN; null when payment is not configured. {@code refundsFailed}:
+     * refunds the provider refused until the retries ran out, with their (newest 20) orders.
      */
     public record Integrations(boolean paymentConfigured, String paymentMode, boolean paymentWebhookConfigured,
                                boolean emailConfigured, String emailFrom, long emailFailedLastWeek,
-                               long emailWaitingOverHour, String imageStorage) {
+                               long emailWaitingOverHour, String imageStorage, int refundsFailed,
+                               List<String> refundsFailedOrders) {
     }
 
     public record SettingsView(List<SettingItem> settings, Integrations integrations) {

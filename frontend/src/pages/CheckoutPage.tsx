@@ -71,7 +71,8 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
   const { t } = useTranslation();
   const session = useSession();
   const start = useStartCheckout();
-  const [attemptKey, setAttemptKey] = useState(newKey);
+  /** One key per set of details: a repeated click returns the same order, changed details never the old one (D143). */
+  const [attempt, setAttempt] = useState(() => ({ key: newKey(), details: '' }));
   const [started, setStarted] = useState<StartView | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [giftCode, setGiftCode] = useState<string | null>(null);
@@ -141,8 +142,12 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
       ...(giftCode ? { giftCardCode: giftCode } : {}),
       ...(v.marketingOptIn ? { marketingOptIn: true } : {}),
     };
+    const details = JSON.stringify([request, bag.items.map((item) => [item.id, item.quantity]), bag.estimatedTotal,
+      bag.coupon?.code, bag.reward]);
+    const key = attempt.details && attempt.details !== details ? newKey() : attempt.key;
+    setAttempt({ key, details });
     try {
-      const view = await start.mutateAsync({ key: attemptKey, request });
+      const view = await start.mutateAsync({ key, request });
       if (!view.clientSecret && view.status === 'CONFIRMED') {
         // The gift card paid everything: there is no card payment, the order is already confirmed.
         navigate(`/checkout/confirmation/${view.orderNumber}`);
@@ -162,8 +167,8 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
   });
 
   const editDetails = () => {
-    // A new attempt gets a new key; the first order's hold simply expires if it is never paid.
-    setAttemptKey(newKey());
+    // A new attempt gets a new key; the server then replaces the first order if it is still unpaid.
+    setAttempt({ key: newKey(), details: '' });
     setStarted(null);
   };
 

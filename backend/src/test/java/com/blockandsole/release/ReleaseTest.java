@@ -400,4 +400,25 @@ class ReleaseTest {
         assertThat(jdbc.sql("SELECT count(*) FROM product_release WHERE id = :id").param("id", id)
                 .query(Integer.class).single()).isZero();
     }
+
+    @Test
+    void anUnpaidOrderDoesNotCountAgainstTheSameCustomersNextTry() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "200.00", 3);
+        JsonNode r = release(admin(), shoe, 60, 1, false, 0);
+        moveTo(r.get("id").asLong(), Instant.now().minus(1, ChronoUnit.MINUTES));
+        Browser buyer = new Browser(mvc);
+        AuthTestSupport.signUpVerified(buyer, jdbc, newEmail());
+        add(buyer, shoe.sku(), 1, 200);
+        String body = OrderTestSupport.ONTARIO.formatted(newEmail());
+        checkout(buyer, body, 200);
+        assertThat(read(buyer, "/api/v1/cart").get("readyForCheckout").asBoolean()).isTrue();
+        String second = checkout(buyer, body.replace("1 King St W", "99 Queen St W"), 200).get("orderNumber").asString();
+        // Only the order they can still pay shows in their account.
+        JsonNode mine = read(buyer, "/api/v1/account/orders");
+        assertThat(mine.get("items")).hasSize(1);
+        assertThat(mine.at("/items/0/orderNumber").asString()).isEqualTo(second);
+        pay(second);
+        // Paid now, so it counts.
+        add(buyer, shoe.sku(), 1, 409);
+    }
 }

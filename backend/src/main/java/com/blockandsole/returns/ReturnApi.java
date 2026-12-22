@@ -111,7 +111,7 @@ public final class ReturnApi {
     }
 
     /**
-     * One returned line for staff. {@code maxRefund}: what was paid for these units (the most that can go back);
+     * One returned line for staff. {@code maxRefund}: what was paid for these units, less earlier refunds of them (the most that can go back);
      * {@code suggestedRefund}: that amount, lowered if the order has less left to refund.
      */
     public record AdminItem(long id, long orderItemId, String sku, String name, String brand, String colourway,

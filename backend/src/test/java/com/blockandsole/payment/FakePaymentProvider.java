@@ -70,8 +70,12 @@ public class FakePaymentProvider implements PaymentProvider {
     }
 
     @Override
-    public void cancel(String providerRef) {
+    public boolean cancel(String providerRef) {
+        if ("SUCCEEDED".equals(status(providerRef).state())) {
+            return false;
+        }
         cancelled.add(providerRef);
+        return true;
     }
 
     @Override

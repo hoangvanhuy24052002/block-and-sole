@@ -23,6 +23,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -518,16 +519,18 @@ public class DrawService {
 
     /**
      * Moves the customer's held draw pairs into the order being placed, so checkout does not hold them twice.
+     * Only sizes on the order move: a pair they are not buying now stays held for them (D142).
      * Returns the units moved per size; the order reserves only the rest.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public Map<Long, Integer> takeHolds(long orderId, String orderNumber, Long userId, Instant expiresAt) {
-        if (userId == null) {
+    public Map<Long, Integer> takeHolds(long orderId, String orderNumber, Long userId, Set<Long> orderedVariants,
+                                        Instant expiresAt) {
+        if (userId == null || orderedVariants.isEmpty()) {
             return Map.of();
         }
         Map<Long, Integer> moved = new HashMap<>();
-        List<Entry> held = jdbc.sql(ENTRY + " WHERE user_id = :u AND status IN ('WON', 'OFFERED') FOR UPDATE")
-                .param("u", userId).query((rs, n) -> entry(rs)).list();
+        List<Entry> held = jdbc.sql(ENTRY + " WHERE user_id = :u AND variant_id IN (:variants) AND status IN ('WON', 'OFFERED') FOR UPDATE")
+                .param("u", userId).param("variants", orderedVariants).query((rs, n) -> entry(rs)).list();
         for (Entry e : held) {
             int units = stock.transfer(PREFIX + e.id(), orderNumber, expiresAt);
             if (units > 0) {

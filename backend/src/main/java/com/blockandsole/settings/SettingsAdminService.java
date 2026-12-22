@@ -169,7 +169,12 @@ public class SettingsAdminService {
                         SELECT count(*) FROM outbox_message
                         WHERE kind = 'EMAIL' AND status = 'PENDING' AND created_at < now() - INTERVAL '1 hour'
                         """).query(Long.class).single();
+        List<String> refunds = jdbc.sql("""
+                        SELECT subject FROM outbox_message
+                        WHERE kind IN ('REFUND', 'PAYMENT_REFUND') AND status = 'FAILED' ORDER BY id DESC
+                        """).query(String.class).list();
         return new Integrations(paid, mode, paid && !webhookSecret.isBlank(), !mailHost.isBlank() && !mailFrom.isBlank(),
-                mailFrom.isBlank() ? null : mailFrom, failed, waiting, storage.provider().name());
+                mailFrom.isBlank() ? null : mailFrom, failed, waiting, storage.provider().name(),
+                refunds.size(), refunds.stream().distinct().limit(20).toList());
     }
 }

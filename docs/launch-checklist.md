@@ -11,20 +11,20 @@ Do the sections in order. **Real orders only when every box in sections 1 to 5 i
 From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *Session*, each fix with a test that failed before it. Start once Phase 17 is committed.
 
 **Critical**
-- [ ] **C1** A customer can be charged and get no order or no gift card
-- [ ] **C2** A draw winner loses the pair held for them by buying something else
-- [ ] **C3** A password reset does not cancel a pending email change, so someone with the old password can still take the account
+- [x] **C1** A customer can be charged and get no order or no gift card
+- [x] **C2** A draw winner loses the pair held for them by buying something else
+- [x] **C3** A password reset does not cancel a pending email change, so someone with the old password can still take the account
 
 **Payments and refunds**
 - [ ] **I1** One pair too many can be sold when a payment lands just as its hold ends
-- [ ] **I2** The refund of a cancelled order can be missed
-- [ ] **I3** "Edit details" or a reload blocks customers with their own first order for up to 15 minutes
-- [ ] **I4** Editing details after a failed first try still pays for the old order
-- [ ] **I5** An item can be refunded twice
-- [ ] **I6** Staff can send the same refund twice
-- [ ] **I7** Typing `1,50` refunds $150
-- [ ] **I8** Refund and pickup windows ignore cancelled items
-- [ ] **I9** Failed refunds stop quietly after about 8 hours, while the order says refunded
+- [x] **I2** The refund of a cancelled order can be missed
+- [x] **I3** "Edit details" or a reload blocks customers with their own first order for up to 15 minutes
+- [x] **I4** Editing details after a failed first try still pays for the old order
+- [x] **I5** An item can be refunded twice
+- [x] **I6** Staff can send the same refund twice
+- [x] **I7** Typing `1,50` refunds $150
+- [x] **I8** Refund and pickup windows ignore cancelled items
+- [x] **I9** Failed refunds stop quietly after about 8 hours, while the order says refunded
 - [ ] **I10** A late payment keeps the coupon discount without using up the coupon, and skips the release limit
 - [ ] **I11** A late payment keeps both the points discount and the points
 - [ ] **I12** A draw winner who pays late can be refunded as sold out, or have a second pair held
@@ -33,7 +33,7 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 - [ ] **I15** No test covers a declined card
 
 **Prices and stock**
-- [ ] **I16** Refunds to a replaced gift card go to the disabled card
+- [x] **I16** Refunds to a replaced gift card go to the disabled card
 - [ ] **I17** A promotion can raise the total
 - [ ] **I18** "First order only" coupons work for returning customers
 - [ ] **I19** Checkout fails when a free item is last in the bag

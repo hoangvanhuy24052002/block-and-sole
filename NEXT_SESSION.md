@@ -15,7 +15,7 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Where we are (2026-12-22):** Phases 1–16, 17a (`2595b4a`) and 17b (`04a11ff`) are committed and pushed. 17c (backups, restore, deployment guide, launch checklist) is built; it is committed only if I said so. Its tests are not finished: docs/testing.md, part 2. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17c is committed, C1 to C3 first.
 - Last full checks (17c), all passing: backend `./mvnw verify` 341 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide.
-- Next migration is **V26** (V1–V25 exist); next decision number is **D142** (D1–D141 exist).
+- Next migration is **V27** (V1–V26 exist); next decision number is **D144** (D1–D143 exist).
 - Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
 
 **What each phase built (details in PROGRESS):**
@@ -41,7 +41,7 @@ First visits to home, lists and products still miss LCP. Compare runs only when 
 
 **Next, in this order (ask me before starting each):**
 1. Finish the tests in `docs/testing.md`, part 2 (B1 to B20).
-2. The review fixes in section 1: C1 to C3 first, then the money and stock findings.
+2. The review fixes in section 1: C1 to C3 are fixed (D142, 2026-12-22); I2 to I9 and I16 too (D143, V26); next I1 and I10 to I15 (checkout and late payments), then I17 to I21 (prices and stock).
 
 **Things only I (the owner) can do, for the launch checklist:**
 - Put Stripe **test** keys in `.env` and try a card payment and a gift card purchase by hand; later, live keys on the server.

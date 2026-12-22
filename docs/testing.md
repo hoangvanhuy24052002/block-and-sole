@@ -70,20 +70,20 @@ Already passed on 2026-12-22: a full restore from nothing, an older copy over a 
 Who: *Session*. Write each test first and see it fail, then fix the problem. Details are in the code review (`CODE_REVIEW.md`).
 
 **Critical**
-- [ ] **C1** The first delivery of a Stripe message fails and the second succeeds: the order is paid once. The same for a gift card. A payment that succeeds while the order is being cancelled is refunded or honoured, never lost
-- [ ] **C2** A draw winner buys socks: the won pair stays held. Then they buy the pair: the win is used
-- [ ] **C3** After a password reset, a password change or a confirmed email change, an older email-change link no longer works
+- [x] **C1** The first delivery of a Stripe message fails and the second succeeds: the order is paid once. The same for a gift card. A payment that succeeds while the order is being cancelled is refunded or honoured, never lost
+- [x] **C2** A draw winner buys socks: the won pair stays held. Then they buy the pair: the win is used
+- [x] **C3** After a password reset, a password change or a confirmed email change, an older email-change link no longer works
 
 **Payments and refunds**
 - [ ] **I1** Payment arrives in the same second the hold ends, with one pair left: never two sold
-- [ ] **I2** A cancelled order that was paid is refunded, also when the first try fails
-- [ ] **I3** A customer goes back, edits details and orders the last pair again: allowed
-- [ ] **I4** Address or gift card recipient changed after a failed try: the new details are used
-- [ ] **I5** Staff refund an item, then the item is cancelled: refunded once
-- [ ] **I6** The same refund sent twice (double click, reopened window, retry): refunded once
-- [ ] **I7** `1,50`, `1.50`, `1,500` and `1,500.00` in the refund box: the right amount, or a clear refusal
-- [ ] **I8** An order with one cancelled item: refund and pickup windows show only what is left
-- [ ] **I9** A refund that keeps failing is shown to staff and can be sent again
+- [x] **I2** A cancelled order that was paid is refunded, also when the first try fails
+- [x] **I3** A customer goes back, edits details and orders the last pair again: allowed
+- [x] **I4** Address or gift card recipient changed after a failed try: the new details are used
+- [x] **I5** Staff refund an item, then the item is cancelled: refunded once
+- [x] **I6** The same refund sent twice (double click, reopened window, retry): refunded once
+- [x] **I7** `1,50`, `1.50`, `1,500` and `1,500.00` in the refund box: the right amount, or a clear refusal
+- [x] **I8** An order with one cancelled item: refund and pickup windows show only what is left
+- [x] **I9** A refund that keeps failing is shown to staff and can be sent again
 - [ ] **I10** Late payment with a coupon and a release limit: the coupon is used up, the limit holds
 - [ ] **I11** Late payment with points: the points are taken once
 - [ ] **I12** A draw winner pays late: one pair, or one full refund
@@ -92,7 +92,7 @@ Who: *Session*. Write each test first and see it fail, then fix the problem. Det
 - [ ] **I15** Card declined, then accepted: paid once, stock taken once
 
 **Prices and stock**
-- [ ] **I16** Refund to a gift card that was replaced: the money is on the new card
+- [x] **I16** Refund to a gift card that was replaced: the money is on the new card
 - [ ] **I17** No promotion ever makes the total higher, delivery included ($95 to $105 bags)
 - [ ] **I18** A returning customer cannot use a "first order only" coupon, signed in or as a guest with the same email
 - [ ] **I19** A free item last in the bag, with points and a stackable code: checkout works

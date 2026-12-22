@@ -45,6 +45,7 @@ const SETTINGS: SettingsView = {
   integrations: {
     paymentConfigured: true, paymentMode: 'TEST', paymentWebhookConfigured: false, emailConfigured: true,
     emailFrom: 'Block & Sole <no-reply@blockandsole.ca>', emailFailedLastWeek: 0, emailWaitingOverHour: 0, imageStorage: 'LOCAL',
+    refundsFailed: 0, refundsFailedOrders: [],
   },
 };
 
@@ -133,6 +134,14 @@ describe('homepage', () => {
 });
 
 describe('settings', () => {
+  it('warns about refunds that failed and links their orders', async () => {
+    mockApi({ '/auth/session': MARKETER, '/admin/pages': [], '/admin/settings': { ...SETTINGS,
+      integrations: { ...SETTINGS.integrations, refundsFailed: 1, refundsFailedOrders: ['BS-TEST0001'] } } });
+    renderAt('/admin/settings');
+    expect(await screen.findByText(/1 refund did not go through/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'BS-TEST0001' })).toHaveAttribute('href', '/admin/orders/BS-TEST0001');
+  });
+
   it('shows service status without secrets and checks values before saving', async () => {
     mockApi({ '/auth/session': MARKETER, '/admin/settings': SETTINGS, '/admin/pages': [] });
     renderAt('/admin/settings');

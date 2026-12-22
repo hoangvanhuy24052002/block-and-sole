@@ -28,7 +28,7 @@ public final class OrderApi {
                            BigDecimal shipping, BigDecimal tax, BigDecimal total, Long couponId, String couponCode,
                            List<NewLine> lines, List<NewTax> taxes, Long promotionId, String promotionName,
                            BigDecimal promotionDiscount, Long giftCardId, BigDecimal giftCardAmount, int rewardPoints,
-                           BigDecimal rewardDiscount) {
+                           BigDecimal rewardDiscount, String detailsHash) {
     }
 
     /**

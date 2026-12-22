@@ -90,14 +90,15 @@ class StripePaymentProvider implements PaymentProvider {
     }
 
     @Override
-    public void cancel(String providerRef) {
+    public boolean cancel(String providerRef) {
         try {
             client.v1().paymentIntents().cancel(providerRef);
+            return true;
         } catch (InvalidRequestException e) {
-            // Already cancelled or already succeeded: nothing left to cancel.
             if (!"payment_intent_unexpected_state".equals(e.getCode())) {
                 throw new PaymentProviderException("Stripe cancel failed", e);
             }
+            return false;
         } catch (StripeException e) {
             throw new PaymentProviderException("Stripe cancel failed", e);
         }
@@ -105,8 +106,17 @@ class StripePaymentProvider implements PaymentProvider {
 
     @Override
     public void refund(String providerRef) {
-        call(() -> client.v1().refunds().create(RefundCreateParams.builder().setPaymentIntent(providerRef).build(),
-                RequestOptions.builder().setIdempotencyKey("refund-" + providerRef).build()));
+        call(() -> {
+            try {
+                return client.v1().refunds().create(RefundCreateParams.builder().setPaymentIntent(providerRef).build(),
+                        RequestOptions.builder().setIdempotencyKey("refund-" + providerRef).build());
+            } catch (InvalidRequestException e) {
+                if ("charge_already_refunded".equals(e.getCode())) {
+                    return null; // done before: an earlier try whose answer was lost, or by hand in Stripe
+                }
+                throw e;
+            }
+        });
     }
 
     @Override

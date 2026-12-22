@@ -154,6 +154,16 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
   return calls;
 }
 
+/** The requests sent to an API path so far, with their Idempotency-Key and JSON body. Call after {@link mockApi}. */
+export function sentTo(path: string) {
+  return vi.mocked(globalThis.fetch).mock.calls
+    .filter(([input]) => new URL(String(input), 'http://localhost').pathname === `/api/v1${path}`)
+    .map(([, init]) => ({
+      key: new Headers(init?.headers).get('Idempotency-Key'),
+      body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : undefined,
+    }));
+}
+
 /** A Problem Details error response, for routes that should fail. */
 export function problem(status: number, code: string, detail: string, errors?: Array<{ field: string; code: string; message: string }>) {
   return new Response(JSON.stringify({ status, code, detail, errors }), {

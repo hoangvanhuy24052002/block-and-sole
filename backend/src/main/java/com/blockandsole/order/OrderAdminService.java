@@ -139,7 +139,7 @@ public class OrderAdminService {
         Actor a = actor();
         int page = Math.max(1, f.page());
         int size = Math.min(Math.max(1, f.pageSize()), 100);
-        StringBuilder where = new StringBuilder("NOT (o.status = 'EXPIRED' AND o.paid_at IS NULL AND :status::TEXT IS NULL)");
+        StringBuilder where = new StringBuilder("NOT ((o.status = 'EXPIRED' OR o.replaced) AND o.paid_at IS NULL AND :status::TEXT IS NULL)");
         Map<String, Object> p = new LinkedHashMap<>();
         String status = blank(f.status());
         if (status != null && !STATUSES.contains(status)) {
@@ -464,7 +464,12 @@ public class OrderAdminService {
         }
         OrderRow o = orders.lock(h.id());
         BigDecimal amount = in.amount().setScale(2, java.math.RoundingMode.UNNECESSARY);
-        Map<Long, Integer> ordered = jdbc.sql("SELECT id, quantity FROM order_item WHERE order_id = :o")
+        BigDecimal before = o.total().subtract(orders.remaining(h.id()));
+        if (in.refundedSoFar().compareTo(before) != 0) {
+            throw new ApiException(ErrorCode.STALE_VERSION, OrderService.money(before) + " has been refunded on this order by now. "
+                    + "Close this and check the order's refunds before you refund more.");
+        }
+        Map<Long, Integer> ordered = jdbc.sql("SELECT id, quantity - cancelled_quantity AS quantity FROM order_item WHERE order_id = :o")
                 .param("o", h.id())
                 .query((rs, n) -> Map.entry(rs.getLong("id"), rs.getInt("quantity"))).list().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -476,12 +481,12 @@ public class OrderAdminService {
             for (var e : lines.entrySet()) {
                 Integer max = ordered.get(e.getKey());
                 if (max == null || e.getValue() > max) {
-                    throw invalid("items", "Choose items and quantities from this order.");
+                    throw invalid("items", "Choose items and quantities that are still on this order.");
                 }
             }
         }
-        BigDecimal before = o.total().subtract(orders.remaining(h.id()));
-        OrderService.RefundDone done = orders.issueRefund(o, amount, in.reason(), blank(in.note()), lines, a.id());
+        OrderService.RefundDone done = orders.issueRefund(o, amount, in.reason(), blank(in.note()),
+                RefundMath.split(orders.charged(h.id()), lines, amount), a.id());
         String text = "Refund of " + OrderService.money(amount) + " (" + OrderService.REFUND_REASONS.get(in.reason()) + ")";
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("amount", amount);
@@ -525,6 +530,33 @@ public class OrderAdminService {
         int count = units.values().stream().mapToInt(Integer::intValue).sum();
         audit.record(a.id(), new Change("order.cancel-items", "order", h.number(), "Cancelled " + count + " unit(s) of "
                 + h.number() + ": " + in.reason().trim(), null, Map.of("units", units.toString(), "refunded", refunded)));
+        return view(head(number), a);
+    }
+
+    /** The outbox task that sends refund {@code r} to the provider: its own, or the whole payment on a cancel. */
+    private static final String REFUND_TASK = """
+            ((m.kind = 'REFUND' AND m.recipient = r.id::TEXT)
+             OR (m.kind = 'PAYMENT_REFUND' AND r.reason = 'CANCELLED' AND m.recipient = r.payment_ref))""";
+
+    /** Sends a refund again after the outbox gave up on it (D143). One still being tried, or held after a restore, is refused. */
+    @Transactional
+    public OrderView retryRefund(String number, long refundId) {
+        Actor a = actor();
+        Head h = head(number);
+        if (!a.refund()) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "You do not have permission to do this.");
+        }
+        orders.lock(h.id());
+        int again = jdbc.sql("""
+                        UPDATE outbox_message m SET status = 'PENDING', attempts = 0, next_attempt_at = :now, claimed_until = NULL
+                        FROM refund r WHERE r.id = :r AND r.order_id = :o AND r.status = 'PENDING' AND m.status = 'FAILED' AND %s
+                        """.formatted(REFUND_TASK))
+                .param("now", Timestamp.from(clock.instant())).param("r", refundId).param("o", h.id()).update();
+        if (again == 0) {
+            throw new ApiException(ErrorCode.ORDER_STATE, "This refund has not failed, so there is nothing to send again.");
+        }
+        audit.record(a.id(), new Change("order.refund-retry", "order", h.number(), "Sent a failed refund on " + h.number() + " again",
+                null, Map.of("refundId", refundId)));
         return view(head(number), a);
     }
 
@@ -614,10 +646,12 @@ public class OrderAdminService {
                 })
                 .list();
         List<Refund> refunds = jdbc.sql("""
-                        SELECT r.id, r.amount, r.gift_card_amount, r.reason, r.note, r.status, r.created_at,
+                        SELECT r.id, r.amount, r.gift_card_amount, r.reason, r.note, r.created_at,
+                               CASE WHEN r.status = 'PENDING' AND EXISTS (SELECT 1 FROM outbox_message m
+                                    WHERE m.status = 'FAILED' AND %s) THEN 'FAILED' ELSE r.status END AS status,
                                u.first_name || ' ' || u.last_name AS by
                         FROM refund r LEFT JOIN app_user u ON u.id = r.created_by WHERE r.order_id = :id ORDER BY r.created_at, r.id
-                        """)
+                        """.formatted(REFUND_TASK))
                 .param("id", id)
                 .query((rs, n) -> new Refund(rs.getLong("id"), rs.getBigDecimal("amount"), rs.getBigDecimal("gift_card_amount"),
                         rs.getString("reason"),

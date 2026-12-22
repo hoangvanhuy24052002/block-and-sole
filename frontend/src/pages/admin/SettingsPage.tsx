@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
+import { Link } from 'react-router';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslation } from 'react-i18next';
@@ -162,7 +163,7 @@ function SettingsForm({ items }: { items: SettingItem[] }) {
   );
 }
 
-function Status({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
+function Status({ ok, label, detail, children }: { ok: boolean; label: string; detail: string; children?: ReactNode }) {
   return (
     <li className="flex items-start gap-3">
       {ok ? <CircleCheck className="mt-0.5 size-5 shrink-0 text-moss" aria-hidden="true" />
@@ -170,6 +171,7 @@ function Status({ ok, label, detail }: { ok: boolean; label: string; detail: str
       <div>
         <p className="font-semibold">{label}</p>
         <p className="text-sm text-steel">{detail}</p>
+        {children}
       </div>
     </li>
   );
@@ -192,6 +194,16 @@ function IntegrationsPanel({ integrations: i }: { integrations: Integrations }) 
             : t('admin.settings.paymentMissing')} />
         <Status ok={i.paymentWebhookConfigured} label={t('admin.settings.webhook')}
           detail={i.paymentWebhookConfigured ? t('admin.settings.webhookOk') : t('admin.settings.webhookMissing')} />
+        <Status ok={i.refundsFailed === 0} label={t('admin.settings.refunds')}
+          detail={i.refundsFailed === 0 ? t('admin.settings.refundsOk') : t('admin.settings.refundsFailed', { count: i.refundsFailed })}>
+          {i.refundsFailedOrders.length > 0 && (
+            <ul className="mt-1 flex flex-wrap gap-x-4 text-sm font-semibold">
+              {i.refundsFailedOrders.map((number) => (
+                <li key={number}><Link to={`/admin/orders/${number}`} className="inline-flex min-h-8 items-center underline underline-offset-2">{number}</Link></li>
+              ))}
+            </ul>
+          )}
+        </Status>
         <Status ok={i.emailConfigured && i.emailFailedLastWeek === 0 && i.emailWaitingOverHour === 0}
           label={t('admin.settings.email')}
           detail={!i.emailConfigured ? t('admin.settings.emailMissing')

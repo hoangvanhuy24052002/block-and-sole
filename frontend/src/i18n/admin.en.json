@@ -1026,6 +1026,9 @@
     "cancelItemsIntro": "The units go back in stock and what was paid for them is refunded (card first, then gift card). The customer gets an email. To cancel everything, use Cancel order.",
     "cancelItemsInvalid": "Enter how many units to cancel, no more than are left on each line.",
     "confirmCancelItems": "Cancel and refund",
+    "refundRetry": "Send again",
+    "refundRetried": "Sending the refund again.",
+    "refundFailedHint": "The customer has not received this money. Check in Stripe that it was not refunded there, then send it again.",
     "cancelItemsToast": "Items cancelled and refunded.",
     "unitsOpen_one": "{{count}} unit on the order",
     "unitsOpen_other": "{{count}} units on the order",
@@ -1053,7 +1056,8 @@
   },
   "refundStatus": {
     "PENDING": "Sending",
-    "SUCCEEDED": "Refunded"
+    "SUCCEEDED": "Refunded",
+    "FAILED": "Failed"
   },
   "pickups": {
     "title": "Pickup queue",
@@ -1521,6 +1525,10 @@
     "webhook": "Payment confirmations",
     "webhookOk": "Stripe can tell the store when payments succeed.",
     "webhookMissing": "Not set up. Orders confirm only while the customer waits on the page.",
+    "refunds": "Refunds",
+    "refundsOk": "No failed refunds.",
+    "refundsFailed_one": "{{count}} refund did not go through. Open the order to send it again.",
+    "refundsFailed_other": "{{count}} refunds did not go through. Open the orders to send them again.",
     "email": "Email",
     "emailMissing": "Not set up. Emails wait in the queue.",
     "emailDetail": "Sent from {{from}}. Failed this week: {{failed}}. Waiting over an hour: {{waiting}}.",

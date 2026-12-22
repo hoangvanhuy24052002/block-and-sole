@@ -1,12 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createQueryClient } from '@/app/queryClient';
 import { routes } from '@/app/router';
-import { ANONYMOUS, IMAGE, NAVIGATION, SITE, mockApi, problem } from '@/test/apiMock';
+import { ANONYMOUS, IMAGE, NAVIGATION, SITE, mockApi, problem, sentTo } from '@/test/apiMock';
 import type { CartView } from '@/features/cart/types';
 import type { OptionsView, QuoteView } from '@/features/checkout/types';
 import { rememberKey } from './queries';
@@ -48,6 +48,35 @@ describe('gift cards', () => {
 
     await user.click(within(presets).getByRole('button', { name: '$150.00' }));
     expect(amount).toHaveValue('150');
+  });
+
+  it('takes a new key when the recipient changed after a failed try', async () => {
+    mockApi({ ...SHELL, '/gift-cards/options': OPTIONS,
+      '/gift-cards/purchases': () => problem(503, 'PAYMENTS_UNAVAILABLE', 'We couldn’t reach our payment provider.') });
+    renderAt('/gift-cards');
+    const user = userEvent.setup();
+    const submit = await screen.findByRole('button', { name: 'Continue to payment' });
+    const fields = Object.fromEntries(['recipientName', 'recipientEmail', 'senderName', 'buyerEmail'].map((name) => {
+      const field = document.querySelector<HTMLInputElement>(`[name="${name}"]`);
+      if (!field) throw new Error(`no field ${name}`);
+      return [name, field];
+    })) as Record<'recipientName' | 'recipientEmail' | 'senderName' | 'buyerEmail', HTMLInputElement>;
+    await user.type(fields.recipientName, 'Alex');
+    await user.type(fields.recipientEmail, 'typo@example.com');
+    await user.type(fields.senderName, 'Jordan');
+    await user.type(fields.buyerEmail, 'jordan@example.com');
+    for (const tries of [1, 2]) {
+      await user.click(submit);
+      await waitFor(() => expect(sentTo('/gift-cards/purchases')).toHaveLength(tries));
+      await waitFor(() => expect(submit).toBeEnabled());
+    }
+    await user.clear(fields.recipientEmail);
+    await user.type(fields.recipientEmail, 'right@example.com');
+    await user.click(submit);
+    await waitFor(() => expect(sentTo('/gift-cards/purchases')).toHaveLength(3));
+    const [first, retry, changed] = sentTo('/gift-cards/purchases').map((r) => r.key);
+    expect(retry).toBe(first);
+    expect(changed).not.toBe(first);
   });
 
   it('shows the purchase as sent only once the server says it is paid', async () => {

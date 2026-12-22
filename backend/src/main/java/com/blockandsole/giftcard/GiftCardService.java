@@ -82,7 +82,7 @@ public class GiftCardService {
         return Optional.of(s);
     }
 
-    static String hash(String normalised) {
+    public static String hash(String normalised) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                     .digest(normalised.getBytes(StandardCharsets.UTF_8)));
@@ -136,8 +136,19 @@ public class GiftCardService {
     }
 
     @Transactional(readOnly = true)
-    public Optional<String> last4(long cardId) {
-        return jdbc.sql("SELECT last4 FROM gift_card WHERE id = :id").param("id", cardId).query(String.class).optional();
+    public Optional<String> currentLast4(long cardId) {
+        return jdbc.sql("SELECT last4 FROM gift_card WHERE id = :id").param("id", current(cardId)).query(String.class).optional();
+    }
+
+    /** The card itself, or the newest card that replaced it: where money for it goes now (D143). */
+    private long current(long cardId) {
+        return jdbc.sql("""
+                        WITH RECURSIVE chain (id, step) AS (
+                            SELECT CAST(:id AS BIGINT), 0
+                            UNION ALL SELECT g.id, c.step + 1 FROM gift_card g JOIN chain c ON g.replaces_id = c.id)
+                        SELECT id FROM chain ORDER BY step DESC LIMIT 1
+                        """)
+                .param("id", cardId).query(Long.class).single();
     }
 
     // --- issuing ---------------------------------------------------------------------------------
@@ -231,7 +242,7 @@ public class GiftCardService {
         return giveBack(orderId, heldFor(orderId), "RELEASE", note, null);
     }
 
-    /** A refund (part or all of what the order holds) back to its gift card. */
+    /** A refund (part or all of what the order holds) back to its gift card, or to the card that replaced it. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void refund(long orderId, BigDecimal amount, String note, Long userId) {
         BigDecimal held = heldFor(orderId);
@@ -250,10 +261,17 @@ public class GiftCardService {
         if (cardId == null) {
             throw new IllegalStateException("Order " + orderId + " has no gift card");
         }
-        CardLock card = lock(cardId);
+        // A replaced card is disabled for good: the money goes to its replacement. Looked up again under the lock,
+        // because the card may be replaced at this moment.
+        long to = current(cardId);
+        CardLock card = lock(to);
+        while (current(to) != to) {
+            to = current(to);
+            card = lock(to);
+        }
         BigDecimal after = card.balance().add(amount);
-        setBalance(cardId, after);
-        ledger(cardId, kind, amount, after, orderId, note, userId);
+        setBalance(to, after);
+        ledger(to, kind, amount, after, orderId, note, userId);
         return amount;
     }
 

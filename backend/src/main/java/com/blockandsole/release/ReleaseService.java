@@ -196,15 +196,20 @@ public class ReleaseService {
     /** Pairs already bought of a release by an account, email or address (orders not cancelled or expired). */
     @Transactional(readOnly = true)
     public int bought(long releaseId, Long userId, String emailHash, String addressHash) {
+        return bought(releaseId, userId, emailHash, addressHash, true);
+    }
+
+    /** {@code unpaid} false: for the bag, which may replace the customer's own unpaid order at checkout (D143). */
+    private int bought(long releaseId, Long userId, String emailHash, String addressHash, boolean unpaid) {
         return jdbc.sql("""
                         SELECT COALESCE(SUM(rp.quantity), 0) FROM release_purchase rp
                         JOIN customer_order o ON o.id = rp.order_id AND o.status NOT IN ('CANCELLED', 'EXPIRED')
-                        WHERE rp.release_id = :r
+                        WHERE rp.release_id = :r AND (:unpaid OR o.status <> 'AWAITING_PAYMENT')
                           AND ((CAST(:user AS BIGINT) IS NOT NULL AND rp.user_id = :user)
                                OR (CAST(:email AS TEXT) IS NOT NULL AND rp.email_hash = :email)
                                OR (CAST(:address AS TEXT) IS NOT NULL AND rp.address_hash = :address))
                         """)
-                .param("r", releaseId).param("user", userId, java.sql.Types.BIGINT)
+                .param("r", releaseId).param("unpaid", unpaid).param("user", userId, java.sql.Types.BIGINT)
                 .param("email", emailHash, java.sql.Types.VARCHAR).param("address", addressHash, java.sql.Types.VARCHAR)
                 .query(Integer.class).single();
     }
@@ -236,7 +241,7 @@ public class ReleaseService {
         if (!a.open() && !holdCovers(r, a, userId, Map.of(variantId, quantity))) {
             throw closed(r, a);
         }
-        int already = bought(r.id(), userId, accountEmailHash(userId), null);
+        int already = bought(r.id(), userId, accountEmailHash(userId), null, false);
         if (already + quantity > r.purchaseLimit()) {
             throw limit(r, already);
         }
@@ -270,7 +275,7 @@ public class ReleaseService {
                 out.put(r.colourwayId(), "MEMBERS_ONLY".equals(a.reason()) ? "MEMBERS_ONLY"
                         : "CANCELLED".equals(a.reason()) ? "UNAVAILABLE"
                         : "DRAW".equals(a.reason()) ? "DRAW_ONLY" : "NOT_RELEASED");
-            } else if (bought(r.id(), userId, emailHash, null) + quantity > r.purchaseLimit()) {
+            } else if (bought(r.id(), userId, emailHash, null, false) + quantity > r.purchaseLimit()) {
                 out.put(r.colourwayId(), "OVER_LIMIT");
             }
         }
@@ -287,13 +292,15 @@ public class ReleaseService {
         return held != null && total == 1 && quantityByVariant.getOrDefault(held, 0) == 1;
     }
 
-    /** The size a customer holds in a draw (won or offered, hold still active), or null. */
+    /** The size a customer holds in a draw (won or offered; the hold is active, also in their unpaid order), or null. */
     @Transactional(readOnly = true)
     public Long heldVariant(long releaseId, long userId) {
         return jdbc.sql("""
                         SELECT de.variant_id FROM draw_entry de
-                        JOIN stock_reservation sr ON sr.reference = 'DRAW-' || de.id AND sr.status = 'ACTIVE'
-                        WHERE de.release_id = :r AND de.user_id = :u AND de.status IN ('WON', 'OFFERED')
+                        LEFT JOIN customer_order o ON o.id = de.order_id AND o.status = 'AWAITING_PAYMENT'
+                        JOIN stock_reservation sr ON sr.reference IN ('DRAW-' || de.id, o.order_number)
+                             AND sr.variant_id = de.variant_id AND sr.status = 'ACTIVE'
+                        WHERE de.release_id = :r AND de.user_id = :u AND de.status IN ('WON', 'OFFERED') LIMIT 1
                         """)
                 .param("r", releaseId).param("u", userId).query(Long.class).optional().orElse(null);
     }

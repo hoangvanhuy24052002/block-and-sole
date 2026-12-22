@@ -323,6 +323,19 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] `docs/testing.md`: every test still to do and the ones that repeat
 - [x] Full run on the final code: backend `./mvnw verify` 341 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide
 
+### Review fixes: critical findings ✅ (2026-12-22)
+- [x] C1 lost payments, C2 lost draw pairs, C3 takeover after a password reset (docs/CODE_REVIEW.md, D142). No migration, no frontend change
+- [x] 13 new backend tests; 12 failed before their fix, the 13th covers the same Stripe event arriving twice at the same moment. Full backend run: 354 tests. Browser tests not repeated
+- [ ] Not tried against Stripe itself: cancelling a payment that already succeeded (the tests use the fake provider)
+
+### Review fixes: refunds and double charges ✅ (2026-12-22)
+- [x] I2 to I9 and I16 (docs/CODE_REVIEW.md, D143), with V26. I3 was done together with I4, which needs it
+- [x] 17 new backend and 8 new frontend tests; all but one (a guard for someone else's unpaid order) failed or did not exist before their fix. Full runs: backend 371 tests, frontend typecheck, lint, 193 unit tests and build
+- [x] Browser tests: 49 pass on a copy of the dev database (one failed first: the new order links in Settings were too small to tap, fixed)
+- [x] V26 tried on a copy of the dev database: the old refunds' line amounts add up to the refunds
+- [ ] Not tried against Stripe itself: a refund that keeps failing, and an earlier order paid while the customer checks out again (the tests use the fake provider)
+- [ ] Next: I1, I10–I15, then I17–I21, before the first real order (D140)
+
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).

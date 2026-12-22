@@ -40,6 +40,11 @@ export function paymentTone(status: PaymentStatus): BadgeTone {
   return PAYMENT_TONES[status] ?? 'neutral';
 }
 
+/** Units still on the order: not cancelled. */
+export function openUnits(item: Pick<OrderItem, 'quantity' | 'cancelledQuantity'>): number {
+  return item.quantity - item.cancelledQuantity;
+}
+
 /** Units of each item not yet in a box. */
 export function unitsLeft(items: readonly OrderItem[]): number {
   return items.reduce((sum, item) => sum + item.quantity - item.cancelledQuantity - item.shipped, 0);
@@ -53,7 +58,7 @@ export function suggestedRefund(order: Pick<AdminOrder, 'items' | 'shipping' | '
                                 picked: Record<number, number>): number {
   let goods = 0;
   for (const item of order.items) {
-    const units = Math.min(picked[item.id] ?? 0, item.quantity);
+    const units = Math.min(picked[item.id] ?? 0, openUnits(item));
     if (units > 0) goods += (item.lineTotal / item.quantity) * units;
   }
   const taxed = order.items.reduce((sum, item) => sum + item.lineTotal, 0) + order.shipping;
@@ -61,11 +66,14 @@ export function suggestedRefund(order: Pick<AdminOrder, 'items' | 'shipping' | '
   return Math.min(Math.round((goods + taxShare) * 100) / 100, order.refundable);
 }
 
-/** Parses a dollar amount typed by staff ("12", "12.5", "$12.50"); null when it isn't one, or has more than 2 decimals. */
+/**
+ * Parses a dollar amount typed by staff ("12", "12.5", "$1,012.50"); null when it isn't one, or has more than 2 decimals.
+ * A comma only counts between thousands: "1,50" is refused, never read as 150.
+ */
 export function parseAmount(text: string): number | null {
-  const clean = text.trim().replace(/^\$/, '').replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null;
-  return Number(clean);
+  const clean = text.trim().replace(/^\$/, '');
+  if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(clean)) return null;
+  return Number(clean.replace(/,/g, ''));
 }
 
 /** The server's own words when it refuses a step (already packed, not paid...), else the usual messages. */
@@ -73,7 +81,7 @@ export function orderErrorMessage(t: TFunction, error: unknown): string {
   if (error instanceof ApiError && error.fieldErrors.length > 0) {
     return error.fieldErrors.map((f) => f.message).join(' ');
   }
-  if (error instanceof ApiError && ['ORDER_STATE', 'ORDER_NOT_CANCELLABLE', 'CONFLICT'].includes(error.code)) {
+  if (error instanceof ApiError && ['ORDER_STATE', 'ORDER_NOT_CANCELLABLE', 'CONFLICT', 'STALE_VERSION'].includes(error.code)) {
     return error.message;
   }
   return saveErrorMessage(t, error);

@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Connects orders to the payment provider. Only a verified webhook or a server-side check with the
@@ -26,17 +25,15 @@ public class PaymentService {
     private final PaymentProvider provider;
     private final OrderService orders;
     private final JdbcClient jdbc;
-    private final TransactionTemplate tx;
     private final MeterRegistry metrics;
     private final GiftCardPurchaseService giftCards;
 
-    PaymentService(PaymentProvider provider, OrderService orders, JdbcClient jdbc, TransactionTemplate tx,
-                   MeterRegistry metrics, GiftCardPurchaseService giftCards) {
+    PaymentService(PaymentProvider provider, OrderService orders, JdbcClient jdbc, MeterRegistry metrics,
+                   GiftCardPurchaseService giftCards) {
         this.giftCards = giftCards;
         this.provider = provider;
         this.orders = orders;
         this.jdbc = jdbc;
-        this.tx = tx;
         this.metrics = metrics;
     }
 
@@ -73,8 +70,10 @@ public class PaymentService {
     }
 
     /**
-     * A webhook from the provider. Signature verified first; each event id is handled once, so duplicate
-     * and replayed events are harmless. Returns false when the signature is not genuine.
+     * A webhook from the provider. Signature verified first. An event is recorded only after it was fully
+     * processed: when something fails halfway, the exception tells the provider to send it again, and that
+     * repeat is processed (D142). Every step is safe to repeat, so duplicates, also at the same moment, are
+     * harmless. Returns false when the signature is not genuine.
      */
     public boolean handleWebhook(String payload, String signature) {
         PaymentProvider.Event event;
@@ -85,13 +84,9 @@ public class PaymentService {
             log.warn("Rejected webhook: {}", e.getMessage());
             return false;
         }
-        Boolean fresh = tx.execute(s -> jdbc.sql("""
-                        INSERT INTO payment_event (provider, event_id, type, provider_ref) VALUES (:p, :id, :t, :ref)
-                        ON CONFLICT (provider, event_id) DO NOTHING
-                        """)
-                .param("p", provider.name()).param("id", event.id()).param("t", event.type())
-                .param("ref", event.providerRef()).update() == 1);
-        if (!Boolean.TRUE.equals(fresh)) {
+        boolean processed = jdbc.sql("SELECT EXISTS (SELECT 1 FROM payment_event WHERE provider = :p AND event_id = :id)")
+                .param("p", provider.name()).param("id", event.id()).query(Boolean.class).single();
+        if (processed) {
             log.info("Webhook event {} already handled", event.id());
             return true;
         }
@@ -105,7 +100,24 @@ public class PaymentService {
             }
             default -> { }
         }
+        jdbc.sql("""
+                        INSERT INTO payment_event (provider, event_id, type, provider_ref) VALUES (:p, :id, :t, :ref)
+                        ON CONFLICT (provider, event_id) DO NOTHING
+                        """)
+                .param("p", provider.name()).param("id", event.id()).param("t", event.type())
+                .param("ref", event.providerRef()).update();
         return true;
+    }
+
+    /**
+     * Cancels the payment of an order that expired or was cancelled. When the customer turns out to have paid
+     * in the meantime, it is settled as a late payment, so the money is never kept without an order.
+     */
+    void cancelOrSettle(String providerRef) {
+        if (!provider.cancel(providerRef) && "SUCCEEDED".equals(provider.status(providerRef).state())) {
+            log.info("Payment {} succeeded before it could be cancelled", providerRef);
+            succeeded(providerRef);
+        }
     }
 
     private void succeeded(String providerRef) {
@@ -113,7 +125,8 @@ public class PaymentService {
             return;
         }
         PaidOutcome outcome = orders.markPaid(providerRef);
-        if (outcome == PaidOutcome.LATE) {
+        // ALREADY_PAID too: an earlier try may have failed between the two steps. A settled order is left alone.
+        if (outcome == PaidOutcome.LATE || outcome == PaidOutcome.ALREADY_PAID) {
             long orderId = jdbc.sql("SELECT order_id FROM payment WHERE provider_ref = :ref").param("ref", providerRef)
                     .query(Long.class).single();
             orders.resolveLatePayment(orderId);
@@ -125,14 +138,14 @@ public class PaymentService {
     static class Handlers {
 
         @Bean
-        OutboxTaskHandler paymentCancelHandler(PaymentProvider provider) {
+        OutboxTaskHandler paymentCancelHandler(PaymentService payments) {
             return new OutboxTaskHandler() {
                 public String kind() {
                     return "PAYMENT_CANCEL";
                 }
 
                 public void handle(String target, String reference) {
-                    provider.cancel(target);
+                    payments.cancelOrSettle(target);
                 }
             };
         }

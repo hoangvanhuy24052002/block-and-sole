@@ -263,7 +263,7 @@ public class AuthService {
         user.changePassword(encoder.encode(newPassword), now);
         // Opening the link proves the person controls the inbox.
         user.markEmailVerified(now);
-        tokens.retireAll(user.id(), Purpose.RESET_PASSWORD);
+        cancelTakeoverLinks(user);
         mailer.passwordChanged(user);
         sessions.endSessions(user.id(), null);
         log.info("Account {} reset its password", user.id());
@@ -299,6 +299,7 @@ public class AuthService {
         policy.check("newPassword", request.newPassword(), user.email()).ifPresent(AuthService::rejectField);
 
         user.changePassword(encoder.encode(request.newPassword()), clock.instant());
+        cancelTakeoverLinks(user);
         mailer.passwordChanged(user);
         // End the others first: Spring Session applies the new ID only when this request finishes,
         // so the session index still knows this session by its current ID.
@@ -343,7 +344,7 @@ public class AuthService {
         ValidToken token = tokens.findValid(rawToken, Purpose.CHANGE_EMAIL).orElseThrow(AuthService::linkInvalid);
         User user = users.findById(token.userId()).orElseThrow(AuthService::linkInvalid);
         String newEmail = token.newEmail();
-        tokens.retireAll(user.id(), Purpose.CHANGE_EMAIL);
+        cancelTakeoverLinks(user);
         if (users.findByEmail(newEmail).isPresent()) {
             throw new ApiException(ErrorCode.CONFLICT, "Another account now uses this email address.");
         }
@@ -360,6 +361,15 @@ public class AuthService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * After a new password or a new email address, links sent earlier must not work any more: someone who knew
+     * the old password, or reads the old inbox, could still take the account with them (D142).
+     */
+    private void cancelTakeoverLinks(User user) {
+        tokens.retireAll(user.id(), Purpose.RESET_PASSWORD);
+        tokens.retireAll(user.id(), Purpose.CHANGE_EMAIL);
+    }
 
     static String normalise(String email) {
         return email == null ? "" : email.strip().toLowerCase(Locale.ROOT);

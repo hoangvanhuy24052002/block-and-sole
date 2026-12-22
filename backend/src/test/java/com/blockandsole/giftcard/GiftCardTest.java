@@ -45,6 +45,7 @@ class GiftCardTest {
     @Autowired CatalogueFixtures fx;
     @Autowired FakePaymentProvider provider;
     @Autowired OrderService orders;
+    @Autowired GiftCardPurchaseService purchases;
     @Autowired RateLimiter limiter;
 
     Browser admin;
@@ -218,7 +219,7 @@ class GiftCardTest {
                 .andExpect(jsonPath("$.giftCardAmount").value(20.0)).andExpect(jsonPath("$.giftCardLast4").value(code.substring(15)));
 
         // Refund $100: $93 to the card, $7 back to the gift card at once.
-        send(admin, post("/api/v1/admin/orders/" + number + "/refunds"), "{\"amount\":100.00,\"reason\":\"GOODWILL\"}")
+        send(admin, post("/api/v1/admin/orders/" + number + "/refunds"), "{\"amount\":100.00,\"refundedSoFar\":0,\"reason\":\"GOODWILL\"}")
                 .andExpect(status().isCreated());
         assertThat(balance(card)).isEqualByComparingTo("7");
         record Row(BigDecimal amount, BigDecimal gift, String status) {
@@ -234,7 +235,7 @@ class GiftCardTest {
         assertThat(jdbc.sql("SELECT amount - gift_card_amount FROM refund WHERE id = :id").param("id", refundId)
                 .query(BigDecimal.class).single()).isEqualByComparingTo("93");
         // The last $13 can only go to the gift card.
-        send(admin, post("/api/v1/admin/orders/" + number + "/refunds"), "{\"amount\":13.00,\"reason\":\"GOODWILL\"}")
+        send(admin, post("/api/v1/admin/orders/" + number + "/refunds"), "{\"amount\":13.00,\"refundedSoFar\":100.00,\"reason\":\"GOODWILL\"}")
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.paymentStatus").value("REFUNDED"));
         assertThat(balance(card)).isEqualByComparingTo("20");
         assertThat(jdbc.sql("SELECT kind FROM gift_card_transaction WHERE gift_card_id = :c ORDER BY id").param("c", card)
@@ -347,5 +348,146 @@ class GiftCardTest {
         Browser customer = new Browser(mvc);
         AuthTestSupport.signUpVerified(customer, jdbc, AuthTestSupport.newEmail());
         customer.perform(get("/api/v1/admin/gift-cards")).andExpect(status().isForbidden());
+    }
+
+    /** Starts a $75 purchase for {@code recipient} and returns its number. */
+    private String startPurchase(String recipient) throws Exception {
+        return read(send(new Browser(mvc), post("/api/v1/gift-cards/purchases").header("Idempotency-Key", UUID.randomUUID().toString()), """
+                {"amount":75,"recipientName":"Alex","recipientEmail":"%s","senderName":"Jordan","buyerEmail":"%s"}"""
+                .formatted(recipient, email("buyer"))).andExpect(status().isOk())).get("purchaseNumber").asString();
+    }
+
+    private String purchaseStatus(String number) {
+        return jdbc.sql("SELECT status FROM gift_card_purchase WHERE purchase_number = :n").param("n", number)
+                .query(String.class).single();
+    }
+
+    @Test
+    void aGiftCardIsIssuedWhenTheProviderRepeatsAWebhookThatFailed() throws Exception {
+        String recipient = email("retry");
+        String number = startPurchase(recipient);
+        MockHttpServletRequestBuilder paid = post("/api/v1/payments/stripe/webhook").contentType(MediaType.APPLICATION_JSON)
+                .header("Stripe-Signature", FakePaymentProvider.SIGNATURE)
+                .content(FakePaymentProvider.event("evt_retry_" + number, "payment_intent.succeeded", "pi_" + number));
+        jdbc.sql("ALTER TABLE gift_card_purchase ADD CONSTRAINT simulated_failure CHECK (purchase_number <> '" + number
+                + "' OR status <> 'PAID') NOT VALID").update();
+        try {
+            assertThat(mvc.perform(paid).andReturn().getResponse().getStatus()).isGreaterThanOrEqualTo(400);
+        } finally {
+            jdbc.sql("ALTER TABLE gift_card_purchase DROP CONSTRAINT simulated_failure").update();
+        }
+        assertThat(purchaseStatus(number)).isEqualTo("AWAITING_PAYMENT");
+
+        mvc.perform(paid).andExpect(status().isOk());
+        mvc.perform(paid).andExpect(status().isOk());
+        assertThat(purchaseStatus(number)).isEqualTo("PAID");
+        assertThat(AuthTestSupport.subjects(jdbc, recipient)).hasSize(1);
+    }
+
+    @Test
+    void theConfirmationPageIssuesTheCardWhenNoWebhookArrived() throws Exception {
+        String recipient = email("confirm");
+        Browser buyer = new Browser(mvc);
+        String key = UUID.randomUUID().toString();
+        String number = read(send(buyer, post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key), """
+                {"amount":75,"recipientName":"Alex","recipientEmail":"%s","senderName":"Jordan","buyerEmail":"%s"}"""
+                .formatted(recipient, email("buyer"))).andExpect(status().isOk())).get("purchaseNumber").asString();
+        provider.states.put("pi_" + number, new com.blockandsole.payment.PaymentProvider.Status("SUCCEEDED", new BigDecimal("75.00")));
+        for (int i = 0; i < 2; i++) {
+            buyer.perform(post("/api/v1/gift-cards/purchases/" + number + "/confirm").header("Idempotency-Key", key))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAID"));
+        }
+        assertThat(AuthTestSupport.subjects(jdbc, recipient)).hasSize(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM gift_card WHERE recipient_email = :e").param("e", recipient)
+                .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void thePurchaseCheckIssuesCardsThatWerePaidWithoutAWebhook() throws Exception {
+        String recipient = email("missed");
+        String paid = startPurchase(recipient);
+        String abandoned = startPurchase(email("abandoned"));
+        String wrongAmount = startPurchase(email("wrong"));
+        jdbc.sql("UPDATE gift_card_purchase SET created_at = now() - INTERVAL '1 hour' WHERE purchase_number IN (:n)")
+                .param("n", java.util.List.of(paid, abandoned, wrongAmount)).update();
+        provider.states.put("pi_" + paid, new com.blockandsole.payment.PaymentProvider.Status("SUCCEEDED", new BigDecimal("75.00")));
+        provider.states.put("pi_" + wrongAmount, new com.blockandsole.payment.PaymentProvider.Status("SUCCEEDED", new BigDecimal("7.50")));
+
+        purchases.checkUnpaid();
+        purchases.checkUnpaid();
+        assertThat(purchaseStatus(paid)).isEqualTo("PAID");
+        assertThat(AuthTestSupport.subjects(jdbc, recipient)).hasSize(1);
+        assertThat(purchaseStatus(abandoned)).isEqualTo("AWAITING_PAYMENT");
+        assertThat(purchaseStatus(wrongAmount)).isEqualTo("AWAITING_PAYMENT");
+    }
+
+    @Test
+    void editedDetailsCanUseTheSameGiftCardAgain() throws Exception {
+        String code = issue("30", email("edit"));
+        long card = cardId(code);
+        OrderTestSupport.Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "120.00", 2);
+        Browser guest = new Browser(mvc);
+        limiter.reset(GiftCardService.LOOKUP_PER_IP, guest.ip());
+        send(guest, post("/api/v1/cart/items"), "{\"sku\":\"%s\",\"quantity\":1}".formatted(shoe.sku())).andExpect(status().isOk());
+        String withCard = OrderTestSupport.ONTARIO.formatted(email("editor")).replace("\"delivery\"", "\"giftCardCode\":\"" + code + "\",\"delivery\"");
+        send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()), withCard).andExpect(status().isOk());
+        assertThat(balance(card)).isEqualByComparingTo("0");
+        send(guest, post("/api/v1/checkout/quote"), withCard).andExpect(status().isOk())
+                .andExpect(jsonPath("$.giftCard.applied").value(30.0));
+        assertThat(balance(card)).isEqualByComparingTo("0");
+        send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()),
+                withCard.replace("1 King St W", "99 Queen St W")).andExpect(status().isOk());
+        assertThat(balance(card)).isEqualByComparingTo("0");
+        assertThat(jdbc.sql("SELECT kind FROM gift_card_transaction WHERE gift_card_id = :c ORDER BY id").param("c", card)
+                .query(String.class).list()).containsExactly("ISSUE", "REDEEM", "RELEASE", "REDEEM");
+    }
+
+    @Test
+    void aChangedRecipientNeverReturnsThePurchaseForTheOldOne() throws Exception {
+        String key = UUID.randomUUID().toString();
+        String order = """
+                {"amount":75,"recipientName":"Alex","recipientEmail":"%s","senderName":"Jordan","buyerEmail":"jordan@example.com"}""";
+        String wrong = order.formatted(email("typo"));
+        send(new Browser(mvc), post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key), wrong).andExpect(status().isOk());
+        send(new Browser(mvc), post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key), order.formatted(email("right")))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_CHANGED"));
+        send(new Browser(mvc), post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key), wrong).andExpect(status().isOk());
+    }
+
+    @Test
+    void aRefundForAReplacedCardGoesToTheNewestCard() throws Exception {
+        String code = issue("300", email("replaced"));
+        long card = cardId(code);
+        OrderTestSupport.Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 3);
+        Browser guest = new Browser(mvc);
+        limiter.reset(GiftCardService.LOOKUP_PER_IP, guest.ip());
+        send(guest, post("/api/v1/cart/items"), "{\"sku\":\"%s\",\"quantity\":1}".formatted(shoe.sku())).andExpect(status().isOk());
+        String buyer = email("replaced-buyer");
+        String number = read(send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()),
+                OrderTestSupport.ONTARIO.formatted(buyer).replace("\"delivery\"", "\"giftCardCode\":\"" + code + "\",\"delivery\""))
+                .andExpect(status().isOk())).get("orderNumber").asString();
+        long second = reissue(card);
+        long third = reissue(second);
+
+        send(admin, post("/api/v1/admin/orders/" + number + "/refunds"),
+                "{\"amount\":13.00,\"reason\":\"GOODWILL\",\"refundedSoFar\":0}").andExpect(status().isCreated());
+        assertThat(balance(card)).isEqualByComparingTo("0");
+        assertThat(balance(second)).isEqualByComparingTo("0");
+        assertThat(balance(third)).isEqualByComparingTo("200"); // 300 - 113 + 13
+        String last4 = jdbc.sql("SELECT last4 FROM gift_card WHERE id = :id").param("id", third).query(String.class).single();
+        assertThat(jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e AND subject LIKE '%refunded%'")
+                .param("e", buyer).query(String.class).single()).contains("gift card ending " + last4);
+        // The rest, on cancelling the order, goes there too.
+        send(admin, post("/api/v1/admin/orders/" + number + "/cancel"), "{\"reason\":\"Item damaged in the warehouse\"}")
+                .andExpect(status().isOk());
+        assertThat(balance(third)).isEqualByComparingTo("300");
+        assertThat(balance(card)).isEqualByComparingTo("0");
+    }
+
+    /** Replaces a card and returns the new card's id. */
+    private long reissue(long card) throws Exception {
+        long version = read(admin.perform(get("/api/v1/admin/gift-cards/" + card))).get("version").asLong();
+        return read(send(admin, post("/api/v1/admin/gift-cards/" + card + "/reissue"),
+                "{\"reason\":\"Email deleted\",\"version\":%d}".formatted(version)).andExpect(status().isCreated())).get("id").asLong();
     }
 }

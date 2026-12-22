@@ -105,4 +105,78 @@ class EmailChangeTest {
         confirm(browser, token).andExpect(status().isConflict());
         confirm(browser, token).andExpect(status().isBadRequest());
     }
+
+    private static final String NEW_PASSWORD = "Another-long-pass-42";
+
+    private String resetLink(String email) throws Exception {
+        new Browser(mvc).perform(post("/api/v1/auth/password/forgot").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"" + email + "\"}")).andExpect(status().isAccepted());
+        return tokenFromLatestEmail(jdbc, email, "Reset your");
+    }
+
+    private ResultActions reset(String token) throws Exception {
+        return new Browser(mvc).perform(post("/api/v1/auth/password/reset").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"%s\",\"password\":\"%s\"}".formatted(token, NEW_PASSWORD)));
+    }
+
+    private void changePassword(Browser browser) throws Exception {
+        browser.perform(post("/api/v1/account/password").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\":\"%s\",\"newPassword\":\"%s\"}".formatted(PASSWORD, NEW_PASSWORD)))
+                .andExpect(status().is2xxSuccessful());
+    }
+
+    private void assertRefused(ResultActions result) throws Exception {
+        result.andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TOKEN_INVALID"));
+    }
+
+    @Test
+    void aPasswordResetCancelsAPendingEmailChange() throws Exception {
+        String owner = newEmail();
+        String attacker = newEmail();
+        Browser browser = new Browser(mvc);
+        long id = AuthTestSupport.signUp(browser, jdbc, owner);
+        request(browser, attacker, PASSWORD).andExpect(status().isAccepted());
+        String change = tokenFromLatestEmail(jdbc, attacker, "Confirm your new email");
+
+        reset(resetLink(owner)).andExpect(status().is2xxSuccessful());
+        assertRefused(confirm(new Browser(mvc), change));
+        assertThat(jdbc.sql("SELECT email FROM app_user WHERE id = :id").param("id", id).query(String.class).single())
+                .isEqualTo(owner);
+    }
+
+    @Test
+    void aPasswordChangeCancelsAPendingEmailChange() throws Exception {
+        String wanted = newEmail();
+        Browser browser = new Browser(mvc);
+        AuthTestSupport.signUp(browser, jdbc, newEmail());
+        request(browser, wanted, PASSWORD).andExpect(status().isAccepted());
+        String change = tokenFromLatestEmail(jdbc, wanted, "Confirm your new email");
+
+        changePassword(browser);
+        assertRefused(confirm(browser, change));
+    }
+
+    @Test
+    void aPasswordChangeCancelsAnOlderResetLink() throws Exception {
+        String email = newEmail();
+        Browser browser = new Browser(mvc);
+        AuthTestSupport.signUp(browser, jdbc, email);
+        String link = resetLink(email);
+
+        changePassword(browser);
+        assertRefused(reset(link));
+    }
+
+    @Test
+    void aConfirmedEmailChangeCancelsResetLinksSentToTheOldAddress() throws Exception {
+        String oldEmail = newEmail();
+        String newEmail = newEmail();
+        Browser browser = new Browser(mvc);
+        AuthTestSupport.signUp(browser, jdbc, oldEmail);
+        String link = resetLink(oldEmail);
+        request(browser, newEmail, PASSWORD).andExpect(status().isAccepted());
+
+        confirm(browser, tokenFromLatestEmail(jdbc, newEmail, "Confirm your new email")).andExpect(status().isOk());
+        assertRefused(reset(link));
+    }
 }

@@ -116,7 +116,7 @@ public class CustomerAdminService {
                 .list();
         List<CustomerOrder> orders = jdbc.sql("""
                         SELECT order_number, status, payment_status, total, refunded_total, created_at FROM customer_order
-                        WHERE user_id = :id AND NOT (status = 'EXPIRED' AND paid_at IS NULL)
+                        WHERE user_id = :id AND NOT ((status = 'EXPIRED' OR replaced) AND paid_at IS NULL)
                         ORDER BY created_at DESC, id DESC LIMIT 20
                         """)
                 .param("id", id)

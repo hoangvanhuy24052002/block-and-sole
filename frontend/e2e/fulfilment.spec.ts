@@ -43,7 +43,7 @@ function paidOrder(number: string, email: string, pickupStore?: string) {
 
 /** Stops the refund tasks of a test order: its payment reference is made up, so the provider would refuse it. */
 function stopRefunds(number: string) {
-  sql(`UPDATE outbox_message SET status = 'FAILED', last_error = 'Browser test order' WHERE kind = 'REFUND' AND subject = '${number}' AND status = 'PENDING'`);
+  sql(`UPDATE outbox_message SET status = 'SENT', sent_at = now() WHERE kind = 'REFUND' AND subject = '${number}' AND status = 'PENDING'`);
 }
 
 function nav(page: Page, name: string) {

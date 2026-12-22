@@ -122,6 +122,11 @@ class OrderAdminController {
         return ResponseEntity.status(HttpStatus.CREATED).body(orders.refund(number, body));
     }
 
+    @PostMapping("/{number}/refunds/{refundId}/retry")
+    OrderView retryRefund(@PathVariable String number, @PathVariable long refundId) {
+        return orders.retryRefund(number, refundId);
+    }
+
     @PostMapping("/{number}/notes")
     ResponseEntity<OrderView> note(@PathVariable String number, @Valid @RequestBody NoteInput body) {
         return ResponseEntity.status(HttpStatus.CREATED).body(orders.note(number, body));

@@ -484,7 +484,7 @@ public class ReturnAdminService {
                 errors.add(new FieldErrorDto("items[" + i + "].amount", "Invalid", "Refused items are not refunded."));
             } else if (amount.compareTo(p.max()) > 0) {
                 errors.add(new FieldErrorDto("items[" + i + "].amount", "TooMuch",
-                        "At most " + money(p.max()) + " was paid for this item."));
+                        "At most " + money(p.max()) + " is left to refund for this item."));
             } else if (amount.compareTo(p.max()) < 0 && !"REFUSED".equals(p.condition()) && note == null) {
                 errors.add(new FieldErrorDto("items[" + i + "].note", "Required",
                         "Say why less than was paid goes back; the customer reads it."));
@@ -505,10 +505,11 @@ public class ReturnAdminService {
         }
         RefundDone done = null;
         if (total.signum() > 0) {
-            Map<Long, Integer> lines = new LinkedHashMap<>();
+            Map<Long, RefundMath.Part> lines = new LinkedHashMap<>();
             m.items().forEach((id, p) -> {
                 if (amounts.get(id).signum() > 0) {
-                    lines.merge(p.orderItemId(), p.quantity(), Integer::sum);
+                    lines.merge(p.orderItemId(), new RefundMath.Part(p.quantity(), amounts.get(id)),
+                            (x, y) -> new RefundMath.Part(x.quantity() + y.quantity(), x.amount().add(y.amount())));
                 }
             });
             done = orders.refundReturn(h.orderId(), total, lines, "Return " + h.number(), a.id());
@@ -579,7 +580,7 @@ public class ReturnAdminService {
     record Priced(long orderItemId, int quantity, String condition, BigDecimal max) {
     }
 
-    /** What each returned item paid, the delivery share that goes back, and what is left on the order. */
+    /** What is left to refund for each returned item, the delivery share that goes back, and what is left on the order. */
     record Money(Map<Long, Priced> items, BigDecimal delivery, BigDecimal refundable) {
     }
 
@@ -591,10 +592,29 @@ public class ReturnAdminService {
                 .query((rs, n) -> new Row(rs.getLong("id"), rs.getLong("order_item_id"), rs.getInt("quantity"), rs.getString("condition")))
                 .list();
         RefundMath.Order charged = orders.charged(h.orderId());
+        // Refunds before this return's own, and the units cancelled or sent back before it (D143).
+        Long own = jdbc.sql("SELECT refund_id FROM return_request WHERE id = :r AND refund_id IS NOT NULL").param("r", h.id())
+                .query(Long.class).optional().orElse(null);
+        List<RefundMath.Past> past = orders.pastRefunds(h.orderId(), own);
+        Map<Long, Integer> gone = new HashMap<>();
+        jdbc.sql("""
+                        SELECT oi.id, oi.cancelled_quantity + COALESCE((
+                            SELECT sum(i.quantity) FROM return_item i JOIN return_request x ON x.id = i.return_id
+                            JOIN return_request me ON me.id = :r
+                            WHERE i.order_item_id = oi.id AND x.id <> me.id AND x.status = 'COMPLETED'
+                              AND i.condition IS DISTINCT FROM 'REFUSED'
+                              AND (me.completed_at IS NULL OR x.completed_at < me.completed_at)), 0)::INT AS gone
+                        FROM order_item oi WHERE oi.order_id = :o
+                        """)
+                .param("r", h.id()).param("o", h.orderId())
+                .query((rs, n) -> gone.put(rs.getLong("id"), rs.getInt("gone"))).list();
         Map<Long, Priced> items = new LinkedHashMap<>();
         for (Row r : rows) {
-            BigDecimal paid = RefundMath.items(charged, Map.of(r.orderItemId(), r.quantity())).getOrDefault(r.orderItemId(), ZERO);
-            items.put(r.id(), new Priced(r.orderItemId(), r.quantity(), r.condition(), paid));
+            BigDecimal max = RefundMath.left(charged, r.orderItemId(), r.quantity(), gone.get(r.orderItemId()), past);
+            items.put(r.id(), new Priced(r.orderItemId(), r.quantity(), r.condition(), max));
+            if (!"REFUSED".equals(r.condition())) {
+                gone.merge(r.orderItemId(), r.quantity(), Integer::sum);
+            }
         }
         boolean deliveryDone = jdbc.sql("SELECT count(*) FROM return_request WHERE order_id = :o AND delivery_refunded AND id <> :id")
                 .param("o", h.orderId()).param("id", h.id()).query(Integer.class).single() > 0;

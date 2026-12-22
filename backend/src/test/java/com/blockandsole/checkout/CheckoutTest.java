@@ -10,12 +10,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.catalog.CatalogueFixtures;
+import com.blockandsole.notification.OutboxSender;
 import com.blockandsole.order.OrderService;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.payment.PaymentProvider;
 import java.awt.Color;
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,6 +49,7 @@ class CheckoutTest {
     @Autowired ObjectMapper json;
     @Autowired FakePaymentProvider provider;
     @Autowired OrderService orders;
+    @Autowired OutboxSender outbox;
 
     long brand;
     long category;
@@ -240,5 +248,201 @@ class CheckoutTest {
         start(guest, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("PAYMENTS_UNAVAILABLE"));
         guest.perform(get("/api/v1/checkout/options")).andExpect(jsonPath("$.paymentsAvailable").value(false));
+    }
+
+    @Test
+    void aWebhookThatFailedHalfwayIsProcessedWhenTheProviderSendsItAgain() throws Exception {
+        String sku = shoe("80.00", 5);
+        String number = body(start(guestWith(sku), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        String ref = "pi_" + number;
+
+        whileTheDatabaseRefuses("payment", "provider_ref <> '" + ref + "' OR status <> 'SUCCEEDED'", () ->
+                assertThat(webhook("evt_retry_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE)
+                        .andReturn().getResponse().getStatus()).as("the provider must be told to try again").isGreaterThanOrEqualTo(400));
+        assertThat(state(number)).isEqualTo("AWAITING_PAYMENT/PENDING");
+
+        webhook("evt_retry_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        webhook("evt_retry_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isEqualTo(4);
+        assertThat(outboxCount("subject = :v", "Order " + number + " confirmed")).isEqualTo(1);
+    }
+
+    @Test
+    void aPaymentForACancelledOrderIsRefundedEvenWhenTheFirstRefundTryFails() throws Exception {
+        String number = body(start(guestWith(shoe("80.00", 5)), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        String ref = "pi_" + number;
+        orders.cancel(orderId(number), null);
+
+        whileTheDatabaseRefuses("customer_order", "order_number <> '" + number + "' OR payment_status <> 'REFUNDED'", () ->
+                assertThat(webhook("evt_cancel_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE)
+                        .andReturn().getResponse().getStatus()).isGreaterThanOrEqualTo(400));
+        assertThat(state(number)).isEqualTo("CANCELLED/PAID");
+
+        webhook("evt_cancel_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(number)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(outboxCount("kind = 'PAYMENT_REFUND' AND recipient = :v", ref)).isEqualTo(1);
+    }
+
+    @Test
+    void cancellingAPaymentThatAlreadySucceededRefundsACancelledOrder() throws Exception {
+        String number = body(start(guestWith(shoe("80.00", 5)), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        orders.cancel(orderId(number), null);
+        // The customer paid in the same moment and no webhook ever arrived.
+        provider.states.put("pi_" + number, new PaymentProvider.Status("SUCCEEDED", new BigDecimal("101.69")));
+        sendTask("PAYMENT_CANCEL", number);
+        assertThat(state(number)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(outboxCount("kind = 'PAYMENT_REFUND' AND recipient = :v", "pi_" + number)).isEqualTo(1);
+    }
+
+    @Test
+    void cancellingAPaymentThatAlreadySucceededConfirmsAnExpiredOrder() throws Exception {
+        String sku = shoe("80.00", 5);
+        String number = body(start(guestWith(sku), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '1 minute' WHERE order_number = :n")
+                .param("n", number).update();
+        orders.expireDue();
+        provider.states.put("pi_" + number, new PaymentProvider.Status("SUCCEEDED", new BigDecimal("101.69")));
+        sendTask("PAYMENT_CANCEL", number);
+        assertThat(state(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isEqualTo(4);
+    }
+
+    @Test
+    void theSameWebhookArrivingTwiceAtTheSameMomentSellsOnce() throws Exception {
+        String sku = shoe("80.00", 5);
+        String number = body(start(guestWith(sku), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        CountDownLatch go = new CountDownLatch(1);
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+            List<Future<Integer>> answers = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                answers.add(pool.submit(() -> {
+                    go.await();
+                    return webhook("evt_twice_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE)
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            go.countDown();
+            for (Future<Integer> answer : answers) {
+                assertThat(answer.get()).isEqualTo(200);
+            }
+        }
+        assertThat(state(number)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isEqualTo(4);
+        assertThat(outboxCount("subject = :v", "Order " + number + " confirmed")).isEqualTo(1);
+    }
+
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    /** Runs {@code step} while PostgreSQL refuses rows that break {@code rule}: a failure in the middle of the work. */
+    private void whileTheDatabaseRefuses(String table, String rule, Step step) throws Exception {
+        jdbc.sql("ALTER TABLE " + table + " ADD CONSTRAINT simulated_failure CHECK (" + rule + ") NOT VALID").update();
+        try {
+            step.run();
+        } finally {
+            jdbc.sql("ALTER TABLE " + table + " DROP CONSTRAINT simulated_failure").update();
+        }
+    }
+
+    /** Runs only this order's outbox task of that kind. */
+    private void sendTask(String kind, String number) {
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() + interval '1 day' WHERE status = 'PENDING'").update();
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() - interval '1 minute' WHERE kind = :k AND subject = :n AND status = 'PENDING'")
+                .param("k", kind).param("n", number).update();
+        assertThat(outbox.sendDue()).isEqualTo(1);
+    }
+
+    private String state(String number) {
+        return one("SELECT status || '/' || payment_status FROM customer_order WHERE order_number = :n", number);
+    }
+
+    private long orderId(String number) {
+        return jdbc.sql("SELECT id FROM customer_order WHERE order_number = :n").param("n", number).query(Long.class).single();
+    }
+
+    private int outboxCount(String where, String value) {
+        return jdbc.sql("SELECT count(*) FROM outbox_message WHERE " + where).param("v", value).query(Integer.class).single();
+    }
+
+    @Test
+    void aCancelledOrderStillHoldingMoneyIsRefundedByTheSweep() throws Exception {
+        String number = body(start(guestWith(shoe("80.00", 5)), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        String ref = "pi_" + number;
+        orders.cancel(orderId(number), null);
+        whileTheDatabaseRefuses("customer_order", "order_number <> '" + number + "' OR payment_status <> 'REFUNDED'", () ->
+                webhook("evt_sweep_" + number, "payment_intent.succeeded", ref, FakePaymentProvider.SIGNATURE));
+        assertThat(state(number)).isEqualTo("CANCELLED/PAID");
+
+        // The provider never sends it again: the sweep finds it.
+        orders.expireDue();
+        assertThat(state(number)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(outboxCount("kind = 'PAYMENT_REFUND' AND recipient = :v", ref)).isEqualTo(1);
+    }
+
+    @Test
+    void changedDetailsNeverReturnTheOrderWithTheOldOnes() throws Exception {
+        Browser guest = guestWith(shoe("80.00", 5));
+        String key = UUID.randomUUID().toString();
+        start(guest, key, ONTARIO).andExpect(status().isOk());
+        start(guest, key, ONTARIO.replace("1 King St W", "99 Queen St W")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CHECKOUT_CHANGED"));
+        start(guest, key, ONTARIO).andExpect(status().isOk());
+    }
+
+    @Test
+    void editingTheDetailsReplacesTheUnpaidOrderThatHoldsTheLastPair() throws Exception {
+        String sku = shoe("80.00", 1);
+        Browser guest = guestWith(sku);
+        String first = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+
+        // Their own unpaid order does not make the bag or the totals say sold out, and asking changes nothing.
+        guest.perform(get("/api/v1/cart")).andExpect(jsonPath("$.readyForCheckout").value(true))
+                .andExpect(jsonPath("$.subtotal").value(80.0));
+        guest.perform(post("/api/v1/checkout/quote").contentType(MediaType.APPLICATION_JSON).content(ONTARIO))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(101.69));
+        assertThat(state(first)).isEqualTo("AWAITING_PAYMENT/PENDING");
+        assertThat(reserved(sku)).isEqualTo(1);
+
+        String second = body(start(guest, UUID.randomUUID().toString(), ONTARIO.replace("1 King St W", "99 Queen St W"))
+                .andExpect(status().isOk())).get("orderNumber").asString();
+        assertThat(second).isNotEqualTo(first);
+        assertThat(one("SELECT ship_line1 FROM customer_order WHERE order_number = :n", second)).isEqualTo("99 Queen St W");
+        assertThat(state(first)).isEqualTo("CANCELLED/PENDING");
+        assertThat(reserved(sku)).isEqualTo(1);
+        assertThat(outboxCount("kind = 'PAYMENT_CANCEL' AND subject = :v", first)).isEqualTo(1);
+        assertThat(outboxCount("kind = 'EMAIL' AND subject LIKE '%' || :v || '%'", first)).isZero();
+
+        webhook("evt_new_" + second, "payment_intent.succeeded", "pi_" + second, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(second)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isZero();
+        // The first card form was still open in another tab and got paid too: that money goes back.
+        webhook("evt_old_" + first, "payment_intent.succeeded", "pi_" + first, FakePaymentProvider.SIGNATURE).andExpect(status().isOk());
+        assertThat(state(first)).isEqualTo("CANCELLED/REFUNDED");
+    }
+
+    @Test
+    void someoneElsesUnpaidOrderStillHoldsTheLastPair() throws Exception {
+        String sku = shoe("80.00", 1);
+        Browser one = guestWith(sku);
+        Browser two = guestWith(sku);
+        start(one, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isOk());
+        two.perform(get("/api/v1/cart")).andExpect(jsonPath("$.readyForCheckout").value(false));
+        start(two, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isConflict());
+    }
+
+    @Test
+    void anEarlierOrderThatWasJustPaidIsConfirmedInsteadOfBuyingTwice() throws Exception {
+        String sku = shoe("80.00", 5);
+        Browser guest = guestWith(sku);
+        String first = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        provider.states.put("pi_" + first, new PaymentProvider.Status("SUCCEEDED", new BigDecimal("101.69")));
+        start(guest, UUID.randomUUID().toString(), ONTARIO.replace("1 King St W", "99 Queen St W"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("CHECKOUT_CHANGED"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString(first)));
+        assertThat(state(first)).isEqualTo("CONFIRMED/PAID");
+        assertThat(onHand(sku)).isEqualTo(4);
+        assertThat(provider.starts.get()).isEqualTo(1);
     }
 }

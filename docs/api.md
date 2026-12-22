@@ -8,7 +8,7 @@ REST under `/api/v1`. JSON in and out. Interactive docs with the `dev` profile: 
 - **Money** is exact to the cent (`BigDecimal` server-side); the JSON format is fixed in Phase 5. Currency comes from `GET /site` (CAD).
 - **Auth** is a session cookie (`BSSESSION`, HttpOnly). Unsafe methods (POST, PUT, PATCH, DELETE) need the `X-XSRF-TOKEN` header set to the `XSRF-TOKEN` cookie value. Any response issues the cookie.
 - **Request IDs**: every response has `X-Request-Id`. Send your own (8–64 of `A-Z a-z 0-9 -`) to correlate.
-- **Idempotency**: checkout requires `Idempotency-Key` (Phase 5).
+- **Idempotency**: checkout and gift card purchases require `Idempotency-Key`. The same key with other details → 409 `CHECKOUT_CHANGED`; a new key replaces the customer's earlier unpaid order (D143).
 - **Language** (Phase 16a, D110, D117): send `Accept-Language: fr-CA` (the storefront does on `/fr/…` pages) for French text, messages, money (`1 234,50 $`) and dates; anything else is English. Admin-written content in French falls back to English field by field, and those items carry `lang: "en"` (FAQ items, footer links, homepage sections, policy pages; `descriptionLang` on product pages). The admin API stays English.
 
 ## Errors: RFC 9457 Problem Details
@@ -373,7 +373,8 @@ Store staff (`pickup.manage` without `order.view`) see and act on pickup orders 
 | `POST …/{number}/collect` | as start | `{identityChecked: true}` (false → 400) → COLLECTED |
 | `POST …/{number}/cancel` | `order.manage` | `{reason}` (5–300 characters, sent to the customer); a paid order is refunded what is left. Exchange replacement orders → 409 (cancelled through their return) |
 | `POST …/{number}/cancel-items` | `order.manage` | `{items: [{itemId, quantity}], reason}` (Phase 11, D77): CONFIRMED or PROCESSING only; units go back in stock and their paid share is refunded (reason ITEM_CANCELLED); all remaining units → the whole order is cancelled; emails the customer |
-| `POST …/{number}/refunds` | `refund.issue` | 201. `{amount, reason: PRICE_ADJUSTMENT\|DAMAGED\|LATE_DELIVERY\|MISSING_ITEM\|GOODWILL\|OTHER, note?, items?: [{itemId, quantity}]}`; more than `refundable` → 400 on `amount`; sent to Stripe by the outbox; stock unchanged |
+| `POST …/{number}/refunds/{id}/retry` | `refund.issue` | Sends a FAILED refund again; 409 `ORDER_STATE` when it has not failed (D143) |
+| `POST …/{number}/refunds` | `refund.issue` | 201. `refundedSoFar` (required) is the order's `refundedTotal` as staff saw it; another total by now → 409 `STALE_VERSION`. Items only count units not cancelled. `{amount, refundedSoFar, reason: PRICE_ADJUSTMENT\|DAMAGED\|LATE_DELIVERY\|MISSING_ITEM\|GOODWILL\|OTHER, note?, items?: [{itemId, quantity}]}`; more than `refundable` → 400 on `amount`; sent to Stripe by the outbox; stock unchanged |
 | `POST …/{number}/notes` | as start | 201. `{body}` (up to 1000 characters), staff only |
 | `GET …/{number}/packing-slip` | either | PDF without prices |
 | `GET …/{number}/invoice` | `order.view` | PDF, with refunds |

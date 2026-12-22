@@ -306,6 +306,9 @@ export interface Integrations {
   emailFailedLastWeek: number;
   emailWaitingOverHour: number;
   imageStorage: string;
+  /** Refunds the provider refused until the retries ran out, and their newest orders. */
+  refundsFailed: number;
+  refundsFailedOrders: string[];
 }
 
 export interface SettingsView {

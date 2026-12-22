@@ -26,8 +26,11 @@ public interface PaymentProvider {
     /** Asks the provider for the payment's state (the server-side check the spec allows). */
     Status status(String providerRef);
 
-    /** Cancels a payment that was never completed. Safe to repeat. */
-    void cancel(String providerRef);
+    /**
+     * Cancels a payment that was never completed. Safe to repeat. Returns false when the provider refuses
+     * because of the payment's state (already paid, still processing or already cancelled): ask {@link #status}.
+     */
+    boolean cancel(String providerRef);
 
     /** Refunds a completed payment in full. Safe to repeat (keyed by the payment). */
     void refund(String providerRef);

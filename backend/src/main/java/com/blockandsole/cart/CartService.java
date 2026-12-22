@@ -447,6 +447,12 @@ public class CartService {
 
     // --- reading ------------------------------------------------------------------------------
 
+    /** Units of a line that this bag's own unpaid order holds: a new checkout replaces that order (D143). */
+    private static final String IN_UNPAID_ORDER = """
+            (SELECT COALESCE(SUM(sr.quantity), 0) FROM customer_order co
+             JOIN stock_reservation sr ON sr.reference = co.order_number AND sr.status = 'ACTIVE' AND sr.variant_id = v.id
+             WHERE co.cart_id = ci.cart_id AND co.status = 'AWAITING_PAYMENT')""";
+
     private CartView view(Long cartId) {
         if (cartId == null) {
             BigDecimal zero = BigDecimal.ZERO.setScale(2);
@@ -461,7 +467,7 @@ public class CartService {
                                c.style_code, c.name AS colourway_name, c.currency AS colour_currency,
                                p.slug, p.name, p.status, b.name AS brand_name,
                                cl.id AS listed_id, cl.price, cl.regular_price, cl.discount_percent,
-                               COALESCE(va.available, 0) + %s AS available, %s
+                               COALESCE(va.available, 0) + %s + %s AS available, %s
                         FROM cart_item ci
                         JOIN product_variant v ON v.id = ci.variant_id
                         JOIN colourway c ON c.id = v.colourway_id
@@ -473,7 +479,7 @@ public class CartService {
                         WHERE ci.cart_id = :cart
                         ORDER BY ci.created_at DESC, ci.id DESC
                         """.formatted(ReleaseService.heldUnitsSql("(SELECT ct.user_id FROM cart ct WHERE ct.id = ci.cart_id)", "v.id"),
-                                ImageUrls.columns("i", "img")))
+                                IN_UNPAID_ORDER, ImageUrls.columns("i", "img")))
                 .param("cart", cartId)
                 .query((rs, n) -> line(rs))
                 .list();
@@ -629,9 +635,9 @@ public class CartService {
                         JOIN colourway_listing cl ON cl.id = c.id
                         LEFT JOIN variant_online_availability va ON va.variant_id = v.id
                         WHERE ci.cart_id = :cart AND NOT ci.saved_for_later AND p.status = 'ACTIVE' AND v.active
-                          AND COALESCE(va.available, 0) + %s > 0
+                          AND COALESCE(va.available, 0) + %s + %s > 0
                         ORDER BY ci.created_at DESC, ci.id DESC
-                        """.formatted(ReleaseService.heldUnitsSql("(SELECT ct.user_id FROM cart ct WHERE ct.id = ci.cart_id)", "v.id")))
+                        """.formatted(ReleaseService.heldUnitsSql("(SELECT ct.user_id FROM cart ct WHERE ct.id = ci.cart_id)", "v.id"), IN_UNPAID_ORDER))
                 .param("cart", cartId)
                 .query((rs, n) -> new Raw(rs.getLong("id"), rs.getLong("product_id"), rs.getLong("brand_id"),
                         rs.getString("tax_category"), rs.getBigDecimal("price"), rs.getInt("quantity"),

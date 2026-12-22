@@ -657,3 +657,22 @@ Store locator, support tickets, in-app notifications and notification preference
 
 ## D141. The privacy page mentions backups (Phase 17c)
 - Owner's choice D: both languages say that deleted data can stay in encrypted backups for up to about four months (3 monthly copies, the weekly clean-up and the 30 days of D138). V25 adds it only to unedited text that no lawyer has reviewed yet; the page keeps its "needs legal review" mark.
+
+## D142. The three critical review findings (2026-12-22)
+- **Payments (C1).** A Stripe event is recorded in `payment_event` only after it was fully processed, so a delivery that failed halfway is processed when Stripe repeats it. No migration was needed. Two deliveries at the same moment may both be processed: the row locks make the second one change nothing.
+- When Stripe refuses to cancel the payment of an expired or cancelled order because the customer has paid, the order is settled as a late payment: confirmed if the stock is still there, otherwise refunded. A payment that is still processing is left to its webhook.
+- Every 15 minutes `GiftCardPurchaseJob` asks Stripe about unpaid gift card purchases of the last three days, at most 50 a run, picked at random so abandoned ones cannot block the rest. It stops with the other background work (`app.jobs.enabled=false`).
+- Found on the way: the gift card confirmation page answered with an error when the buyer came back before the webhook, because the card was issued outside a transaction. Fixed.
+- **Draws (C2).** Only held pairs whose size is on the order move into it. A pair the winner is not buying now stays held until its 24 hours end.
+- **Accounts (C3).** A password reset, a password change and a confirmed email change each cancel every open reset link and email-change link of that account.
+
+## D143. Refunds and double charges: review findings I2 to I9 and I16 (2026-12-22)
+- **Refund sweep (I2).** The minute job also refunds CANCELLED orders that still hold a payment, not only EXPIRED ones.
+- **Checking out again (I3, I4).** A checkout key belongs to one set of details (`details_hash`). The same key with other details is refused (409 `CHECKOUT_CHANGED`); the pages take a new key when the details or the bag change, and keep it for a plain retry. The same rule holds for gift card purchases.
+- A new checkout replaces the customer's earlier unpaid order: it is cancelled without an email, marked `replaced` and left out of order lists, so it no longer holds their last pair, release limit, coupon, points, gift card or draw pair. Stripe is asked first: if the earlier order was just paid, it is confirmed and the new checkout is refused. A payment that still arrives later for a replaced order is refunded. The bag and the checkout totals already act as if that order were gone.
+- **Refund amounts per line (I5).** `refund_item.amount` (V26) says what each line got back. Cancelling or returning units gives what was paid for them, less earlier refunds of those units (`RefundMath.left`): the refunded units are taken to be the next ones to go. Limit: a staff refund made without choosing items belongs to no line, so it is only limited by what is left on the order.
+- **Same refund twice (I6).** Staff refunds send `refundedSoFar`, the refunded total they saw when the window opened. If the order has another total by then: 409 `STALE_VERSION`. Chosen over an idempotency key because it also stops two staff members refunding the same thing at once.
+- **Amounts (I7).** A comma counts only between thousands; `1,50` is refused.
+- **Cancelled units (I8)** cannot be refunded again and are not in the refund and pickup windows.
+- **Failed refunds (I9).** FAILED is worked out from the outbox task, not stored. The order shows it with "Send again" (`refund.issue`, audited), and Settings lists the orders. Refunds held after a restore (D139) are not failed, so "Send again" cannot release them. A full refund that Stripe says was already made counts as done.
+- **Replaced gift cards (I16).** Money going back to a card that was replaced goes to the newest card, and emails name that card.

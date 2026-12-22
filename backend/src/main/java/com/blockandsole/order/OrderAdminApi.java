@@ -54,7 +54,10 @@ public final class OrderAdminApi {
                            List<ShipmentItem> items) {
     }
 
-    /** {@code giftCardAmount}: the part that went back to the order's gift card (the rest to the card). */
+    /**
+     * {@code giftCardAmount}: the part that went back to the order's gift card (the rest to the card).
+     * {@code status}: PENDING, SUCCEEDED, or FAILED when the provider refused it until the retries ran out.
+     */
     public record Refund(long id, BigDecimal amount, BigDecimal giftCardAmount, String reason, String note, String status,
                          Instant createdAt, String createdBy) {
     }
@@ -113,6 +116,8 @@ public final class OrderAdminApi {
     public record RefundInput(
             @NotNull @DecimalMin(value = "0.01", message = "Enter an amount above zero.") @Digits(integer = 10, fraction = 2)
             BigDecimal amount,
+            /* The order's refundedTotal when staff opened the dialog: the same refund sent twice no longer matches (D143). */
+            @NotNull @DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal refundedSoFar,
             @NotBlank @Pattern(regexp = "PRICE_ADJUSTMENT|DAMAGED|LATE_DELIVERY|MISSING_ITEM|GOODWILL|OTHER",
                     message = "Choose a reason.") String reason,
             @Size(max = 500) String note,

@@ -368,4 +368,55 @@ class DrawTest {
         assertThat(activeHolds(id)).isEqualTo(1); // held again for the rest of the 24 hours
         assertThat(read(winner, "/api/v1/cart").at("/items/0/state").asString()).isEqualTo("AVAILABLE");
     }
+
+    @Test
+    void buyingSomethingElseLeavesTheWonPairHeldForTheWinner() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        Shoe other = OrderTestSupport.shoe(fx, jdbc, "80.00", 3);
+        long id = drawRelease(admin(), shoe, 1);
+        openEntries(id);
+        Browser winner = member();
+        enter(winner, shoe, 200);
+        closeEntries(id);
+        assertThat(draws.run(id, null).winners()).isEqualTo(1);
+
+        // The winner takes the pair out of the bag for now and buys another shoe.
+        long line = read(winner, "/api/v1/cart").at("/items/0/id").asLong();
+        send(winner, delete("/api/v1/cart/items/" + line), null, 200);
+        add(winner, other.sku(), 200);
+        String first = checkout(winner, 200).get("orderNumber").asString();
+        assertThat(activeHolds(id)).isEqualTo(1);
+        pay(first);
+        assertThat(statuses(id)).containsExactly("WON");
+        assertThat(activeHolds(id)).isEqualTo(1);
+        assertThat(onHand(shoe)).isEqualTo(1);
+
+        // Buying the pair itself uses the win.
+        add(winner, shoe.sku(), 200);
+        pay(checkout(winner, 200).get("orderNumber").asString());
+        assertThat(statuses(id)).containsExactly("PURCHASED");
+        assertThat(activeHolds(id)).isZero();
+        assertThat(onHand(shoe)).isZero();
+    }
+
+    private int onHand(Shoe shoe) {
+        return jdbc.sql("SELECT SUM(i.on_hand) FROM inventory i JOIN product_variant v ON v.id = i.variant_id WHERE v.sku = :s")
+                .param("s", shoe.sku()).query(Integer.class).single();
+    }
+
+    @Test
+    void aWinnerWhoEditsTheirDetailsKeepsTheWonPair() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        long id = drawRelease(admin(), shoe, 1);
+        openEntries(id);
+        Browser winner = member();
+        enter(winner, shoe, 200);
+        closeEntries(id);
+        assertThat(draws.run(id, null).winners()).isEqualTo(1);
+        checkout(winner, 200);
+        assertThat(read(winner, "/api/v1/cart").get("readyForCheckout").asBoolean()).isTrue();
+        pay(checkout(winner, 200).get("orderNumber").asString());
+        assertThat(statuses(id)).containsExactly("PURCHASED");
+        assertThat(onHand(shoe)).isZero();
+    }
 }
