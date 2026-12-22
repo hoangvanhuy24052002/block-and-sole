@@ -16,8 +16,8 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     CONFLICT(HttpStatus.CONFLICT),
-    IMAGE_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY),
-    PAYLOAD_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE),
+    IMAGE_REJECTED(HttpStatus.UNPROCESSABLE_CONTENT),
+    PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
     STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED),
@@ -25,7 +25,7 @@ public enum ErrorCode {
     TOKEN_INVALID(HttpStatus.BAD_REQUEST),
     LIMIT_REACHED(HttpStatus.CONFLICT),
     OUT_OF_STOCK(HttpStatus.CONFLICT),
-    COUPON_REJECTED(HttpStatus.UNPROCESSABLE_ENTITY),
+    COUPON_REJECTED(HttpStatus.UNPROCESSABLE_CONTENT),
     PAYMENTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     CHECKOUT_CHANGED(HttpStatus.CONFLICT),
     ORDER_NOT_CANCELLABLE(HttpStatus.CONFLICT),
@@ -36,7 +36,7 @@ public enum ErrorCode {
     /** The record is still used elsewhere (products, sub-categories...), so it cannot be deleted. */
     IN_USE(HttpStatus.CONFLICT),
     /** The product does not meet the publish rules; {@code errors} lists what is missing (field = add-a-shoe step). */
-    PUBLISH_BLOCKED(HttpStatus.UNPROCESSABLE_ENTITY),
+    PUBLISH_BLOCKED(HttpStatus.UNPROCESSABLE_CONTENT),
     /** The account has an order or return in progress, so it cannot be deleted yet (D113). */
     ACCOUNT_DELETE_BLOCKED(HttpStatus.CONFLICT),
     /** A release that is not on sale for this buyer now: not open yet, delayed or cancelled (D81). */

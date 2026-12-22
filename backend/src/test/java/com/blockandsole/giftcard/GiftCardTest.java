@@ -15,8 +15,6 @@ import com.blockandsole.order.OrderService;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.shared.ratelimit.RateLimiter;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -31,6 +29,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** E-gift cards (Phase 10b): buying, balance checks, paying at checkout, refunds and the admin screens. */
 @IntegrationTest
@@ -132,14 +132,14 @@ class GiftCardTest {
 
         JsonNode started = read(send(buyer, post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key),
                 body.formatted("75", recipient, buyerEmail)).andExpect(status().isOk()));
-        String number = started.get("purchaseNumber").asText();
+        String number = started.get("purchaseNumber").asString();
         assertThat(number).matches("GC-[0-9A-Z]{8}");
-        assertThat(started.get("clientSecret").asText()).isEqualTo("pi_" + number + "_secret");
+        assertThat(started.get("clientSecret").asString()).isEqualTo("pi_" + number + "_secret");
         assertThat(started.get("amount").decimalValue()).isEqualByComparingTo("75");
         // A double-click returns the same purchase and payment.
         JsonNode again = read(send(buyer, post("/api/v1/gift-cards/purchases").header("Idempotency-Key", key),
                 body.formatted("75", recipient, buyerEmail)).andExpect(status().isOk()));
-        assertThat(again.get("purchaseNumber").asText()).isEqualTo(number);
+        assertThat(again.get("purchaseNumber").asString()).isEqualTo(number);
         assertThat(provider.starts.get()).isEqualTo(1);
         // Nothing is issued before payment.
         buyer.perform(post("/api/v1/gift-cards/purchases/" + number + "/confirm").header("Idempotency-Key", key))
@@ -208,7 +208,7 @@ class GiftCardTest {
                 .andExpect(jsonPath("$.giftCard.last4").value(code.substring(15))).andExpect(jsonPath("$.amountDue").value(93.0));
         JsonNode started = read(send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()),
                 withCard).andExpect(status().isOk()));
-        String number = started.get("orderNumber").asText();
+        String number = started.get("orderNumber").asString();
         assertThat(started.get("amountDue").decimalValue()).isEqualByComparingTo("93.00");
         assertThat(provider.status("pi_" + number).amount()).isEqualByComparingTo("93.00");
         assertThat(balance(card)).isEqualByComparingTo("0");
@@ -254,8 +254,8 @@ class GiftCardTest {
         String withCard = OrderTestSupport.ONTARIO.formatted(customer).replace("\"delivery\"", "\"giftCardCode\":\"" + code + "\",\"delivery\"");
         JsonNode started = read(send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()),
                 withCard).andExpect(status().isOk()));
-        String number = started.get("orderNumber").asText();
-        assertThat(started.get("status").asText()).isEqualTo("CONFIRMED");
+        String number = started.get("orderNumber").asString();
+        assertThat(started.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(started.has("clientSecret")).isFalse();
         assertThat(provider.starts.get()).isZero();
         // $80 + $9.99 delivery + 13% HST = $101.69.
@@ -284,7 +284,7 @@ class GiftCardTest {
         send(guest, post("/api/v1/cart/items"), "{\"sku\":\"%s\",\"quantity\":1}".formatted(shoe.sku())).andExpect(status().isOk());
         String withCard = OrderTestSupport.ONTARIO.formatted(email("late")).replace("\"delivery\"", "\"giftCardCode\":\"" + code + "\",\"delivery\"");
         String number = read(send(guest, post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString()),
-                withCard).andExpect(status().isOk())).get("orderNumber").asText();
+                withCard).andExpect(status().isOk())).get("orderNumber").asString();
         assertThat(balance(card)).isEqualByComparingTo("0");
         jdbc.sql("UPDATE customer_order SET expires_at = now() - interval '1 minute' WHERE order_number = :n").param("n", number).update();
         orders.expireDue();
@@ -300,7 +300,7 @@ class GiftCardTest {
         long card = cardId(code);
         JsonNode detail = read(admin.perform(get("/api/v1/admin/gift-cards/" + card)).andExpect(status().isOk()));
         assertThat(detail.toString()).doesNotContain(code).doesNotContain(code.replace("-", ""));
-        assertThat(detail.get("ledger").get(0).get("kind").asText()).isEqualTo("ISSUE");
+        assertThat(detail.get("ledger").get(0).get("kind").asString()).isEqualTo("ISSUE");
         admin.perform(get("/api/v1/admin/gift-cards").param("q", code.substring(15))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(card));
 

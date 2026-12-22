@@ -12,6 +12,7 @@ import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.shared.error.LogSafe;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +22,7 @@ class SecurityHardeningTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcClient jdbc;
+    @Autowired StringRedisTemplate redis;
 
     @Test
     void apiAnswersCarryHeadersThatAllowNothingToLoadOrFrameThem() throws Exception {
@@ -51,6 +53,17 @@ class SecurityHardeningTest {
         String after = browser.cookie("BSSESSION").getValue();
         assertThat(after).isNotBlank().isNotEqualTo(before);
         assertThat(browser.cookie("BSSESSION").isHttpOnly()).isTrue();
+    }
+
+    @Test
+    void sessionsAreKeptInRedisUnderOurPrefix() throws Exception {
+        Browser browser = new Browser(mvc);
+        String email = newEmail();
+        long id = AuthTestSupport.signUp(browser, jdbc, email);
+        // The per-person index is what lets a password change end the other sessions.
+        assertThat(redis.keys("bs:session:sessions:*")).isNotEmpty();
+        assertThat(redis.keys("bs:session:index:*PRINCIPAL_NAME*:" + id)).hasSize(1);
+        assertThat(redis.keys("spring:session:*")).isEmpty();
     }
 
     @Test

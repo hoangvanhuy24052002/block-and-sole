@@ -2,11 +2,10 @@ package com.blockandsole.shared.config;
 
 import com.blockandsole.shared.redis.BreakerCacheWriter;
 import com.blockandsole.shared.redis.RedisBreaker;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.cache.RedisCacheManagerBuilderCustomizer;
+import org.springframework.boot.cache.autoconfigure.RedisCacheManagerBuilderCustomizer;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
 import org.springframework.cache.annotation.EnableCaching;
@@ -17,8 +16,9 @@ import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Redis caches. Rules from the spec: every entry expires, caches are evicted after the
@@ -52,12 +52,14 @@ public class CacheConfig implements CachingConfigurer {
         return builder -> {
             // SCAN instead of KEYS when a whole cache is cleared, so Redis never blocks on a large keyspace.
             // Wrapped so a Redis outage costs one timeout, not one per call (RedisBreaker).
-            builder.cacheWriter(new BreakerCacheWriter(
-                    RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory, BatchStrategies.scan(500)), breaker));
+            // Immediate writes: by default an eviction may happen later, so the next page load could still show the
+            // old price, and a Redis failure would go unnoticed by the breaker (D131).
+            builder.cacheWriter(new BreakerCacheWriter(RedisCacheWriter.create(connectionFactory,
+                    writer -> writer.batchStrategy(BatchStrategies.scan(500)).immediateWrites()), breaker));
             builder.transactionAware(); // evictions and puts run after the surrounding commit
             builder.disableCreateOnMissingCache(); // an undeclared cache is a bug, not a cache without expiry
             for (CacheDefinition d : definitions) {
-                var serializer = new Jackson2JsonRedisSerializer<>(objectMapper, d.type());
+                var serializer = new JacksonJsonRedisSerializer<>(objectMapper, d.type());
                 builder.withCacheConfiguration(d.name(),
                         base.entryTtl(d.ttl()).serializeValuesWith(SerializationPair.fromSerializer(serializer)));
             }

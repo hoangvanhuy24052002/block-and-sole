@@ -19,7 +19,6 @@ import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.shared.ratelimit.RateLimiter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 /** Reviews and ratings end to end against PostgreSQL. */
 @IntegrationTest
@@ -209,7 +209,7 @@ class ReviewTest {
         String url = "/api/v1/reviews/" + id + "/photos";
         author.perform(multipart(url).file(new MockMultipartFile("file", "fake.jpg", "image/jpeg",
                         "not an image at all".getBytes(StandardCharsets.UTF_8))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("IMAGE_REJECTED"));
         for (int i = 0; i < 4; i++) {
             author.perform(multipart(url).file(new MockMultipartFile("file", "p.jpg", "image/jpeg",

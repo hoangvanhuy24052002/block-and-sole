@@ -2,7 +2,6 @@ package com.blockandsole.shared.config;
 
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -27,7 +26,8 @@ import org.springframework.security.web.context.RequestAttributeSecurityContextR
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.session.security.web.authentication.SpringSessionRememberMeServices;
-import org.springframework.boot.autoconfigure.session.DefaultCookieSerializerCustomizer;
+import org.springframework.session.web.http.CookieSerializer;
+import org.springframework.session.web.http.DefaultCookieSerializer;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -38,6 +38,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Session-cookie security for a same-site single-page app.
@@ -81,10 +82,21 @@ public class SecurityConfig {
                 new RequestAttributeSecurityContextRepository(), new HttpSessionSecurityContextRepository());
     }
 
-    /** "Keep me signed in": the sign-in code sets this request attribute and the session cookie persists. */
+    /**
+     * The session cookie, written out here rather than in application.yml: Spring Boot 4 ignores
+     * {@code server.servlet.session.cookie.*} whenever it is not running its own web server (MockMvc included), and
+     * would then send a cookie that scripts can read (D131).
+     */
     @Bean
-    DefaultCookieSerializerCustomizer rememberMeCookie() {
-        return serializer -> serializer.setRememberMeRequestAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR);
+    CookieSerializer sessionCookie() {
+        DefaultCookieSerializer cookie = new DefaultCookieSerializer();
+        cookie.setCookieName("BSSESSION");
+        cookie.setUseHttpOnlyCookie(true);
+        cookie.setUseSecureCookie(properties.cookies().secure());
+        cookie.setSameSite("Lax");
+        // "Keep me signed in": the sign-in code sets this request attribute and the cookie persists.
+        cookie.setRememberMeRequestAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR);
+        return cookie;
     }
 
     @Bean

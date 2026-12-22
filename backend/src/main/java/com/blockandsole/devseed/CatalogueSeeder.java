@@ -8,7 +8,6 @@ import com.blockandsole.catalog.PublishRule;
 import com.blockandsole.catalog.SearchTextIndexer;
 import com.blockandsole.shared.storage.ImageInspector;
 import com.blockandsole.shared.storage.ImageRejectedException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -30,6 +29,8 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Development-only demo catalogue. Loads {@code seed/catalogue.json}, uploads matching files from
@@ -102,7 +103,7 @@ class CatalogueSeeder {
     private SeedCatalogue read() {
         try (InputStream in = new ClassPathResource("seed/catalogue.json").getInputStream()) {
             return json.readValue(in, SeedCatalogue.class);
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new IllegalStateException("Could not read seed/catalogue.json", e);
         }
     }

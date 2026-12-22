@@ -13,8 +13,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +21,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Staff invitations, roles, stores and disabling; customer search, notes and suspension (Phase 9). */
 @IntegrationTest
@@ -68,8 +68,8 @@ class PeopleAdminTest {
     void anInvitedStaffMemberChoosesAPasswordFromTheEmail() throws Exception {
         String email = newEmail();
         JsonNode invited = invite(email.toUpperCase(), "[\"STAFF\"]", store, 201);
-        assertThat(invited.get("status").asText()).isEqualTo("INVITED");
-        assertThat(invited.get("email").asText()).isEqualTo(email);
+        assertThat(invited.get("status").asString()).isEqualTo("INVITED");
+        assertThat(invited.get("email").asString()).isEqualTo(email);
         assertThat(invited.at("/store/id").asLong()).isEqualTo(store);
         assertThat(invited.get("inviteExpiresAt").isNull()).isFalse();
         long id = invited.get("id").asLong();
@@ -85,7 +85,7 @@ class PeopleAdminTest {
         assertThat(jdbc.sql("SELECT status FROM app_user WHERE id = :id").param("id", id).query(String.class).single())
                 .isEqualTo("ACTIVE");
         assertThat(call(new Browser(mvc), post("/api/v1/auth/invitations/accept"),
-                "{\"token\":\"%s\",\"password\":\"%s\"}".formatted(token, PASSWORD), 400).get("code").asText())
+                "{\"token\":\"%s\",\"password\":\"%s\"}".formatted(token, PASSWORD), 400).get("code").asString())
                 .isEqualTo("TOKEN_INVALID");
 
         // Signing in works; staff permissions wait for two-step set-up, as for every staff account.
@@ -107,12 +107,12 @@ class PeopleAdminTest {
                         INSERT INTO location (code, name, type, ships_online) VALUES (:c, 'People Warehouse', 'WAREHOUSE', FALSE)
                         RETURNING id""")
                 .param("c", "WH-P" + UUID.randomUUID().toString().substring(0, 6).toUpperCase()).query(Long.class).single();
-        assertThat(invite(newEmail(), "[\"STAFF\"]", null, 400).at("/errors/0/field").asText()).isEqualTo("storeId");
-        assertThat(invite(newEmail(), "[\"STAFF\"]", warehouse, 400).at("/errors/0/field").asText()).isEqualTo("storeId");
-        assertThat(invite(newEmail(), "[\"CUSTOMER\"]", null, 400).at("/errors/0/field").asText()).isEqualTo("roles");
+        assertThat(invite(newEmail(), "[\"STAFF\"]", null, 400).at("/errors/0/field").asString()).isEqualTo("storeId");
+        assertThat(invite(newEmail(), "[\"STAFF\"]", warehouse, 400).at("/errors/0/field").asString()).isEqualTo("storeId");
+        assertThat(invite(newEmail(), "[\"CUSTOMER\"]", null, 400).at("/errors/0/field").asString()).isEqualTo("roles");
         String taken = newEmail();
         invite(taken, "[\"ORDER_MANAGER\"]", null, 201);
-        assertThat(invite(taken, "[\"ORDER_MANAGER\"]", null, 409).at("/errors/0/field").asText()).isEqualTo("email");
+        assertThat(invite(taken, "[\"ORDER_MANAGER\"]", null, 409).at("/errors/0/field").asString()).isEqualTo("email");
 
         // A new link replaces the old one while the invitation is open.
         long id = AuthTestSupport.userId(jdbc, taken);
@@ -155,7 +155,7 @@ class PeopleAdminTest {
         person.perform(get("/api/v1/auth/session")).andExpect(jsonPath("$.authenticated").value(false));
         // An old version is refused.
         assertThat(call(admin, put("/api/v1/admin/staff/" + id),
-                "{\"roles\":[\"ORDER_MANAGER\"],\"version\":%d}".formatted(version), 409).get("code").asText())
+                "{\"roles\":[\"ORDER_MANAGER\"],\"version\":%d}".formatted(version), 409).get("code").asString())
                 .isEqualTo("STALE_VERSION");
         // Nobody changes their own access.
         JsonNode me = call(admin, get("/api/v1/admin/staff/" + adminId), null, 200);
@@ -168,17 +168,17 @@ class PeopleAdminTest {
         Browser again = new Browser(mvc);
         AuthTestSupport.login(again, email, PASSWORD, false);
         JsonNode disabled = call(admin, post("/api/v1/admin/staff/" + id + "/disable"), "{\"reason\":\"Left the company\"}", 200);
-        assertThat(disabled.get("status").asText()).isEqualTo("DISABLED");
-        assertThat(disabled.get("statusReason").asText()).isEqualTo("Left the company");
+        assertThat(disabled.get("status").asString()).isEqualTo("DISABLED");
+        assertThat(disabled.get("statusReason").asString()).isEqualTo("Left the company");
         again.perform(get("/api/v1/auth/session")).andExpect(jsonPath("$.authenticated").value(false));
         assertThat(login(email, PASSWORD)).isEqualTo(403);
-        assertThat(call(admin, post("/api/v1/admin/staff/" + id + "/enable"), null, 200).get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(call(admin, post("/api/v1/admin/staff/" + id + "/enable"), null, 200).get("status").asString()).isEqualTo("ACTIVE");
         assertThat(login(email, PASSWORD)).isEqualTo(200);
 
         // An invitation disabled and enabled again is still an invitation.
         long invited = invite(newEmail(), "[\"ORDER_MANAGER\"]", null, 201).get("id").asLong();
         call(admin, post("/api/v1/admin/staff/" + invited + "/disable"), "{\"reason\":\"Wrong person\"}", 200);
-        assertThat(call(admin, post("/api/v1/admin/staff/" + invited + "/enable"), null, 200).get("status").asText())
+        assertThat(call(admin, post("/api/v1/admin/staff/" + invited + "/enable"), null, 200).get("status").asString())
                 .isEqualTo("INVITED");
 
         // Each person's activity comes from the audit log.
@@ -204,20 +204,20 @@ class PeopleAdminTest {
                 .andExpect(status().isNotFound());
 
         JsonNode noted = call(admin, post("/api/v1/admin/customers/" + id + "/notes"), "{\"body\":\"Prefers pickup\"}", 201);
-        assertThat(noted.at("/notes/0/body").asText()).isEqualTo("Prefers pickup");
+        assertThat(noted.at("/notes/0/body").asString()).isEqualTo("Prefers pickup");
 
-        assertThat(call(admin, post("/api/v1/admin/customers/" + id + "/suspend"), "{\"reason\":\"\"}", 400).get("code").asText())
+        assertThat(call(admin, post("/api/v1/admin/customers/" + id + "/suspend"), "{\"reason\":\"\"}", 400).get("code").asString())
                 .isEqualTo("VALIDATION_FAILED");
         JsonNode suspended = call(admin, post("/api/v1/admin/customers/" + id + "/suspend"),
                 "{\"reason\":\"Repeated chargebacks\"}", 200);
-        assertThat(suspended.get("status").asText()).isEqualTo("SUSPENDED");
-        assertThat(suspended.get("statusReason").asText()).isEqualTo("Repeated chargebacks");
+        assertThat(suspended.get("status").asString()).isEqualTo("SUSPENDED");
+        assertThat(suspended.get("statusReason").asString()).isEqualTo("Repeated chargebacks");
         customer.perform(get("/api/v1/auth/session")).andExpect(jsonPath("$.authenticated").value(false));
         assertThat(login(email, PASSWORD)).isEqualTo(403);
         admin.perform(get("/api/v1/admin/customers").param("status", "SUSPENDED").param("pageSize", "100"))
                 .andExpect(jsonPath("$.items[*].id").value(hasItem((int) id)));
 
-        assertThat(call(admin, post("/api/v1/admin/customers/" + id + "/reinstate"), null, 200).get("status").asText())
+        assertThat(call(admin, post("/api/v1/admin/customers/" + id + "/reinstate"), null, 200).get("status").asString())
                 .isEqualTo("ACTIVE");
         assertThat(login(email, PASSWORD)).isEqualTo(200);
         admin.perform(get("/api/v1/admin/customers").param("status", "SUSPENDED").param("pageSize", "100"))

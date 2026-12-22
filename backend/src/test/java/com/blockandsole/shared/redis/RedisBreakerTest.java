@@ -44,11 +44,17 @@ class RedisBreakerTest {
         // Paused: no call reaches Redis, nothing is thrown, the caller loads from the database.
         assertThat(writer.get("products", KEY)).isNull();
         writer.put("products", KEY, new byte[] {2}, Duration.ofMinutes(1));
-        writer.remove("products", KEY);
+        writer.evict("products", KEY);
+        writer.clear("products", KEY);
+        assertThat(writer.evictIfPresent("products", KEY)).isFalse();
+        assertThat(writer.invalidate("products", KEY)).isFalse();
         assertThat(writer.get("products", KEY, () -> new byte[] {9}, Duration.ofMinutes(1), false)).containsExactly(9);
         verify(redis, times(1)).get("products", KEY);
         verify(redis, never()).put(any(), any(), any(), any());
-        verify(redis, never()).remove(any(), any());
+        verify(redis, never()).evict(any(), any());
+        verify(redis, never()).clear(any(), any());
+        verify(redis, never()).evictIfPresent(any(), any());
+        verify(redis, never()).invalidate(any(), any());
 
         now = now.plus(RedisBreaker.PAUSE);
         doReturn(new byte[] {7}).when(redis).get("products", KEY);

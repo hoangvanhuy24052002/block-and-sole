@@ -16,8 +16,6 @@ import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.shared.error.ApiException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -35,6 +33,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Block & Sole Rewards (Phase 12): points on delivery and their reversal on refund, spending points at checkout,
@@ -87,7 +87,7 @@ class RewardsTest {
         String body = b.perform(post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(OrderTestSupport.ONTARIO.formatted(email)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("orderNumber").asText();
+        return json.readTree(body).get("orderNumber").asString();
     }
 
     private void pay(String number) throws Exception {
@@ -109,7 +109,7 @@ class RewardsTest {
                 .formatted(number.substring(3), item), 201);
         long box = shipped.at("/shipments/0/id").asLong();
         JsonNode done = send(manager, post(base + "/shipments/" + box + "/status"), "{\"status\":\"DELIVERED\"}", 200);
-        assertThat(done.get("status").asText()).isEqualTo("DELIVERED");
+        assertThat(done.get("status").asString()).isEqualTo("DELIVERED");
     }
 
     private long orderId(String number) {
@@ -139,13 +139,13 @@ class RewardsTest {
         // $120 of merchandise at Starter (10 points per $1). Tax and delivery earn nothing.
         JsonNode mine = read(customer, "/api/v1/account/rewards");
         assertThat(mine.at("/summary/balance").asInt()).isEqualTo(1700);
-        assertThat(mine.at("/summary/level").asText()).isEqualTo("STARTER");
+        assertThat(mine.at("/summary/level").asString()).isEqualTo("STARTER");
         assertThat(mine.at("/summary/spend").decimalValue()).isEqualByComparingTo("120.00");
-        assertThat(mine.at("/summary/nextLevel").asText()).isEqualTo("STREET");
+        assertThat(mine.at("/summary/nextLevel").asString()).isEqualTo("STREET");
         assertThat(mine.at("/summary/spendToNext").decimalValue()).isEqualByComparingTo("130.00");
-        assertThat(mine.at("/history/items/0/kind").asText()).isEqualTo("EARN");
+        assertThat(mine.at("/history/items/0/kind").asString()).isEqualTo("EARN");
         assertThat(mine.at("/history/items/0/points").asInt()).isEqualTo(1200);
-        assertThat(mine.at("/history/items/0/orderNumber").asText()).isEqualTo(number);
+        assertThat(mine.at("/history/items/0/orderNumber").asString()).isEqualTo(number);
         assertThat(read(customer, "/api/v1/account/orders/" + number).get("pointsEarned").asInt()).isEqualTo(1200);
 
         // Repeating the delivery hook posts nothing new.
@@ -160,7 +160,7 @@ class RewardsTest {
         mine = read(customer, "/api/v1/account/rewards");
         assertThat(mine.at("/summary/balance").asInt()).isEqualTo(1100);
         assertThat(mine.at("/summary/spend").decimalValue()).isEqualByComparingTo("60.00");
-        assertThat(mine.at("/history/items/0/kind").asText()).isEqualTo("EARN_REVERSAL");
+        assertThat(mine.at("/history/items/0/kind").asString()).isEqualTo("EARN_REVERSAL");
         assertThat(read(customer, "/api/v1/account/orders/" + number).get("pointsEarned").asInt()).isEqualTo(600);
         assertThat(read(manager, "/api/v1/admin/orders/" + number).get("pointsEarned").asInt()).isEqualTo(600);
     }
@@ -202,7 +202,7 @@ class RewardsTest {
         pay(number);
         send(customer, post("/api/v1/account/orders/" + number + "/cancel"), null, 200);
         assertThat(balance(userId)).as("a full refund gives every point back").isEqualTo(2000);
-        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/kind").asText()).isEqualTo("REDEEM_RETURN");
+        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/kind").asString()).isEqualTo("REDEEM_RETURN");
         assertThat(read(customer, "/api/v1/cart").get("reward").get("requested").asInt())
                 .as("the bag forgets the points once the order is paid").isZero();
     }
@@ -284,7 +284,7 @@ class RewardsTest {
         jdbc.sql("UPDATE customer_order SET status = 'DELIVERED' WHERE order_number = :n").param("n", first).update();
         rewards.orderCompleted(orderId(first));
         JsonNode mine = read(customer, "/api/v1/account/rewards");
-        assertThat(mine.at("/summary/level").asText()).isEqualTo("STREET");
+        assertThat(mine.at("/summary/level").asString()).isEqualTo("STREET");
         assertThat(mine.at("/summary/pointsPerDollar").asInt()).isEqualTo(12);
 
         // Street Member: standard delivery is free under the threshold; express still costs.
@@ -307,13 +307,13 @@ class RewardsTest {
         try {
             assertThat(read(customer, "/api/v1/cart").has("promotion")).isFalse();
             jdbc.sql("UPDATE promotion SET min_level = 'STREET' WHERE id = :p").param("p", promotion).update();
-            assertThat(read(customer, "/api/v1/cart").at("/promotion/name").asText()).isEqualTo("Gold night");
+            assertThat(read(customer, "/api/v1/cart").at("/promotion/name").asString()).isEqualTo("Gold night");
             // Early access: opens tomorrow for everyone, now for Street Member and up.
             jdbc.sql("""
                             UPDATE promotion SET min_level = NULL, starts_at = now() + interval '1 day',
                                 early_level = 'STREET', early_starts_at = now() - interval '1 hour' WHERE id = :p""")
                     .param("p", promotion).update();
-            assertThat(read(customer, "/api/v1/cart").at("/promotion/name").asText()).isEqualTo("Gold night");
+            assertThat(read(customer, "/api/v1/cart").at("/promotion/name").asString()).isEqualTo("Gold night");
             Browser guest = new Browser(mvc);
             JsonNode guestBag = send(guest, post("/api/v1/cart/items"), "{\"sku\":\"%s\",\"quantity\":1}".formatted(small.sku()), 200);
             assertThat(guestBag.has("promotion")).as("guests wait for the start").isFalse();
@@ -327,7 +327,7 @@ class RewardsTest {
         jdbc.sql("INSERT INTO coupon (code, description, type, value, min_level, active) VALUES (:c, 'Gold code', 'PERCENT', 10, 'GOLD', TRUE)")
                 .param("c", code).update();
         JsonNode refused = send(customer, put("/api/v1/cart/coupon"), "{\"code\":\"%s\"}".formatted(code), 422);
-        assertThat(refused.get("detail").asText()).contains("higher Block & Sole Rewards level");
+        assertThat(refused.get("detail").asString()).contains("higher Block & Sole Rewards level");
 
         // The next delivered order earns at Street Member's rate.
         String second = startCheckout(customer, email);
@@ -379,7 +379,7 @@ class RewardsTest {
                 .param("u", userId).update();
         rewards.expire();
         assertThat(balance(userId)).isZero();
-        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/kind").asText()).isEqualTo("EXPIRE");
+        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/kind").asString()).isEqualTo("EXPIRE");
     }
 
     @Test
@@ -400,18 +400,18 @@ class RewardsTest {
         // Never below zero; the reason is required.
         JsonNode tooMany = send(admin, post("/api/v1/admin/customers/" + userId + "/rewards/adjustments"),
                 "{\"points\":-600,\"reason\":\"Correction\"}", 400);
-        assertThat(tooMany.at("/errors/0/field").asText()).isEqualTo("points");
+        assertThat(tooMany.at("/errors/0/field").asString()).isEqualTo("points");
         send(admin, post("/api/v1/admin/customers/" + userId + "/rewards/adjustments"), "{\"points\":-100}", 400);
         JsonNode after = send(admin, post("/api/v1/admin/customers/" + userId + "/rewards/adjustments"),
                 "{\"points\":-100,\"reason\":\"Correction\"}", 200);
         assertThat(after.at("/summary/balance").asInt()).isEqualTo(400);
-        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/note").asText()).isEqualTo("Correction");
+        assertThat(read(customer, "/api/v1/account/rewards").at("/history/items/0/note").asString()).isEqualTo("Correction");
 
         // Guests see the program, not anyone's points.
         Browser guest = new Browser(mvc);
         JsonNode program = read(guest, "/api/v1/rewards/program");
         assertThat(program.get("levels").size()).isEqualTo(4);
-        assertThat(program.at("/levels/1/name").asText()).isEqualTo("Street Member");
+        assertThat(program.at("/levels/1/name").asString()).isEqualTo("Street Member");
         assertThat(program.get("redeemPoints").asInt()).isEqualTo(1000);
         guest.perform(get("/api/v1/account/rewards")).andExpect(status().isUnauthorized());
         guest.perform(put("/api/v1/cart/reward").contentType(MediaType.APPLICATION_JSON).content("{\"points\":1000}"))

@@ -18,8 +18,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +25,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Phase 16a: the language choice, download my data (D114) and delete my account (D113). */
 @IntegrationTest
@@ -94,7 +94,7 @@ class AccountPrivacyTest {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andReturn().getResponse().getContentAsString();
         JsonNode data = json.readTree(body);
-        assertThat(data.at("/account/email").asText()).isEqualTo(email);
+        assertThat(data.at("/account/email").asString()).isEqualTo(email);
         assertThat(data.get("addresses")).isEmpty();
         assertThat(body).doesNotContain(otherEmail).doesNotContain("password_hash").doesNotContain("$2a$");
 

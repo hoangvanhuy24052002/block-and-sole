@@ -12,8 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.auth.AuthTestSupport;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +23,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** The admin Settings screen (Phase 10a): validation, all-or-nothing saves, versions, audit, no secrets. */
 @IntegrationTest
@@ -60,7 +60,7 @@ class SettingsAdminTest {
 
     private long version(JsonNode view, String key) {
         for (JsonNode s : view.get("settings")) {
-            if (s.get("key").asText().equals(key)) {
+            if (s.get("key").asString().equals(key)) {
                 return s.get("version").asLong();
             }
         }

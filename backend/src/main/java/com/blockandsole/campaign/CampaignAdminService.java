@@ -26,9 +26,6 @@ import com.blockandsole.notification.OutboxService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -47,6 +44,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Campaigns for staff with {@code campaign.manage} (D103–D107): drafts, preview, test send, scheduling, pause,
@@ -516,7 +516,7 @@ public class CampaignAdminService {
         try {
             return json.readValue(text, new TypeReference<List<Block>>() {
             });
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable campaign blocks", e);
         }
     }
@@ -526,7 +526,7 @@ public class CampaignAdminService {
             Audience a = json.readValue(text, Audience.class);
             return new Audience(a.provinces() == null ? List.of() : a.provinces(), a.levels() == null ? List.of() : a.levels(),
                     a.boughtWithinDays(), a.neverBought(), a.brandIds() == null ? List.of() : a.brandIds());
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Unreadable campaign audience", e);
         }
     }
@@ -534,7 +534,7 @@ public class CampaignAdminService {
     private String write(Object value) {
         try {
             return json.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException(e);
         }
     }

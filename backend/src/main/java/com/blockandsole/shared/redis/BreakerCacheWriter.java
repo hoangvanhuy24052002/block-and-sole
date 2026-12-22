@@ -87,13 +87,23 @@ public final class BreakerCacheWriter implements RedisCacheWriter {
     }
 
     @Override
-    public void remove(String name, byte[] key) {
-        run("cache evict", () -> delegate.remove(name, key));
+    public void evict(String name, byte[] key) {
+        run("cache evict", () -> delegate.evict(name, key));
     }
 
     @Override
-    public void clean(String name, byte[] pattern) {
-        run("cache clear", () -> delegate.clean(name, pattern));
+    public boolean evictIfPresent(String name, byte[] key) {
+        return call("cache evict", () -> delegate.evictIfPresent(name, key), false);
+    }
+
+    @Override
+    public void clear(String name, byte[] pattern) {
+        run("cache clear", () -> delegate.clear(name, pattern));
+    }
+
+    @Override
+    public boolean invalidate(String name, byte[] pattern) {
+        return call("cache clear", () -> delegate.invalidate(name, pattern), false);
     }
 
     @Override

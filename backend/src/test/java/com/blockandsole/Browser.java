@@ -9,7 +9,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 /**
  * One simulated browser for MockMvc: keeps cookies between requests (the Spring Session cookie
@@ -27,7 +27,7 @@ public final class Browser {
         this.ip = "10." + r.nextInt(256) + "." + r.nextInt(256) + "." + r.nextInt(1, 255);
     }
 
-    public ResultActions perform(MockHttpServletRequestBuilder request) throws Exception {
+    public ResultActions perform(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {
         request.with(csrf()).with(r -> {
             r.setRemoteAddr(ip);
             return r;

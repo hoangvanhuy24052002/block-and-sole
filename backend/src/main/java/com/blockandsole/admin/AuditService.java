@@ -5,9 +5,6 @@ import com.blockandsole.admin.AuditApi.AuditPage;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.web.RequestIdFilter;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -23,6 +20,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * The admin audit log (spec section 14): who did what, when, with the record before and after.
@@ -142,7 +142,7 @@ public class AuditService {
         }
         try {
             return json.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Audit snapshot is not serialisable", e);
         }
     }
@@ -153,7 +153,7 @@ public class AuditService {
         }
         try {
             return json.readTree(text);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("Stored audit snapshot is not JSON", e);
         }
     }

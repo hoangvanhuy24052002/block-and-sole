@@ -160,18 +160,18 @@ class PricingIntegrationTest {
     void unknownAndUnusableCodesAreRefusedWithTheReason() throws Exception {
         Browser guest = new Browser(mvc);
         add(guest, shoe("80.00", "FOOTWEAR_ADULT"), 1).andExpect(status().isOk());
-        apply(guest, "NOPE-NOPE").andExpect(status().isUnprocessableEntity())
+        apply(guest, "NOPE-NOPE").andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("COUPON_REJECTED"));
         String members = coupon("'PERCENT', 15, NULL, NULL, 0, NULL, NULL, TRUE");
-        apply(guest, members).andExpect(status().isUnprocessableEntity())
+        apply(guest, members).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("Sign in to use this code."));
         String minSpend = coupon("'FIXED', 20, NULL, NULL, 100, NULL, NULL, FALSE");
-        apply(guest, minSpend).andExpect(status().isUnprocessableEntity())
+        apply(guest, minSpend).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("Spend $20.00 more to use this code."));
         String expired = coupon("'PERCENT', 10, NULL, NULL, 0, NULL, NULL, FALSE");
         jdbc.sql("UPDATE coupon SET starts_at = now() - INTERVAL '2 days', ends_at = now() - INTERVAL '1 day' WHERE code = :c")
                 .param("c", expired).update();
-        apply(guest, expired).andExpect(status().isUnprocessableEntity())
+        apply(guest, expired).andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value("This code has expired."));
         guest.perform(get("/api/v1/cart")).andExpect(jsonPath("$.coupon").doesNotExist());
     }

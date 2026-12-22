@@ -12,8 +12,6 @@ import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.util.List;
@@ -25,6 +23,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Returns and exchanges (Phase 11): request, ownership, approve, receive and restock, refund, exchange, store drop-off. */
 @IntegrationTest
@@ -63,7 +63,7 @@ class ReturnTest {
         String body = b.perform(post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(OrderTestSupport.ONTARIO.formatted(email)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String number = json.readTree(body).get("orderNumber").asText();
+        String number = json.readTree(body).get("orderNumber").asString();
         mvc.perform(post("/api/v1/payments/stripe/webhook").contentType(MediaType.APPLICATION_JSON)
                         .header("Stripe-Signature", FakePaymentProvider.SIGNATURE)
                         .content(FakePaymentProvider.event("evt_" + number, "payment_intent.succeeded", "pi_" + number)))
@@ -136,7 +136,7 @@ class ReturnTest {
         JsonNode early = read(customer, "/api/v1/account/orders/" + number + "/return-options", 200);
         assertThat(early.get("eligible").asBoolean()).isFalse();
         assertThat(send(customer, "/api/v1/account/orders/" + number + "/returns", request("RETURN", "MAIL", "TOO_SMALL", item, 1, null), 409)
-                .get("code").asText()).isEqualTo("ORDER_STATE");
+                .get("code").asString()).isEqualTo("ORDER_STATE");
 
         deliver(number, 2);
         JsonNode options = read(customer, "/api/v1/account/orders/" + number + "/return-options", 200);
@@ -147,17 +147,17 @@ class ReturnTest {
 
         // Too many units, a size for a refund, and gift-free validation.
         assertThat(send(customer, "/api/v1/account/orders/" + number + "/returns", request("RETURN", "MAIL", "TOO_SMALL", item, 2, null), 400)
-                .get("errors").get(0).get("field").asText()).isEqualTo("items[0].quantity");
+                .get("errors").get(0).get("field").asString()).isEqualTo("items[0].quantity");
 
         JsonNode created = send(customer, "/api/v1/account/orders/" + number + "/returns",
                 request("RETURN", "MAIL", "TOO_SMALL", item, 1, null), 201);
-        String rn = created.get("returnNumber").asText();
+        String rn = created.get("returnNumber").asString();
         assertThat(rn).matches("RT-[0-9A-Z]{8}");
-        assertThat(created.get("status").asText()).isEqualTo("REQUESTED");
+        assertThat(created.get("status").asString()).isEqualTo("REQUESTED");
         assertThat(emails(email, "received your return request " + rn)).isEqualTo(1);
         // The unit is taken now.
         assertThat(read(customer, "/api/v1/account/orders/" + number + "/return-options", 200).get("eligible").asBoolean()).isFalse();
-        assertThat(read(customer, "/api/v1/account/returns", 200).get("items").get(0).get("returnNumber").asText()).isEqualTo(rn);
+        assertThat(read(customer, "/api/v1/account/returns", 200).get("items").get(0).get("returnNumber").asString()).isEqualTo(rn);
 
         // Another customer cannot see or use it: 404, never 403.
         Browser other = new Browser(mvc);
@@ -169,21 +169,21 @@ class ReturnTest {
         read(customer, "/api/v1/admin/returns/" + rn, 403);
 
         Browser manager = staff("ORDER_MANAGER");
-        assertThat(read(manager, "/api/v1/admin/returns?status=REQUESTED&q=" + rn, 200).get("items").get(0).get("returnNumber").asText())
+        assertThat(read(manager, "/api/v1/admin/returns?status=REQUESTED&q=" + rn, 200).get("items").get(0).get("returnNumber").asString())
                 .isEqualTo(rn);
         // Steps only in order.
         String inspect = "{\"locationId\":%d,\"items\":[{\"returnItemId\":%d,\"condition\":\"SELLABLE\"}]}";
         long returnItem = read(manager, "/api/v1/admin/returns/" + rn, 200).get("items").get(0).get("id").asLong();
         assertThat(send(manager, "/api/v1/admin/returns/" + rn + "/receive", inspect.formatted(warehouse(), returnItem), 409)
-                .get("code").asText()).isEqualTo("ORDER_STATE");
+                .get("code").asString()).isEqualTo("ORDER_STATE");
         JsonNode approved = send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
-        assertThat(approved.get("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.get("status").asString()).isEqualTo("APPROVED");
         assertThat(approved.get("actions").get("receive").asBoolean()).isTrue();
         assertThat(emails(email, "is approved")).isEqualTo(1);
 
         int before = onHand(skus.get(2));
         JsonNode received = send(manager, "/api/v1/admin/returns/" + rn + "/receive", inspect.formatted(warehouse(), returnItem), 200);
-        assertThat(received.get("status").asText()).isEqualTo("RECEIVED");
+        assertThat(received.get("status").asString()).isEqualTo("RECEIVED");
         assertThat(onHand(skus.get(2))).isEqualTo(before + 1);
         assertThat(jdbc.sql("SELECT count(*) FROM stock_movement WHERE reason = 'RETURNED' AND reference = :r").param("r", rn)
                 .query(Integer.class).single()).isEqualTo(1);
@@ -194,10 +194,10 @@ class ReturnTest {
         String refund = "{\"items\":[{\"returnItemId\":%d,\"amount\":%s%s}]}";
         send(manager, "/api/v1/admin/returns/" + rn + "/refund", refund.formatted(returnItem, "113.01", ""), 400);
         assertThat(send(manager, "/api/v1/admin/returns/" + rn + "/refund", refund.formatted(returnItem, "100.00", ""), 400)
-                .get("errors").get(0).get("field").asText()).isEqualTo("items[0].note");
+                .get("errors").get(0).get("field").asString()).isEqualTo("items[0].note");
         // Store staff cannot refund.
         JsonNode done = send(manager, "/api/v1/admin/returns/" + rn + "/refund", refund.formatted(returnItem, "113.00", ""), 200);
-        assertThat(done.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(done.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(done.get("refundAmount").decimalValue()).isEqualByComparingTo("113.00");
         assertThat(jdbc.sql("""
                         SELECT r.reason || ':' || r.amount FROM refund r JOIN customer_order o ON o.id = r.order_id
@@ -209,7 +209,7 @@ class ReturnTest {
         assertThat(emails(email, "refunded $113.00 for return " + rn)).isEqualTo(1);
         JsonNode mine = read(customer, "/api/v1/account/returns/" + rn, 200);
         assertThat(mine.get("history")).hasSize(4);
-        assertThat(mine.get("items").get(0).get("condition").asText()).isEqualTo("SELLABLE");
+        assertThat(mine.get("items").get(0).get("condition").asString()).isEqualTo("SELLABLE");
         assertThat(jdbc.sql("SELECT count(*) FROM audit_log WHERE entity_id = :r").param("r", rn).query(Integer.class).single())
                 .isEqualTo(3);
     }
@@ -224,7 +224,7 @@ class ReturnTest {
         deliver(number, 31);
         JsonNode options = read(customer, "/api/v1/account/orders/" + number + "/return-options", 200);
         assertThat(options.get("eligible").asBoolean()).isFalse();
-        assertThat(options.get("notEligibleReason").asText()).contains("30-day");
+        assertThat(options.get("notEligibleReason").asString()).contains("30-day");
         send(customer, "/api/v1/account/orders/" + number + "/returns",
                 request("RETURN", "MAIL", "TOO_BIG", itemId(number), 1, null), 409);
     }
@@ -246,9 +246,9 @@ class ReturnTest {
         assertThat(options.get("eligible").asBoolean()).isTrue();
         String body = "{\"orderNumber\":\"%s\",\"email\":\"%s\",\"request\":%s}".formatted(number, email,
                 request("RETURN", "STORE", "DAMAGED", item, 1, null));
-        String rn = send(stranger, "/api/v1/orders/track/returns", body, 201).get("returnNumber").asText();
+        String rn = send(stranger, "/api/v1/orders/track/returns", body, 201).get("returnNumber").asString();
         assertThat(send(stranger, "/api/v1/orders/track/return-options", lookup.formatted(number, email), 200)
-                .get("returns").get(0).get("returnNumber").asText()).isEqualTo(rn);
+                .get("returns").get(0).get("returnNumber").asString()).isEqualTo(rn);
 
         Browser manager = staff("ORDER_MANAGER");
         send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
@@ -282,30 +282,30 @@ class ReturnTest {
 
         // Size 11 is sold out, size 10 is not.
         assertThat(send(customer, "/api/v1/account/orders/" + number + "/returns",
-                request("EXCHANGE", "MAIL", "TOO_SMALL", item, 1, skus.get(2)), 400).get("errors").get(0).get("code").asText())
+                request("EXCHANGE", "MAIL", "TOO_SMALL", item, 1, skus.get(2)), 400).get("errors").get(0).get("code").asString())
                 .isEqualTo("OutOfStock");
         send(customer, "/api/v1/account/orders/" + number + "/returns", request("EXCHANGE", "MAIL", "TOO_SMALL", item, 1, null), 400);
         String rn = send(customer, "/api/v1/account/orders/" + number + "/returns",
-                request("EXCHANGE", "MAIL", "TOO_SMALL", item, 1, skus.get(1)), 201).get("returnNumber").asText();
+                request("EXCHANGE", "MAIL", "TOO_SMALL", item, 1, skus.get(1)), 201).get("returnNumber").asString();
 
         Browser manager = staff("ORDER_MANAGER");
         JsonNode approved = send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
-        String replacement = approved.get("replacementOrderNumber").asText();
+        String replacement = approved.get("replacementOrderNumber").asString();
         assertThat(replacement).matches("BS-[0-9A-Z]{8}");
         assertThat(approved.get("actions").get("refund").asBoolean()).isFalse();
         // The new size is taken out of stock now, in a free confirmed order that waits.
         assertThat(onHand(skus.get(1))).isZero();
         JsonNode order = read(manager, "/api/v1/admin/orders/" + replacement, 200);
-        assertThat(order.get("status").asText()).isEqualTo("CONFIRMED");
+        assertThat(order.get("status").asString()).isEqualTo("CONFIRMED");
         assertThat(order.get("total").decimalValue()).isEqualByComparingTo("0.00");
         assertThat(order.get("heldForReturn").asBoolean()).isTrue();
-        assertThat(order.get("exchangeFor").asText()).isEqualTo(rn);
+        assertThat(order.get("exchangeFor").asString()).isEqualTo(rn);
         assertThat(order.get("actions").get("start").asBoolean()).isFalse();
         assertThat(order.get("actions").get("cancel").asBoolean()).isFalse();
         send(manager, "/api/v1/admin/orders/" + replacement + "/start", null, 409);
         // The customer sees it and cannot cancel it on its own.
         JsonNode theirs = read(customer, "/api/v1/account/orders/" + replacement, 200);
-        assertThat(theirs.get("exchangeFor").asText()).isEqualTo(rn);
+        assertThat(theirs.get("exchangeFor").asString()).isEqualTo(rn);
         assertThat(theirs.get("cancellable").asBoolean()).isFalse();
         send(customer, "/api/v1/account/orders/" + replacement + "/cancel", null, 409);
 
@@ -313,7 +313,7 @@ class ReturnTest {
         int before = onHand(skus.get(0));
         JsonNode done = send(manager, "/api/v1/admin/returns/" + rn + "/receive",
                 "{\"locationId\":%d,\"items\":[{\"returnItemId\":%d,\"condition\":\"SELLABLE\"}]}".formatted(warehouse(), returnItem), 200);
-        assertThat(done.get("status").asText()).isEqualTo("COMPLETED");
+        assertThat(done.get("status").asString()).isEqualTo("COMPLETED");
         assertThat(onHand(skus.get(0))).isEqualTo(before + 1);
         JsonNode released = read(manager, "/api/v1/admin/orders/" + replacement, 200);
         assertThat(released.get("heldForReturn").asBoolean()).isFalse();
@@ -333,10 +333,10 @@ class ReturnTest {
         String number = buy(customer, skus.get(0), email, 1);
         deliver(number, 3);
         String rn = send(customer, "/api/v1/account/orders/" + number + "/returns",
-                request("EXCHANGE", "STORE", "TOO_SMALL", itemId(number), 1, skus.get(1)), 201).get("returnNumber").asText();
+                request("EXCHANGE", "STORE", "TOO_SMALL", itemId(number), 1, skus.get(1)), 201).get("returnNumber").asString();
         Browser manager = staff("ORDER_MANAGER");
         JsonNode approved = send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
-        String replacement = approved.get("replacementOrderNumber").asText();
+        String replacement = approved.get("replacementOrderNumber").asString();
         assertThat(onHand(skus.get(1))).isZero();
         long returnItem = approved.get("items").get(0).get("id").asLong();
         // A refusal needs a reason.
@@ -345,7 +345,7 @@ class ReturnTest {
         send(manager, "/api/v1/admin/returns/" + rn + "/receive", """
                 {"locationId":%d,"items":[{"returnItemId":%d,"condition":"REFUSED","note":"Worn outdoors"}]}"""
                 .formatted(warehouse(), returnItem), 200);
-        assertThat(read(manager, "/api/v1/admin/orders/" + replacement, 200).get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(read(manager, "/api/v1/admin/orders/" + replacement, 200).get("status").asString()).isEqualTo("CANCELLED");
         assertThat(onHand(skus.get(1))).isEqualTo(1);
         assertThat(onHand(skus.get(0))).isZero();
     }
@@ -360,9 +360,9 @@ class ReturnTest {
         deliver(number, 1);
         long item = itemId(number);
         String store = send(customer, "/api/v1/account/orders/" + number + "/returns",
-                request("RETURN", "STORE", "CHANGED_MIND", item, 1, null), 201).get("returnNumber").asText();
+                request("RETURN", "STORE", "CHANGED_MIND", item, 1, null), 201).get("returnNumber").asString();
         String mail = send(customer, "/api/v1/account/orders/" + number + "/returns",
-                request("RETURN", "MAIL", "CHANGED_MIND", item, 1, null), 201).get("returnNumber").asText();
+                request("RETURN", "MAIL", "CHANGED_MIND", item, 1, null), 201).get("returnNumber").asString();
         Browser manager = staff("ORDER_MANAGER");
         send(manager, "/api/v1/admin/returns/" + store + "/approve", null, 200);
         send(manager, "/api/v1/admin/returns/" + mail + "/approve", null, 200);
@@ -410,8 +410,8 @@ class ReturnTest {
                 "{\"items\":[{\"itemId\":%d,\"quantity\":3}],\"reason\":\"Damaged in the warehouse\"}".formatted(item), 400);
         JsonNode after = send(manager, "/api/v1/admin/orders/" + number + "/cancel-items",
                 "{\"items\":[{\"itemId\":%d,\"quantity\":1}],\"reason\":\"Damaged in the warehouse\"}".formatted(item), 200);
-        assertThat(after.get("status").asText()).isEqualTo("CONFIRMED");
-        assertThat(after.get("paymentStatus").asText()).isEqualTo("PARTIALLY_REFUNDED");
+        assertThat(after.get("status").asString()).isEqualTo("CONFIRMED");
+        assertThat(after.get("paymentStatus").asString()).isEqualTo("PARTIALLY_REFUNDED");
         assertThat(after.get("refundedTotal").decimalValue()).isEqualByComparingTo("113.00");
         assertThat(after.get("items").get(0).get("cancelledQuantity").asInt()).isEqualTo(1);
         assertThat(onHand(skus.get(2))).isEqualTo(before + 1);
@@ -419,7 +419,7 @@ class ReturnTest {
         // Cancelling the rest cancels the order, refunds what is left and never restocks a unit twice.
         JsonNode cancelled = send(manager, "/api/v1/admin/orders/" + number + "/cancel",
                 "{\"reason\":\"Customer asked by phone\"}", 200);
-        assertThat(cancelled.get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(cancelled.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(cancelled.get("refundedTotal").decimalValue()).isEqualByComparingTo("226.00");
         assertThat(onHand(skus.get(2))).isEqualTo(before + 2);
     }

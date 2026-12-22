@@ -17,8 +17,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.inventory.InventoryAdminApi.LineInput;
 import com.blockandsole.inventory.InventoryAdminApi.TransferInput;
 import com.blockandsole.shared.error.ApiException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +35,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Phase 8: stock adjustments, alerts, transfers, suppliers, purchase orders, cost visibility and permissions. */
 @IntegrationTest
@@ -187,7 +187,7 @@ class InventoryAdminTest {
         jdbc.sql("UPDATE inventory SET reserved = 2 WHERE variant_id = :v").param("v", size10).update();
         JsonNode out = read(admin.perform(get("/api/v1/admin/inventory").param("q", productName).param("status", "OUT")));
         assertThat(out.get("total").asInt()).isEqualTo(1);
-        assertThat(out.get("items").get(0).get("status").asText()).isEqualTo("OUT");
+        assertThat(out.get("items").get(0).get("status").asString()).isEqualTo("OUT");
 
         // A discontinued product stops raising alerts.
         jdbc.sql("UPDATE product SET status = 'DISCONTINUED' WHERE id = :id").param("id", productId).update();
@@ -250,13 +250,13 @@ class InventoryAdminTest {
                  {"variantId":%d,"quantity":4},{"variantId":%d,"quantity":2}]}""".formatted(warehouse, store, size9, size10);
         JsonNode draft = read(send(admin, post("/api/v1/admin/transfers"), body).andExpect(status().isCreated()));
         long id = draft.get("id").asLong();
-        assertThat(draft.get("number").asText()).startsWith("TR-");
-        assertThat(draft.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(draft.get("number").asString()).startsWith("TR-");
+        assertThat(draft.get("status").asString()).isEqualTo("DRAFT");
         assertThat(level(size9, warehouse)[0]).isEqualTo(10);
 
         JsonNode sent = read(send(admin, post("/api/v1/admin/transfers/" + id + "/send"),
                 "{\"version\":" + draft.get("version").asLong() + "}").andExpect(status().isOk()));
-        assertThat(sent.get("status").asText()).isEqualTo("IN_TRANSIT");
+        assertThat(sent.get("status").asString()).isEqualTo("IN_TRANSIT");
         // In transit: gone from the warehouse, not yet at the store.
         assertThat(level(size9, warehouse)[0]).isEqualTo(6);
         assertThat(level(size10, warehouse)[0]).isZero();
@@ -283,7 +283,7 @@ class InventoryAdminTest {
         JsonNode received = read(send(admin, post("/api/v1/admin/transfers/" + id + "/receive"), """
                 {"lines":[{"lineId":%d,"quantity":3},{"lineId":%d,"quantity":2}],"version":%d}"""
                 .formatted(line9, line10, sent.get("version").asLong())).andExpect(status().isOk()));
-        assertThat(received.get("status").asText()).isEqualTo("RECEIVED");
+        assertThat(received.get("status").asString()).isEqualTo("RECEIVED");
         assertThat(level(size9, store)[0]).isEqualTo(3);
         assertThat(level(size10, store)[0]).isEqualTo(2);
         assertThat(jdbc.sql("SELECT received_quantity FROM stock_transfer_line WHERE id = :id").param("id", line9)
@@ -371,14 +371,14 @@ class InventoryAdminTest {
         JsonNode supplier = read(send(manager, post("/api/v1/admin/suppliers"), supplierJson(unique("Maple Footwear Co")))
                 .andExpect(status().isCreated()));
         long supplierId = supplier.get("id").asLong();
-        send(manager, post("/api/v1/admin/suppliers"), supplierJson(supplier.get("name").asText().toUpperCase()))
+        send(manager, post("/api/v1/admin/suppliers"), supplierJson(supplier.get("name").asString().toUpperCase()))
                 .andExpect(status().isBadRequest());
 
         JsonNode po = read(send(manager, post("/api/v1/admin/purchase-orders"), poJson(supplierId, store,
                 "[{\"variantId\":%d,\"quantity\":6},{\"variantId\":%d,\"quantity\":4}]".formatted(size9, size10), null))
                 .andExpect(status().isCreated()));
         long id = po.get("id").asLong();
-        assertThat(po.get("number").asText()).startsWith("PO-");
+        assertThat(po.get("number").asString()).startsWith("PO-");
 
         // Cannot receive a draft.
         send(manager, post("/api/v1/admin/purchase-orders/" + id + "/receive"),
@@ -388,7 +388,7 @@ class InventoryAdminTest {
 
         JsonNode sent = read(send(manager, post("/api/v1/admin/purchase-orders/" + id + "/send"),
                 "{\"version\":" + po.get("version").asLong() + "}").andExpect(status().isOk()));
-        assertThat(sent.get("status").asText()).isEqualTo("SENT");
+        assertThat(sent.get("status").asString()).isEqualTo("SENT");
         assertThat(sent.has("sentAt")).isTrue();
         long line9 = 0;
         long line10 = 0;
@@ -403,7 +403,7 @@ class InventoryAdminTest {
         JsonNode partly = read(send(manager, post("/api/v1/admin/purchase-orders/" + id + "/receive"),
                 "{\"lines\":[{\"lineId\":%d,\"quantity\":4},{\"lineId\":%d,\"quantity\":0}],\"version\":%d}"
                         .formatted(line9, line10, sent.get("version").asLong())).andExpect(status().isOk()));
-        assertThat(partly.get("status").asText()).isEqualTo("PARTLY_RECEIVED");
+        assertThat(partly.get("status").asString()).isEqualTo("PARTLY_RECEIVED");
         assertThat(level(size9, store)[0]).isEqualTo(4);
         assertThat(movements(size9, "RECEIVED")).isEqualTo(1);
 
@@ -415,7 +415,7 @@ class InventoryAdminTest {
         JsonNode done = read(send(manager, post("/api/v1/admin/purchase-orders/" + id + "/receive"),
                 "{\"lines\":[{\"lineId\":%d,\"quantity\":2},{\"lineId\":%d,\"quantity\":4}],\"version\":%d}"
                         .formatted(line9, line10, partly.get("version").asLong())).andExpect(status().isOk()));
-        assertThat(done.get("status").asText()).isEqualTo("RECEIVED");
+        assertThat(done.get("status").asString()).isEqualTo("RECEIVED");
         assertThat(done.has("receivedAt")).isTrue();
         assertThat(level(size9, store)[0]).isEqualTo(6);
         assertThat(level(size10, store)[0]).isEqualTo(4);
@@ -434,7 +434,7 @@ class InventoryAdminTest {
         JsonNode created = read(send(admin, post("/api/v1/admin/inventory/locations"), """
                 {"code":"%s","name":"Montreal store","type":"STORE","shipsOnline":false,"city":"Montréal","province":"QC","active":true}"""
                 .formatted(unique("ST-MTL").toUpperCase().replace("_", "-"))).andExpect(status().isCreated()));
-        assertThat(created.get("province").asText()).isEqualTo("QC");
+        assertThat(created.get("province").asString()).isEqualTo("QC");
         String warehouseJson = jdbc.sql("SELECT code FROM location WHERE id = :id").param("id", warehouse).query(String.class).single();
         send(admin, put("/api/v1/admin/inventory/locations/" + warehouse), """
                 {"code":"%s","name":"Closed","type":"WAREHOUSE","shipsOnline":false,"active":false,"version":0}"""

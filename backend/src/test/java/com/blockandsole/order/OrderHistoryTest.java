@@ -15,7 +15,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.shared.ratelimit.RateLimiter;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.Map;
 import org.apache.pdfbox.Loader;
@@ -30,6 +29,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import com.blockandsole.shipping.ShipmentService;
+import tools.jackson.databind.ObjectMapper;
 
 /** Order history, cancellation, guest tracking and invoices against PostgreSQL. */
 @IntegrationTest
@@ -149,7 +149,7 @@ class OrderHistoryTest {
         String number = json.readTree(customer.perform(post("/api/v1/checkout")
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(OrderTestSupport.ONTARIO.formatted(email)))
-                .andReturn().getResponse().getContentAsString()).get("orderNumber").asText();
+                .andReturn().getResponse().getContentAsString()).get("orderNumber").asString();
 
         customer.perform(post("/api/v1/account/orders/" + number + "/cancel")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
@@ -230,7 +230,7 @@ class OrderHistoryTest {
         String number = json.readTree(customer.perform(post("/api/v1/checkout")
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(OrderTestSupport.ONTARIO.formatted(email)))
-                .andReturn().getResponse().getContentAsString()).get("orderNumber").asText();
+                .andReturn().getResponse().getContentAsString()).get("orderNumber").asString();
         customer.perform(get("/api/v1/account/orders/" + number)).andExpect(jsonPath("$.invoiceAvailable").value(false));
         customer.perform(get("/api/v1/account/orders/" + number + "/invoice")).andExpect(status().isNotFound());
     }

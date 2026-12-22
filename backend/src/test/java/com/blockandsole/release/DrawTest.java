@@ -15,8 +15,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -35,6 +33,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Release draws (Phase 13b, D87–D91): entry rules, a draw run twice (also at the same moment) changes nothing,
@@ -92,8 +92,8 @@ class DrawTest {
         JsonNode r = send(admin, post("/api/v1/admin/releases"), """
                 {"styleCode":"%s","releaseAt":"%s","purchaseLimit":%d,"membersOnly":true,"method":"DRAW","entryOpensAt":"%s"}"""
                 .formatted(styleCode(shoe), now.plus(60, ChronoUnit.MINUTES), limit, now.plus(1, ChronoUnit.MINUTES)), 201);
-        assertThat(r.get("method").asText()).isEqualTo("DRAW");
-        assertThat(r.get("drawPhase").asText()).isEqualTo("NOT_OPEN");
+        assertThat(r.get("method").asString()).isEqualTo("DRAW");
+        assertThat(r.get("drawPhase").asString()).isEqualTo("NOT_OPEN");
         return r.get("id").asLong();
     }
 
@@ -168,24 +168,24 @@ class DrawTest {
         long id = drawRelease(admin(), shoe, 1);
 
         Browser member = member();
-        assertThat(enter(member, shoe, 409).get("code").asText()).isEqualTo("RELEASE_CLOSED"); // not open yet
+        assertThat(enter(member, shoe, 409).get("code").asString()).isEqualTo("RELEASE_CLOSED"); // not open yet
         openEntries(id);
 
         send(new Browser(mvc), put("/api/v1/releases/" + styleCode(shoe) + "/entry"), "{\"sku\":\"%s\"}".formatted(shoe.sku()), 401);
         Browser unverified = new Browser(mvc);
         AuthTestSupport.signUp(unverified, jdbc, newEmail());
-        assertThat(enter(unverified, shoe, 403).get("code").asText()).isEqualTo("MEMBERS_ONLY");
+        assertThat(enter(unverified, shoe, 403).get("code").asString()).isEqualTo("MEMBERS_ONLY");
 
         JsonNode entry = enter(member, shoe, 200);
-        assertThat(entry.get("status").asText()).isEqualTo("ENTERED");
+        assertThat(entry.get("status").asString()).isEqualTo("ENTERED");
         enter(member, shoe, 200); // the same size again: still one entry
         assertThat(statuses(id)).containsExactly("ENTERED");
         assertThat(emails("You're in the draw", id)).isEqualTo(1);
-        assertThat(panel(member, shoe).at("/entry/status").asText()).isEqualTo("ENTERED");
-        assertThat(panel(member, shoe).get("drawPhase").asText()).isEqualTo("OPEN");
+        assertThat(panel(member, shoe).at("/entry/status").asString()).isEqualTo("ENTERED");
+        assertThat(panel(member, shoe).get("drawPhase").asString()).isEqualTo("OPEN");
 
         // Nothing sells first-come while the draw takes entries.
-        assertThat(add(member, shoe.sku(), 409).get("code").asText()).isEqualTo("RELEASE_CLOSED");
+        assertThat(add(member, shoe.sku(), 409).get("code").asString()).isEqualTo("RELEASE_CLOSED");
 
         send(member, delete("/api/v1/releases/" + styleCode(shoe) + "/entry"), null, 204);
         assertThat(statuses(id)).containsExactly("WITHDRAWN");
@@ -194,10 +194,10 @@ class DrawTest {
         assertThat(statuses(id)).containsExactly("ENTERED");
 
         // The staff cannot run it before entries close; once closed, entries are refused.
-        assertThat(send(admin(), post("/api/v1/admin/releases/" + id + "/draw"), null, 409).get("code").asText())
+        assertThat(send(admin(), post("/api/v1/admin/releases/" + id + "/draw"), null, 409).get("code").asString())
                 .isEqualTo("CONFLICT");
         closeEntries(id);
-        assertThat(enter(member(), shoe, 409).get("detail").asText()).isEqualTo("Entries for this draw are closed.");
+        assertThat(enter(member(), shoe, 409).get("detail").asString()).isEqualTo("Entries for this draw are closed.");
         assertThat(jdbc.sql("SELECT count(*) FROM draw_event WHERE release_id = :r").param("r", id)
                 .query(Integer.class).single()).isEqualTo(3); // entered, withdrawn, entered: the repeat wrote nothing
     }
@@ -253,10 +253,10 @@ class DrawTest {
 
         // The staff view shows results per size and the audit trail; there is no way to pick a winner.
         JsonNode view = read(admin, "/api/v1/admin/releases/" + id + "/draw");
-        assertThat(view.get("phase").asText()).isEqualTo("RESULTS");
+        assertThat(view.get("phase").asString()).isEqualTo("RESULTS");
         JsonNode size = null;
         for (JsonNode n : view.get("sizes")) {
-            if (n.get("sku").asText().equals(shoe.sku())) {
+            if (n.get("sku").asString().equals(shoe.sku())) {
                 size = n;
             }
         }
@@ -269,14 +269,14 @@ class DrawTest {
         // Waitlisted members see their place; they cannot buy first-come while holds remain.
         Browser waiting = members.stream().filter(m -> {
             try {
-                return "WAITLIST".equals(panel(m, shoe).at("/entry/status").asText());
+                return "WAITLIST".equals(panel(m, shoe).at("/entry/status").asString());
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }
         }).findFirst().orElseThrow();
         assertThat(panel(waiting, shoe).at("/entry/waitlistPosition").asInt()).isBetween(1, 3);
         // Every pair is held for a winner, so the size is sold out to everyone else.
-        assertThat(add(waiting, shoe.sku(), 409).get("code").asText()).isIn("OUT_OF_STOCK", "RELEASE_CLOSED");
+        assertThat(add(waiting, shoe.sku(), 409).get("code").asString()).isIn("OUT_OF_STOCK", "RELEASE_CLOSED");
     }
 
     @Test
@@ -290,15 +290,15 @@ class DrawTest {
         assertThat(draws.run(id, null).winners()).isEqualTo(1);
 
         JsonNode bag = read(winner, "/api/v1/cart");
-        assertThat(bag.at("/items/0/sku").asText()).isEqualTo(shoe.sku());
-        assertThat(bag.at("/items/0/state").asText()).isEqualTo("AVAILABLE");
-        assertThat(panel(winner, shoe).at("/entry/status").asText()).isEqualTo("WON");
+        assertThat(bag.at("/items/0/sku").asString()).isEqualTo(shoe.sku());
+        assertThat(bag.at("/items/0/state").asString()).isEqualTo("AVAILABLE");
+        assertThat(panel(winner, shoe).at("/entry/status").asString()).isEqualTo("WON");
 
         // Someone else cannot take the second pair while the draw is settling.
         Browser other = member();
-        assertThat(add(other, shoe.sku(), 409).get("code").asText()).isEqualTo("RELEASE_CLOSED");
+        assertThat(add(other, shoe.sku(), 409).get("code").asString()).isEqualTo("RELEASE_CLOSED");
 
-        String number = checkout(winner, 200).get("orderNumber").asText();
+        String number = checkout(winner, 200).get("orderNumber").asString();
         assertThat(activeHolds(id)).isZero(); // the hold moved into the order
         assertThat(jdbc.sql("SELECT count(*) FROM stock_reservation WHERE reference = :n AND status = 'ACTIVE'")
                 .param("n", number).query(Integer.class).single()).isEqualTo(1);
@@ -310,7 +310,7 @@ class DrawTest {
                 .query(Boolean.class).single()).isTrue();
         // The second pair now sells first-come, within the limit.
         add(other, shoe.sku(), 200);
-        assertThat(add(winner, shoe.sku(), 409).get("code").asText()).isEqualTo("PURCHASE_LIMIT");
+        assertThat(add(winner, shoe.sku(), 409).get("code").asString()).isEqualTo("PURCHASE_LIMIT");
     }
 
     @Test
@@ -358,14 +358,14 @@ class DrawTest {
         enter(member(), shoe, 200);
         closeEntries(id);
         draws.run(id, null);
-        if (!"WON".equals(panel(winner, shoe).at("/entry/status").asText())) {
+        if (!"WON".equals(panel(winner, shoe).at("/entry/status").asString())) {
             // The other entrant won: let their hold lapse, so this one is offered the pair.
             lapse(id, "WON");
             draws.settle(id);
         }
-        String number = checkout(winner, 200).get("orderNumber").asText();
+        String number = checkout(winner, 200).get("orderNumber").asString();
         send(winner, post("/api/v1/account/orders/" + number + "/cancel"), null, 200);
         assertThat(activeHolds(id)).isEqualTo(1); // held again for the rest of the 24 hours
-        assertThat(read(winner, "/api/v1/cart").at("/items/0/state").asText()).isEqualTo("AVAILABLE");
+        assertThat(read(winner, "/api/v1/cart").at("/items/0/state").asString()).isEqualTo("AVAILABLE");
     }
 }

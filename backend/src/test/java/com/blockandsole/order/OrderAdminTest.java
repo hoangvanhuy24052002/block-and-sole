@@ -16,8 +16,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.notification.OutboxSender;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +34,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Staff order handling (Phase 9): pick, pack, split shipments, pickup queue, cancel, refunds, notes. */
 @IntegrationTest
@@ -64,7 +64,7 @@ class OrderAdminTest {
         String body = b.perform(post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(request))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String number = json.readTree(body).get("orderNumber").asText();
+        String number = json.readTree(body).get("orderNumber").asString();
         mvc.perform(post("/api/v1/payments/stripe/webhook").contentType(MediaType.APPLICATION_JSON)
                         .header("Stripe-Signature", FakePaymentProvider.SIGNATURE)
                         .content(FakePaymentProvider.event("evt_" + number, "payment_intent.succeeded", "pi_" + number)))
@@ -133,44 +133,44 @@ class OrderAdminTest {
         // Steps only in order.
         String box = """
                 {"carrier":"CANADA_POST","trackingNumber":"%s","items":[{"itemId":%d,"quantity":%d}]}""";
-        assertThat(act(manager, number + "/shipments", box.formatted("CP1234", item, 1), 409).get("code").asText())
+        assertThat(act(manager, number + "/shipments", box.formatted("CP1234", item, 1), 409).get("code").asString())
                 .isEqualTo("ORDER_STATE");
-        assertThat(act(manager, number + "/pack", null, 409).get("code").asText()).isEqualTo("ORDER_STATE");
-        assertThat(act(manager, number + "/start", null, 200).get("status").asText()).isEqualTo("PROCESSING");
-        assertThat(act(manager, number + "/pack", null, 200).get("status").asText()).isEqualTo("PACKED");
+        assertThat(act(manager, number + "/pack", null, 409).get("code").asString()).isEqualTo("ORDER_STATE");
+        assertThat(act(manager, number + "/start", null, 200).get("status").asString()).isEqualTo("PROCESSING");
+        assertThat(act(manager, number + "/pack", null, 200).get("status").asString()).isEqualTo("PACKED");
 
         // First box: one pair. The order stays packed and the customer gets the tracking link.
         JsonNode first = act(manager, number + "/shipments", box.formatted("cp-0001", item, 1), 201);
-        assertThat(first.get("status").asText()).isEqualTo("PACKED");
+        assertThat(first.get("status").asString()).isEqualTo("PACKED");
         assertThat(first.at("/items/0/shipped").asInt()).isEqualTo(1);
-        assertThat(first.at("/shipments/0/trackingNumber").asText()).isEqualTo("CP-0001");
-        assertThat(first.at("/shipments/0/trackingUrl").asText()).startsWith("https://www.canadapost");
+        assertThat(first.at("/shipments/0/trackingNumber").asString()).isEqualTo("CP-0001");
+        assertThat(first.at("/shipments/0/trackingUrl").asString()).startsWith("https://www.canadapost");
         assertThat(emails(email, number + " has shipped")).isEqualTo(1);
 
         // More than is left is refused; an OTHER carrier needs its own https link.
         JsonNode tooMany = act(manager, number + "/shipments", box.formatted("CP1235", item, 2), 400);
-        assertThat(tooMany.at("/errors/0/field").asText()).isEqualTo("items[0].quantity");
+        assertThat(tooMany.at("/errors/0/field").asString()).isEqualTo("items[0].quantity");
         assertThat(act(manager, number + "/shipments", """
                 {"carrier":"OTHER","trackingNumber":"X12345","items":[{"itemId":%d,"quantity":1}]}""".formatted(item), 400)
-                .at("/errors/0/field").asText()).isEqualTo("trackingUrl");
+                .at("/errors/0/field").asString()).isEqualTo("trackingUrl");
 
         JsonNode second = act(manager, number + "/shipments", box.formatted("CP0002", item, 1), 201);
-        assertThat(second.get("status").asText()).isEqualTo("SHIPPED");
+        assertThat(second.get("status").asString()).isEqualTo("SHIPPED");
         assertThat(second.at("/actions/ship").asBoolean()).isFalse();
         long box1 = second.at("/shipments/0/id").asLong();
         long box2 = second.at("/shipments/1/id").asLong();
 
         String out = "{\"status\":\"OUT_FOR_DELIVERY\"}";
         String delivered = "{\"status\":\"DELIVERED\"}";
-        assertThat(act(manager, number + "/shipments/" + box1 + "/status", out, 200).get("status").asText())
+        assertThat(act(manager, number + "/shipments/" + box1 + "/status", out, 200).get("status").asString())
                 .isEqualTo("OUT_FOR_DELIVERY");
-        assertThat(act(manager, number + "/shipments/" + box1 + "/status", delivered, 200).get("status").asText())
+        assertThat(act(manager, number + "/shipments/" + box1 + "/status", delivered, 200).get("status").asString())
                 .isEqualTo("OUT_FOR_DELIVERY");
         assertThat(emails(email, "was delivered")).isZero();
-        assertThat(act(manager, number + "/shipments/" + box2 + "/status", delivered, 200).get("status").asText())
+        assertThat(act(manager, number + "/shipments/" + box2 + "/status", delivered, 200).get("status").asString())
                 .isEqualTo("DELIVERED");
         assertThat(emails(email, number + " was delivered")).isEqualTo(1);
-        assertThat(act(manager, number + "/shipments/" + box2 + "/status", delivered, 409).get("code").asText())
+        assertThat(act(manager, number + "/shipments/" + box2 + "/status", delivered, 409).get("code").asString())
                 .isEqualTo("ORDER_STATE");
 
         // Every step is in the history with who did it, and in the audit log.
@@ -221,11 +221,11 @@ class OrderAdminTest {
 
         act(clerk, ours + "/start", null, 200);
         act(clerk, ours + "/pack", null, 200);
-        assertThat(act(clerk, ours + "/ready", null, 200).get("status").asText()).isEqualTo("READY_FOR_PICKUP");
+        assertThat(act(clerk, ours + "/ready", null, 200).get("status").asString()).isEqualTo("READY_FOR_PICKUP");
         assertThat(emails(email, ours + " is ready for pickup")).isEqualTo(1);
-        assertThat(act(clerk, ours + "/collect", "{\"identityChecked\":false}", 400).get("code").asText())
+        assertThat(act(clerk, ours + "/collect", "{\"identityChecked\":false}", 400).get("code").asString())
                 .isEqualTo("VALIDATION_FAILED");
-        assertThat(act(clerk, ours + "/collect", "{\"identityChecked\":true}", 200).get("status").asText())
+        assertThat(act(clerk, ours + "/collect", "{\"identityChecked\":true}", 200).get("status").asString())
                 .isEqualTo("COLLECTED");
 
         // No shipping, cancelling or refunds for store staff, and nothing for another store's order.
@@ -235,7 +235,7 @@ class OrderAdminTest {
         clerk.perform(post("/api/v1/admin/orders/" + theirs + "/notes").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"body\":\"Hello\"}")).andExpect(status().isNotFound());
         assertThat(act(clerk, ours + "/notes", "{\"body\":\"Picked up by her brother, ID checked\"}", 201)
-                .at("/notes/0/body").asText()).isEqualTo("Picked up by her brother, ID checked");
+                .at("/notes/0/body").asString()).isEqualTo("Picked up by her brother, ID checked");
 
         // Store staff without a store see no orders; customers have no access at all.
         Browser noStore = staff("STAFF");
@@ -276,10 +276,10 @@ class OrderAdminTest {
         String number = buy(new Browser(mvc), shoe.sku(), email, 1, null);
         Browser manager = staff("ORDER_MANAGER");
 
-        assertThat(act(manager, number + "/cancel", "{\"reason\":\"no\"}", 400).get("code").asText()).isEqualTo("VALIDATION_FAILED");
+        assertThat(act(manager, number + "/cancel", "{\"reason\":\"no\"}", 400).get("code").asString()).isEqualTo("VALIDATION_FAILED");
         JsonNode cancelled = act(manager, number + "/cancel", "{\"reason\":\"The last pair was damaged in the warehouse.\"}", 200);
-        assertThat(cancelled.get("status").asText()).isEqualTo("CANCELLED");
-        assertThat(cancelled.get("paymentStatus").asText()).isEqualTo("REFUNDED");
+        assertThat(cancelled.get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelled.get("paymentStatus").asString()).isEqualTo("REFUNDED");
         assertThat(cancelled.get("refundedTotal").decimalValue()).isEqualByComparingTo(cancelled.get("total").decimalValue());
         String body = jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e AND subject LIKE '%cancelled'")
                 .param("e", email).query(String.class).single();
@@ -288,7 +288,7 @@ class OrderAdminTest {
         String packed = buy(new Browser(mvc), shoe.sku(), newEmail(), 1, null);
         act(manager, packed + "/start", null, 200);
         act(manager, packed + "/pack", null, 200);
-        assertThat(act(manager, packed + "/cancel", "{\"reason\":\"Changed our mind\"}", 409).get("code").asText())
+        assertThat(act(manager, packed + "/cancel", "{\"reason\":\"Changed our mind\"}", 409).get("code").asString())
                 .isEqualTo("ORDER_NOT_CANCELLABLE");
     }
 
@@ -304,21 +304,21 @@ class OrderAdminTest {
         JsonNode partial = act(manager, number + "/refunds", """
                 {"amount":10.00,"reason":"PRICE_ADJUSTMENT","note":"Price dropped the next day","items":[{"itemId":%d,"quantity":1}]}"""
                 .formatted(itemId(number)), 201);
-        assertThat(partial.get("paymentStatus").asText()).isEqualTo("PARTIALLY_REFUNDED");
+        assertThat(partial.get("paymentStatus").asString()).isEqualTo("PARTIALLY_REFUNDED");
         assertThat(partial.get("refundable").decimalValue()).isEqualByComparingTo(total.subtract(new BigDecimal("10.00")));
-        assertThat(partial.at("/refunds/0/status").asText()).isEqualTo("PENDING");
+        assertThat(partial.at("/refunds/0/status").asString()).isEqualTo("PENDING");
         assertThat(emails(email, "We've refunded $10.00")).isEqualTo(1);
         assertThat(act(manager, number + "/refunds", "{\"amount\":5.00,\"reason\":\"GOODWILL\"}", 201)
-                .get("paymentStatus").asText()).isEqualTo("PARTIALLY_REFUNDED");
+                .get("paymentStatus").asString()).isEqualTo("PARTIALLY_REFUNDED");
 
         // More than what is left is refused; then the rest, which completes the refund.
         BigDecimal left = total.subtract(new BigDecimal("15.00"));
         JsonNode tooMuch = act(manager, number + "/refunds",
                 "{\"amount\":%s,\"reason\":\"GOODWILL\"}".formatted(left.add(new BigDecimal("0.01"))), 400);
-        assertThat(tooMuch.at("/errors/0/field").asText()).isEqualTo("amount");
+        assertThat(tooMuch.at("/errors/0/field").asString()).isEqualTo("amount");
         assertThat(act(manager, number + "/refunds", "{\"amount\":%s,\"reason\":\"DAMAGED\"}".formatted(left), 201)
-                .get("paymentStatus").asText()).isEqualTo("REFUNDED");
-        assertThat(act(manager, number + "/refunds", "{\"amount\":1.00,\"reason\":\"GOODWILL\"}", 409).get("code").asText())
+                .get("paymentStatus").asString()).isEqualTo("REFUNDED");
+        assertThat(act(manager, number + "/refunds", "{\"amount\":1.00,\"reason\":\"GOODWILL\"}", 409).get("code").asString())
                 .isEqualTo("ORDER_STATE");
         // Refunds never change stock (items coming back are returns, Phase 11).
         assertThat(jdbc.sql("SELECT count(*) FROM stock_movement WHERE reference = :n AND reason = 'CANCELLED'")

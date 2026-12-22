@@ -3,12 +3,12 @@ package com.blockandsole.payment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
 
 /** Stripe's webhook signature check, with a payload signed the way Stripe signs it. No network. */
 class StripeSignatureTest {
@@ -40,6 +40,18 @@ class StripeSignatureTest {
                 .isInstanceOf(PaymentProvider.InvalidWebhookException.class);
         assertThatThrownBy(() -> stripe.parseWebhook(payload, null))
                 .isInstanceOf(PaymentProvider.InvalidWebhookException.class);
+    }
+
+    @Test
+    void missingFieldsAreReadSafely() throws Exception {
+        long now = System.currentTimeMillis() / 1000;
+        // Signed by Stripe but without the parts we read: no payment id, no error.
+        String payload = "{\"id\":\"evt_2\",\"object\":\"event\",\"type\":\"customer.updated\",\"data\":{\"object\":{}}}";
+        assertThat(stripe.parseWebhook(payload, sign(payload, now, SECRET)))
+                .isEqualTo(new PaymentProvider.Event("evt_2", "OTHER", null));
+        String bare = "{\"object\":\"event\"}";
+        assertThat(stripe.parseWebhook(bare, sign(bare, now, SECRET)))
+                .isEqualTo(new PaymentProvider.Event("", "OTHER", null));
     }
 
     @Test

@@ -12,14 +12,14 @@ import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.notification.InAppNotificationService.Topic;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** In-app notifications and preferences (Phase 14, D99, D100). */
 @IntegrationTest
@@ -50,7 +50,7 @@ class NotificationTest {
         JsonNode list = json.readTree(alice.perform(get("/api/v1/account/notifications")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString());
         assertThat(list.get("unread").asLong()).isEqualTo(2);
-        assertThat(list.get("items").get(0).get("title").asText()).isEqualTo("Draw result");
+        assertThat(list.get("items").get(0).get("title").asString()).isEqualTo("Draw result");
         long id = list.get("items").get(0).get("id").asLong();
 
         bob.perform(post("/api/v1/account/notifications/" + id + "/read")).andExpect(status().isNotFound());

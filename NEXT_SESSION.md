@@ -1,30 +1,74 @@
-# Prompt for the next session (Phase 17)
+# Prompt for the next session (Phase 17b)
 
 Copy everything below the line into the new session.
 
 ---
 
-We are building **Block & Sole**, a Canadian footwear e-commerce store, one phase at a time. Spring Boot 3.5 (Java 21) backend, React 19 + TypeScript + Vite frontend, PostgreSQL, Redis, Mailpit, all local with Docker Compose. The repo is `C:\Users\hoang\projects\block-and-sole` on `main`.
+We are building **Block & Sole**, a Canadian footwear e-commerce store, one phase at a time. Spring Boot 4.2 (Java 21) backend, React 19 + TypeScript + Vite frontend, PostgreSQL, Redis, Mailpit, all local with Docker Compose. The repo is `C:\Users\hoang\projects\block-and-sole` on `main`.
 
 **Before doing anything, read in this order:**
 1. `CLAUDE.md` (project rules)
 2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 17 is section 21 item 17; "a phase is done when" and "the project is done when" are at the end of section 21)
 3. `AGENTS.md` (commands and conventions; 16b added the rules for security headers, page tags and `early.js`)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D125; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D131; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D131 the Phase 17 choices), `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are:** Phases 1–16 are done (committed only if I said so: check `git status` and `git log` first).
-- Phase 16b (V24, D119–D125): security headers (CSP allow-list with Stripe, HSTS and others) from `frontend/security-headers.ts` in nginx and the API; log masking (`LogSafe`); a Redis breaker (`RedisBreaker`) so an outage skips Redis for 30 s; nginx fills each page's head from `/api/v1/seo/head` through SSI (titles, canonical, hreflang, Product structured data, `noindex`), `/sitemap.xml`, `/robots.txt`, old-slug redirects (V24 `slug_redirect`); nginx compression; main bundle 211 kB; `npm run speed` measures LCP, INP and CLS on a throttled phone (results in PROGRESS).
-- Test counts now: frontend unit 184, Playwright 49 (plus the speed run, which `npm run e2e` leaves out). Playwright runs one spec at a time (`workers: 1`).
-- Next migration is **V25**; next decision number is **D126**.
-- PROGRESS has a list of French text for a French speaker to check; that review is mine.
+**Where we are (2026-12-21):** Phases 1–16 are committed and pushed (`27230a5`). Phase 17 is split in three and 17a (Spring Boot 4.2.1) is built and tested; it is committed only if I said so. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17a–17c are committed, C1 to C3 first.
+- Last full checks (17a), all passing: backend `./mvnw verify` 318 tests; frontend typecheck, lint, 184 unit tests, build; Playwright 49 tests (`workers: 1`, about 13 minutes), phone screenshots exactly 360 px wide, axe clean. The speed run (`npm run speed`) is separate and was not repeated in 17a.
+- Next migration is **V25** (V1–V24 exist); next decision number is **D132** (D1–D131 exist).
+- Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
 
-**Phase 17 to build: production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist** (spec section 21 item 17).
-- Production Dockerfiles and compose: today's `frontend/Dockerfile` (nginx with SSI and the security headers) and the backend image exist for `docker compose --profile app`; make them production-ready (non-root, health checks, no dev profile, secrets from the environment only).
-- Items carried from 16b: HTTP/2 and Brotli on the real server, then rerun `npm run speed` (first visits to home, lists and products are 0.2–0.4 s over the 2.5 s LCP target); `server.tomcat.remoteip.internal-proxies` for the real host; re-check the Maven libraries for advisories; decide on metrics scraping before opening `/actuator/prometheus`; `APP_PUBLIC_URL` must be the real address (canonical links, sitemap and emails use it).
-- Deployment guide, backup and restore of PostgreSQL and the uploaded files (`backend/data/private` for support images), the Spring Boot 4 upgrade decision, and a launch checklist that covers the owner's open items (legal review of policies, French review, product and campaign photos, Stripe live keys).
+**What each phase built (details in PROGRESS):**
+1 project setup, design system, logo · 2 catalogue, product lists, search, product page · 3 accounts, staff two-step sign-in, permissions, wishlist · 4 locations, stock, reservations, bag · 5 pricing, tax, coupons, shipping, Stripe (test), webhooks, orders · 6 order history, tracking, invoices, reviews · 7 admin: products, categories, brands, images, CSV, audit log · 8 inventory, transfers, suppliers, purchase orders · 9 fulfilment, pickup, refunds, customers, staff · 10 promotions, gift cards, homepage content, settings, dashboard · 11 returns and exchanges · 12 rewards · 13 releases, reminders, limits, draws · 14 store locator, support tickets, notifications · 15 email campaigns, marketing consent, reports · 16a French at `/fr`, download my data, delete account · 16b security, speed, SEO, full end-to-end run.
 
-Ask me before building (options and a recommended one), for example: where it will be hosted (one server with Docker Compose, or a managed platform), how TLS is set up (a proxy in front of nginx, or nginx itself), where backups go and how often, whether to move to Spring Boot 4 now or after launch.
+**Phase 16b in short (V24, D119–D125):** security headers (CSP allow-list with Stripe, HSTS and others) from `frontend/security-headers.ts`, in nginx (`nginx-security-headers.conf`, generated to match) and on every API answer; log masking (`LogSafe`); `RedisBreaker` (a Redis outage skips Redis for 30 s); nginx fills each page's head from `/api/v1/seo/head` through SSI (titles, canonical, hreflang, Product structured data, `noindex`; plain title if the API is slow), `/sitemap.xml`, `/robots.txt`, old-slug redirects (V24 `slug_redirect`, kept by triggers); nginx gzip; main bundle 587 → 211 kB; `public/early.js` starts the page's main request before the app loads; no layout shift.
+
+**Speed on a throttled phone (16b, `vite preview`, median of 3; target LCP < 2.5 s, INP < 200 ms, CLS < 0.1):**
+
+| Page | LCP | INP | CLS |
+|---|---|---|---|
+| Home | 2.8 s (noisy, up to 3.5 s) | 112 ms | 0.007 |
+| Product list | 2.9 s | 120 ms | 0 |
+| Product | 2.7 s | 112 ms | 0.001 |
+| Bag | 1.4 s | 16 ms | 0 |
+| Checkout | 2.0 s | 32 ms | 0 |
+
+First visits to home, lists and products miss LCP by 0.2–0.4 s (about 190 kB of compressed script on a slowed processor). D125 lists what was tried and what is next.
+
+**17b to build: production images, `compose.prod.yaml`, HTTPS, email, first administrator** (then 17c: backups, a restore actually run, deployment guide, launch checklist). My choices are made (D126–D131): one AWS Lightsail server in Montreal with Docker Compose; Caddy in front of nginx; Amazon SES in Montreal; hourly encrypted backups to a separate S3 bucket (24 hourly, 30 daily, 3 monthly); GitHub builds versioned private images and the server pulls them. Write the 17b plan in `docs/PHASE_17.md`, list its downloads, and wait for my yes before building.
+
+Found while preparing 17, all for 17b unless noted:
+- No way to make the first administrator without the demo seeder: a one-time command that emails an invitation.
+- Mail: encryption (STARTTLS) and timeouts are not set; bounces are not handled.
+- nginx sends `X-Forwarded-Proto $scheme`, which would say http behind Caddy.
+- Startup must refuse demo data and the public development two-step key in production.
+- `prometheus` is listed in `application.yml` but there is no Prometheus library: metrics stay closed.
+- Redis keeps nothing on disk: a restart signs everyone out (decide).
+- Spring logs "Using generated security password" at startup (also before the upgrade): check it is unused and silence it.
+- Request metrics stop at 100 addresses (`management.metrics.web.server.max-uri-tags`) and the shop has more: raise it if metrics are ever collected.
+- 17c: the privacy page should say backups can hold deleted data for about three months.
+- The local containers were not rebuilt on 4.2.1: ask me first, it downloads the libraries again inside Docker.
+
+What exists today (local only, for `docker compose --profile app` on http://localhost:8088):
+- `backend/Dockerfile`: two-stage (JDK build, `-DskipTests`; JRE 21 alpine runtime), already runs as a non-root `app` user, `/data/media` and `/data/private` for uploads, `-XX:MaxRAMPercentage=75`. No health check.
+- `frontend/Dockerfile`: Node build, then `nginx:1.29-alpine` with `nginx.conf` (SSI page tags, `/api`, `/media`, sitemap and robots proxied to the backend, gzip, security headers). Runs as root, no health check, HTTP only.
+- `compose.yaml`: postgres, redis, mailpit always; `backend` and `frontend` under the `app` profile. The backend runs with `SPRING_PROFILES_ACTIVE: dev` (demo seeders, demo accounts): production must not. Volumes: `postgres-data`, `media`, `private-files`.
+
+To do:
+- Production images and compose: no dev profile or demo data, secrets only from the environment, health checks (actuator health is the only open actuator endpoint), restart policies, resource limits, nginx not as root if practical, real mail server instead of Mailpit, Stripe live keys only by the owner.
+- HTTPS and the 16b carry-overs: TLS, HSTS is already sent; HTTP/2 and Brotli, then rerun `npm run speed` and update PROGRESS; set `server.tomcat.remoteip.internal-proxies` (Spring must trust only the real proxies, now Caddy and nginx; the setting is `server.request.header.forwarded.strategy: web-server` since Boot 4); `APP_PUBLIC_URL` must be the real address (canonical links, sitemap, robots and every email use it); re-check the Maven libraries for security advisories (16b reviewed them by version only); decide on metrics scraping before opening `/actuator/prometheus`.
+- Backup and restore: PostgreSQL (dump and restore, tested end to end) and the uploaded files (`media` and `private-files` volumes; support images are private and never under `/media`), with a written restore drill.
+- Deployment guide (`docs/deployment.md`): from a clean server to a running shop, updates, rollbacks, logs, where secrets live; README link.
+- Launch checklist (`docs/launch-checklist.md`): every open item in PROGRESS "Carried forward", plus my items below, each with who does it.
+
+**Things only I (the owner) can do, for the launch checklist:**
+- Put Stripe **test** keys in `.env` and try a card payment and a gift card purchase by hand; later, live keys on the server.
+- Legal review of the policy pages (shipping, returns, privacy, terms, draw rules) in both languages, then tick "reviewed" in Settings.
+- French review by a French speaker (list in PROGRESS under "French for a French speaker to check").
+- Product images into `seed-images/products/` (the dev catalogue has no ACTIVE products until then), plus hero and running campaign photos (the first picks showed other brands' marks, D16).
+- Real store details: tax number, addresses, support email, domain.
+
+Ask me before building about anything D126–D131 leave open, with options and a recommended one.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -65,6 +109,7 @@ Ask me before building (options and a recommended one), for example: where it wi
   - Lint forbids `api<void>` (use `api<undefined>`), non-null assertions, exporting non-components from component files (react-refresh), and reading refs or calling impure functions during render.
   - Do not use the old import-sorting scratch script: it drops multi-line imports. Keep imports grouped by hand (react, router, i18n, packages, `@/components`, `@/features`, `@/lib`, relative).
   - Toasts are not rendered in route unit tests: read `useToasts.getState()` instead. Zustand stores keep state between unit tests: reset them in `beforeEach`.
+  - Spring Boot 4 (17a): `Browser` in tests takes `AbstractMockHttpServletRequestBuilder<?>`; a build with no tests can still leave an old jar in `target/`, so check the build passed before copying it; `./mvnw verify -DforkCount=5` takes about 3 minutes.
   - Jackson leaves out null fields. MockMvc's `csrf()` helper hides the real CSRF cookie.
   - The main JS bundle is ~211 kB (React and the libraries are separate chunks, D125); lazy-load new admin pages and keep admin strings in `src/i18n/admin.en.json` so it does not grow.
   - Audit writes (`AuditService.record`) must run inside a transaction; `entity_id` is at most 60 characters. Store-limited staff scope comes from `StaffScope`.

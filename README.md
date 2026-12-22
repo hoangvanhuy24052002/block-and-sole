@@ -2,9 +2,9 @@
 
 **THE CULTURE. THE COMFORT. THE SOLE.**
 
-A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 3.5, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
+A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 4.2, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
 
-Current status: **Phase 11 (returns and exchanges) complete.** See [docs/PROGRESS.md](docs/PROGRESS.md).
+Current status: **Phases 1–16 complete; Phase 17 (production setup) in progress, 17a done.** See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -43,7 +43,7 @@ cd frontend && npm run e2e              # Playwright screenshots + axe checks ag
 
 - **Tax:** an accountant must verify every sales-tax rate and exemption (including the BC PST exemption for children's footwear) before the store takes real orders.
 - **Legal:** privacy, terms, returns and draw rules are drafts until reviewed by a lawyer.
-- **Spring Boot:** free support for 3.5 ended 2026-06-30. Upgrade to Spring Boot 4 or buy support ([D1](docs/DECISIONS.md)).
+- **Spring Boot:** 4.2 has free support until 2027-12-31; plan the next upgrade before then ([D131](docs/DECISIONS.md)).
 
 ## Brand note
 

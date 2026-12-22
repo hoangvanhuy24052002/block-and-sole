@@ -15,8 +15,6 @@ import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +28,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Coupon and promotion admin (Phase 10a) and automatic promotions in the bag, checkout and order. */
 @IntegrationTest
@@ -189,7 +189,7 @@ class OfferAdminTest {
         send(post("/api/v1/admin/coupons"), couponJson(code, "PERCENT", "10", "", null)).andExpect(status().isCreated());
         guest.perform(put("/api/v1/cart/coupon").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"code\":\"%s\"}".formatted(code)))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("COUPON_REJECTED"));
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("COUPON_REJECTED"));
 
         // Remove the line again; buy() adds it once more.
         String bag = guest.perform(get("/api/v1/cart")).andReturn().getResponse().getContentAsString();

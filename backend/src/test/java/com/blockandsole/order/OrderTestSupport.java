@@ -6,12 +6,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.blockandsole.Browser;
 import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 /** Places real orders through the bag, checkout and the (fake) payment webhook, for order and review tests. */
 public final class OrderTestSupport {
@@ -50,7 +50,7 @@ public final class OrderTestSupport {
         String body = b.perform(post("/api/v1/checkout").header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(ONTARIO.formatted(email)))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        String number = json.readTree(body).get("orderNumber").asText();
+        String number = json.readTree(body).get("orderNumber").asString();
         mvc.perform(post("/api/v1/payments/stripe/webhook").contentType(MediaType.APPLICATION_JSON)
                         .header("Stripe-Signature", FakePaymentProvider.SIGNATURE)
                         .content(FakePaymentProvider.event("evt_" + number, "payment_intent.succeeded", "pi_" + number)))

@@ -14,8 +14,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +23,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @IntegrationTest
 class MfaFlowTest {
@@ -57,7 +57,7 @@ class MfaFlowTest {
     private Object[] enrol(Browser browser) throws Exception {
         String key = json.readTree(postJson(browser, "/api/v1/auth/mfa/setup", "{}")
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString()).get("key").asText();
+                .andReturn().getResponse().getContentAsString()).get("key").asString();
         String used = code(key, 0);
         JsonNode result = json.readTree(postJson(browser, "/api/v1/auth/mfa/setup/confirm",
                 "{\"code\":\"" + used + "\"}")
@@ -65,7 +65,7 @@ class MfaFlowTest {
                 .andExpect(jsonPath("$.session.user.mfa").value("VERIFIED"))
                 .andReturn().getResponse().getContentAsString());
         List<String> codes = new ArrayList<>();
-        result.get("codes").forEach(c -> codes.add(c.asText()));
+        result.get("codes").forEach(c -> codes.add(c.asString()));
         return new Object[] {key, codes, used};
     }
 
@@ -89,7 +89,7 @@ class MfaFlowTest {
         String body = postJson(browser, "/api/v1/auth/mfa/setup", "{}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.uri").value(org.hamcrest.Matchers.startsWith("otpauth://totp/Block%20%26%20Sole:")))
                 .andReturn().getResponse().getContentAsString();
-        String key = json.readTree(body).get("key").asText();
+        String key = json.readTree(body).get("key").asString();
         String wrong = code(key, 0).equals("000000") ? "111111" : "000000";
         postJson(browser, "/api/v1/auth/mfa/setup/confirm", "{\"code\":\"" + wrong + "\"}")
                 .andExpect(status().isBadRequest())

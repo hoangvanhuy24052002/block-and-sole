@@ -14,8 +14,6 @@ import com.blockandsole.IntegrationTest;
 import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.campaign.MarketingApi.Topic;
 import com.blockandsole.catalog.CatalogueFixtures;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -30,6 +28,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Marketing consent, campaigns, click results and the price-drop digest (Phase 15, D101–D107). */
 @IntegrationTest
@@ -204,12 +204,12 @@ class CampaignTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("blocks[2].path"));
         JsonNode created = read(postJson(admin, "/api/v1/admin/campaigns", campaign(nunavut)).andExpect(status().isCreated()));
         long id = created.get("id").asLong();
-        assertThat(created.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(created.get("status").asString()).isEqualTo("DRAFT");
 
         JsonNode preview = read(postJson(admin, "/api/v1/admin/campaigns/preview", campaign(nunavut)).andExpect(status().isOk()));
-        assertThat(preview.get("html").asText()).contains("Spring is here", "Mail Runner", "$140.00", "Unsubscribe");
+        assertThat(preview.get("html").asString()).contains("Spring is here", "Mail Runner", "$140.00", "Unsubscribe");
         assertThat(read(admin.perform(post("/api/v1/admin/campaigns/" + id + "/test")).andExpect(status().isOk()))
-                .get("to").asText()).contains("•••@example.com");
+                .get("to").asString()).contains("•••@example.com");
         assertThat(jdbc.sql("SELECT count(*) FROM outbox_message WHERE subject = '[Test] New season, new pairs'")
                 .query(Long.class).single()).isPositive();
 

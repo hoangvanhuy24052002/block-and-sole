@@ -14,8 +14,6 @@ import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.catalog.CatalogueFixtures;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -30,6 +28,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @IntegrationTest
 @Import(CatalogueFixtures.class)
@@ -178,7 +178,7 @@ class CartTest {
         JsonNode ten = bag.at("/items/0");
         assertThat(ten.get("priceSeen").decimalValue()).isEqualByComparingTo("120.00");
         assertThat(ten.get("unitPrice").decimalValue()).isEqualByComparingTo("99.99");
-        assertThat(ten.get("state").asText()).isEqualTo("NOT_ENOUGH_STOCK");
+        assertThat(ten.get("state").asString()).isEqualTo("NOT_ENOUGH_STOCK");
         assertThat(ten.get("maxQuantity").asInt()).isEqualTo(1);
         assertThat(bag.get("readyForCheckout").asBoolean()).isFalse();
         // Lowering the quantity is always allowed, and the line then shows the new price as seen.
@@ -188,7 +188,7 @@ class CartTest {
 
         jdbc.sql("UPDATE product SET status = 'DISCONTINUED' WHERE id = :id").param("id", productId).update();
         bag = cart(guest);
-        assertThat(bag.at("/items/0/state").asText()).isEqualTo("UNAVAILABLE");
+        assertThat(bag.at("/items/0/state").asString()).isEqualTo("UNAVAILABLE");
         assertThat(bag.at("/items/0/slug").isValueNode()).isFalse(); // left out
         assertThat(bag.at("/items/0/unitPrice").isValueNode()).isFalse();
         assertThat(bag.get("subtotal").decimalValue()).isZero();
@@ -212,7 +212,7 @@ class CartTest {
         JsonNode bag = cart(device2);
         assertThat(bag.get("items")).hasSize(3);
         assertThat(bag.get("itemCount").asInt()).isEqualTo(10 + 1 + 2); // 8 + 5 capped at 10
-        assertThat(bag.get("notice").asText()).isEqualTo("MERGE_CAPPED");
+        assertThat(bag.get("notice").asString()).isEqualTo("MERGE_CAPPED");
         assertThat(jdbc.sql("SELECT count(*) FROM cart WHERE guest_token_hash = :h").param("h", guestHash)
                 .query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM cart WHERE user_id = :u").param("u", userId)
@@ -245,7 +245,7 @@ class CartTest {
         customer.perform(post("/api/v1/wishlist/items/" + withoutSize + "/move-to-bag")).andExpect(status().isConflict());
         customer.perform(post("/api/v1/wishlist/items/" + withSize + "/move-to-bag")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.items.length()").value(1));
-        assertThat(cart(customer).at("/items/0/sku").asText()).isEqualTo(white.get(2));
+        assertThat(cart(customer).at("/items/0/sku").asString()).isEqualTo(white.get(2));
     }
 
     @Test

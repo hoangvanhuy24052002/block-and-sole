@@ -15,8 +15,6 @@ import com.blockandsole.IntegrationTest;
 import com.blockandsole.TestImages;
 import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.catalog.CatalogueFixtures;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -27,6 +25,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Store locator and store editor (Phase 14, D93). */
 @IntegrationTest
@@ -110,7 +110,7 @@ class StoreTest {
         staff.perform(multipart("/api/v1/admin/stores/" + s.id() + "/images")
                         .file(new MockMultipartFile("file", "x.png", "image/png", TestImages.png(100, 100, Color.GRAY)))
                         .param("alt", "Shop front"))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isUnprocessableContent());
         staff.perform(multipart("/api/v1/admin/stores/" + s.id() + "/images")
                         .file(new MockMultipartFile("file", "front.jpg", "image/jpeg", TestImages.jpeg(900, 700, Color.GRAY)))
                         .param("alt", "Shop front on Test Road"))
@@ -118,25 +118,25 @@ class StoreTest {
 
         // Search by city, by postal area (first three characters) and by the wider region.
         JsonNode byCity = read(visitor.perform(get("/api/v1/stores").param("q", s.city().toUpperCase())));
-        assertThat(byCity.get("matchedBy").asText()).isEqualTo("TEXT");
+        assertThat(byCity.get("matchedBy").asString()).isEqualTo("TEXT");
         assertThat(slugs(byCity)).containsExactly(s.slug());
         JsonNode first = byCity.get("stores").get(0);
-        assertThat(first.get("postalCode").asText()).isEqualTo(s.area() + " 1B2");
-        assertThat(first.get("directionsUrl").asText()).startsWith("https://www.google.com/maps/dir/?api=1&destination=12+Test+Road");
-        assertThat(first.get("image").get("srcSet").asText()).contains("900w");
+        assertThat(first.get("postalCode").asString()).isEqualTo(s.area() + " 1B2");
+        assertThat(first.get("directionsUrl").asString()).startsWith("https://www.google.com/maps/dir/?api=1&destination=12+Test+Road");
+        assertThat(first.get("image").get("srcSet").asString()).contains("900w");
 
         JsonNode byArea = read(visitor.perform(get("/api/v1/stores").param("q", s.area().toLowerCase() + " 9z9")));
-        assertThat(byArea.get("matchedBy").asText()).isEqualTo("POSTAL_AREA");
+        assertThat(byArea.get("matchedBy").asString()).isEqualTo("POSTAL_AREA");
         assertThat(slugs(byArea)).contains(s.slug());
         JsonNode byRegion = read(visitor.perform(get("/api/v1/stores").param("q", "X9Z")));
-        assertThat(byRegion.get("matchedBy").asText()).isIn("POSTAL_REGION", "POSTAL_AREA");
+        assertThat(byRegion.get("matchedBy").asString()).isIn("POSTAL_REGION", "POSTAL_AREA");
         assertThat(slugs(byRegion)).contains(s.slug());
-        assertThat(read(visitor.perform(get("/api/v1/stores").param("q", "nowhere-at-all"))).get("matchedBy").asText())
+        assertThat(read(visitor.perform(get("/api/v1/stores").param("q", "nowhere-at-all"))).get("matchedBy").asString())
                 .isEqualTo("NONE");
 
         JsonNode detail = read(visitor.perform(get("/api/v1/stores/" + s.slug())));
         assertThat(detail.get("week")).hasSize(7);
-        assertThat(detail.get("store").get("phone").asText()).isEqualTo("867-555-0100");
+        assertThat(detail.get("store").get("phone").asString()).isEqualTo("867-555-0100");
 
         // Every change is audited.
         List<String> actions = jdbc.sql("SELECT action FROM audit_log WHERE entity_type = 'location' AND entity_id = :id")
@@ -193,14 +193,14 @@ class StoreTest {
         Browser staff = inventoryManager();
         details(staff, s, true);
         Browser shopper = new Browser(mvc);
-        assertThat(read(shopper.perform(get("/api/v1/checkout/options"))).get("stores").findValuesAsText("name"))
+        assertThat(read(shopper.perform(get("/api/v1/checkout/options"))).get("stores").findValuesAsString("name"))
                 .contains("Main Street " + s.slug().substring(6));
         staff.perform(put("/api/v1/admin/stores/" + s.id()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"slug":"%s","addressLine1":"12 Test Road","city":"%s","province":"NU","postalCode":"%s 1B2",
                          "timeZone":"America/Toronto","offersPickup":false,"listed":true,"version":%d}
                         """.formatted(s.slug(), s.city(), s.area(), version(s.id()))))
                 .andExpect(status().isOk());
-        assertThat(read(shopper.perform(get("/api/v1/checkout/options"))).get("stores").findValuesAsText("name"))
+        assertThat(read(shopper.perform(get("/api/v1/checkout/options"))).get("stores").findValuesAsString("name"))
                 .doesNotContain("Main Street " + s.slug().substring(6));
     }
 
@@ -218,6 +218,6 @@ class StoreTest {
     }
 
     private static List<String> slugs(JsonNode search) {
-        return search.get("stores").findValuesAsText("slug");
+        return search.get("stores").findValuesAsString("slug");
     }
 }

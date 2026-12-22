@@ -4,7 +4,6 @@ import com.blockandsole.catalog.CatalogueCache;
 import com.blockandsole.content.MediaAssetService;
 import com.blockandsole.content.MediaAssetService.NewAsset;
 import com.blockandsole.shared.storage.ImageRejectedException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -21,6 +20,8 @@ import org.springframework.core.annotation.Order;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Development-only homepage sections from {@code seed/content.json}. Campaign photos come from
@@ -134,7 +135,7 @@ class ContentSeeder {
                     out.put(c.file(), c);
                 }
             }
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             log.warn("Could not read {}: {}", file, e.getMessage());
         }
         return out;

@@ -23,8 +23,6 @@ import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.storage.LocalStorageService;
 import com.blockandsole.shared.storage.StorageService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -45,6 +43,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Admin products: the add-a-shoe flow, publish rules, image manager, permissions, bulk prices, CSV and logos. */
 @IntegrationTest
@@ -144,13 +144,13 @@ class ProductAdminTest {
     void addAShoeIsBlockedUntilCompleteThenAppearsInTheShopOnTheNextLoad() throws Exception {
         JsonNode p = read(send(post("/api/v1/admin/products"), productJson("Ridge Runner", null)).andExpect(status().isCreated()));
         long id = p.get("id").asLong();
-        String slug = p.get("slug").asText();
+        String slug = p.get("slug").asString();
         assertThat(slug).startsWith("ridge-runner");
-        assertThat(p.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(p.get("status").asString()).isEqualTo("DRAFT");
 
         // Publishing an empty draft is refused on the server, with a checklist pointing at the steps.
         send(post("/api/v1/admin/products/" + id + "/status"), "{\"status\":\"ACTIVE\",\"version\":0}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PUBLISH_BLOCKED"))
                 .andExpect(jsonPath("$.errors[*].field", hasItem("colours")));
 
@@ -166,16 +166,16 @@ class ProductAdminTest {
                 .andExpect(status().isOk()));
         JsonNode variants = p.at("/colourways/0/variants");
         assertThat(variants).hasSize(3);
-        assertThat(variants.get(1).get("sku").asText()).isEqualTo(code + "-9_5");
+        assertThat(variants.get(1).get("sku").asString()).isEqualTo(code + "-9_5");
 
         // An image without alt text is not enough.
         p = upload(colour, TestImages.png(1200, 1300, Color.ORANGE), "granite.png");
         JsonNode image = p.at("/colourways/0/images/0");
         assertThat(image.get("primary").asBoolean()).isTrue();
-        assertThat(image.get("type").asText()).isEqualTo("MAIN");
+        assertThat(image.get("type").asString()).isEqualTo("MAIN");
         assertThat(image.get("width").asInt()).isEqualTo(1200);
         send(post("/api/v1/admin/products/" + id + "/status"), "{\"status\":\"ACTIVE\",\"version\":0}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[*].field", hasItem("images")));
         p = read(send(put("/api/v1/admin/images/" + image.get("id").asLong()),
                 "{\"imageType\":\"SIDE\",\"altText\":\"Ridge Runner in Granite, side view\",\"illustrative\":false,\"version\":"
@@ -197,7 +197,7 @@ class ProductAdminTest {
         mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isNotFound());
 
         p = publish(p);
-        assertThat(p.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(p.get("status").asString()).isEqualTo("ACTIVE");
         assertThat(p.get("publishedAt").isNull()).isFalse();
         mvc.perform(get("/api/v1/products/" + slug)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Ridge Runner"));
@@ -218,16 +218,16 @@ class ProductAdminTest {
         JsonNode p = readyDraft("Launch Racer");
         long id = p.get("id").asLong();
         send(post("/api/v1/admin/products/" + id + "/status"), "{\"status\":\"COMING_SOON\",\"version\":" + p.get("version") + "}")
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[*].code", hasItem("release")));
 
         p = publish(p);
         JsonNode colour = p.at("/colourways/0");
         // Turning off the only colour of a live product would leave nothing to show: refused, nothing changes.
         send(put("/api/v1/admin/colourways/" + colour.get("id").asLong()),
-                colourJson(colour.get("styleCode").asText(), "Night", "120.00", "null", colour.get("version").asLong())
+                colourJson(colour.get("styleCode").asString(), "Night", "120.00", "null", colour.get("version").asLong())
                         .replace("\"active\":true", "\"active\":false"))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("PUBLISH_BLOCKED"));
         assertThat(jdbc.sql("SELECT active FROM colourway WHERE id = :id").param("id", colour.get("id").asLong())
                 .query(Boolean.class).single()).isTrue();
@@ -237,8 +237,8 @@ class ProductAdminTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IN_USE"));
         p = read(send(post("/api/v1/admin/products/" + id + "/status"), "{\"status\":\"ARCHIVED\",\"version\":" + p.get("version") + "}")
                 .andExpect(status().isOk()));
-        assertThat(p.get("status").asText()).isEqualTo("ARCHIVED");
-        mvc.perform(get("/api/v1/products/" + p.get("slug").asText())).andExpect(status().isNotFound());
+        assertThat(p.get("status").asString()).isEqualTo("ARCHIVED");
+        mvc.perform(get("/api/v1/products/" + p.get("slug").asString())).andExpect(status().isNotFound());
 
         // Stale edits are refused.
         send(put("/api/v1/admin/products/" + id), productJson("Launch Racer 2", 0L))
@@ -250,11 +250,11 @@ class ProductAdminTest {
         JsonNode source = readyDraft("Twin Peak");
         JsonNode copy = read(admin.perform(post("/api/v1/admin/products/" + source.get("id").asLong() + "/duplicate"))
                 .andExpect(status().isCreated()));
-        assertThat(copy.get("name").asText()).isEqualTo("Twin Peak (copy)");
-        assertThat(copy.get("status").asText()).isEqualTo("DRAFT");
+        assertThat(copy.get("name").asString()).isEqualTo("Twin Peak (copy)");
+        assertThat(copy.get("status").asString()).isEqualTo("DRAFT");
         assertThat(copy.get("categoryIds")).hasSize(1);
         JsonNode colour = copy.at("/colourways/0");
-        assertThat(colour.get("styleCode").asText()).isEqualTo(source.at("/colourways/0/styleCode").asText() + "-C2");
+        assertThat(colour.get("styleCode").asString()).isEqualTo(source.at("/colourways/0/styleCode").asString() + "-C2");
         assertThat(colour.get("variants")).hasSize(3);
         assertThat(colour.get("images")).isEmpty();
         assertThat(copy.get("deletable").asBoolean()).isTrue();
@@ -285,11 +285,11 @@ class ProductAdminTest {
         // Changing the price of a saved colour needs pricing.manage; cost prices need cost.view.
         long colourId = colour;
         JsonNode c = p.at("/colourways/0");
-        ColourwayInput cheaper = new ColourwayInput(c.get("styleCode").asText(), "Night", "black", new BigDecimal("99.00"),
+        ColourwayInput cheaper = new ColourwayInput(c.get("styleCode").asString(), "Night", "black", new BigDecimal("99.00"),
                 null, null, null, null, true, c.get("version").asLong());
         assertThatThrownBy(() -> colourAdmin.update(colourId, cheaper, new Access(false, false), adminId))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.ACCESS_DENIED));
-        ColourwayInput renamed = new ColourwayInput(c.get("styleCode").asText(), "Midnight", "black", new BigDecimal("120.00"),
+        ColourwayInput renamed = new ColourwayInput(c.get("styleCode").asString(), "Midnight", "black", new BigDecimal("120.00"),
                 null, null, null, new BigDecimal("1.00"), true, c.get("version").asLong());
         colourAdmin.update(colourId, renamed, new Access(false, false), adminId);
         assertThat(jdbc.sql("SELECT name || ':' || cost_price FROM colourway WHERE id = :id").param("id", colourId)
@@ -307,11 +307,11 @@ class ProductAdminTest {
         byte[] text = "<svg xmlns='http://www.w3.org/2000/svg'></svg> not really a photo".getBytes(StandardCharsets.UTF_8);
         admin.perform(multipart("/api/v1/admin/colourways/" + colour + "/images")
                         .file(new MockMultipartFile("file", "shoe.jpg", "image/jpeg", text)))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("IMAGE_REJECTED"));
         admin.perform(multipart("/api/v1/admin/colourways/" + colour + "/images")
                         .file(new MockMultipartFile("file", "small.png", "image/png", TestImages.png(600, 600, Color.RED))))
-                .andExpect(status().isUnprocessableEntity())
+                .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("1000")));
         assertThat(jdbc.sql("SELECT count(*) FROM product_image WHERE colourway_id = :c").param("c", colour)
                 .query(Long.class).single()).isZero();
@@ -354,7 +354,7 @@ class ProductAdminTest {
         p = upload(colour, TestImages.png(1300, 1300, Color.CYAN), "back.png");
         JsonNode primary = p.at("/colourways/0/images/0");
         JsonNode back = p.at("/colourways/0/images/1");
-        assertThat(back.get("type").asText()).isEqualTo("GALLERY");
+        assertThat(back.get("type").asString()).isEqualTo("GALLERY");
         assertThat(back.get("primary").asBoolean()).isFalse();
 
         // The primary image of a live product cannot be deleted until another is chosen.
@@ -368,10 +368,10 @@ class ProductAdminTest {
         JsonNode replaced = p.at("/colourways/0/images/0");
         assertThat(replaced.get("id").asLong()).isNotEqualTo(primary.get("id").asLong());
         assertThat(replaced.get("position").asInt()).isEqualTo(primary.get("position").asInt());
-        assertThat(replaced.get("type").asText()).isEqualTo("MAIN");
-        assertThat(replaced.get("altText").asText()).isEqualTo(primary.get("altText").asText());
+        assertThat(replaced.get("type").asString()).isEqualTo("MAIN");
+        assertThat(replaced.get("altText").asString()).isEqualTo(primary.get("altText").asString());
         assertThat(replaced.get("primary").asBoolean()).isTrue();
-        assertThat(replaced.get("format").asText()).isEqualTo("jpeg");
+        assertThat(replaced.get("format").asString()).isEqualTo("jpeg");
         assertThat(p.at("/colourways/0/images")).hasSize(2);
 
         // Reorder: the gallery image first.
@@ -468,7 +468,7 @@ class ProductAdminTest {
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertThat(exported).startsWith("﻿product_slug,product_name");
         assertThat(exported).contains("\"'=HYPERLINK(\"\"x\"\")\"");
-        assertThat(exported).contains(p.at("/colourways/0/styleCode").asText() + "-9_5");
+        assertThat(exported).contains(p.at("/colourways/0/styleCode").asString() + "-9_5");
 
         String style = unique("CSV").toUpperCase();
         String slug = unique("csv-shoe");
@@ -485,7 +485,7 @@ class ProductAdminTest {
                 .andExpect(status().isOk()));
         assertThat(result.get("applied").asBoolean()).isFalse();
         List<String> problems = new ArrayList<>();
-        result.get("errors").forEach(e -> problems.add(e.get("line").asInt() + ":" + e.get("column").asText()));
+        result.get("errors").forEach(e -> problems.add(e.get("line").asInt() + ":" + e.get("column").asString()));
         assertThat(problems).contains("2:brand_slug", "3:sale_price", "4:size");
         assertThat(jdbc.sql("SELECT count(*) FROM product WHERE slug = :s").param("s", slug).query(Long.class).single()).isZero();
 
@@ -530,7 +530,7 @@ class ProductAdminTest {
         JsonNode directory = read(mvc.perform(get("/api/v1/brands")).andExpect(status().isOk()));
         boolean found = false;
         for (JsonNode entry : directory.get("brands")) {
-            if (entry.get("slug").asText().equals(brandSlug)) {
+            if (entry.get("slug").asString().equals(brandSlug)) {
                 found = entry.hasNonNull("logoUrl");
             }
         }

@@ -30,16 +30,19 @@ spring:
   session:
     # Normal sessions; "Keep me signed in" sessions use app.auth.remember-me instead.
     timeout: 2h
-    redis:
-      namespace: bs:session
-      # The principal index lets a password change end the user's other sessions.
-      repository-type: indexed
+    data:
+      redis:
+        namespace: bs:session
+        # The principal index lets a password change end the user's other sessions.
+        repository-type: indexed
   cache:
     type: redis
   jackson:
+    # Dates are ISO text: the default since Jackson 3.
     time-zone: UTC
-    serialization:
-      write-dates-as-timestamps: false
+    deserialization:
+      # A yes/no or number left out of a request counts as no or 0, as before Jackson 3 (D131).
+      fail-on-null-for-primitives: false
     default-property-inclusion: non_absent
   mvc:
     problemdetails:
@@ -60,17 +63,13 @@ server:
   # Tomcat's RemoteIpValve: X-Forwarded-For counts only when it comes from a private-network proxy (nginx), read
   # from the right, so visitors cannot pick their own address to dodge rate limits. Phase 17: list the load
   # balancer in server.tomcat.remoteip.internal-proxies if it is not on a private network.
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server
   error:
     include-stacktrace: never
     include-message: never
-  servlet:
-    session:
-      cookie:
-        name: BSSESSION
-        http-only: true
-        secure: ${app.cookies.secure}
-        same-site: lax
 
 app:
   # Stripe test-mode keys, from the environment only (never committed).

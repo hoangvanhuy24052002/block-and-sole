@@ -13,8 +13,6 @@ import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderService;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.payment.PaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -26,6 +24,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Checkout end to end against PostgreSQL, with the test-only payment provider. */
 @IntegrationTest
@@ -120,9 +120,9 @@ class CheckoutTest {
         String key = UUID.randomUUID().toString();
         JsonNode first = body(start(guest, key, ONTARIO).andExpect(status().isOk()));
         JsonNode second = body(start(guest, key, ONTARIO).andExpect(status().isOk()));
-        String number = first.get("orderNumber").asText();
-        assertThat(second.get("orderNumber").asText()).isEqualTo(number);
-        assertThat(first.get("clientSecret").asText()).isEqualTo("pi_" + number + "_secret");
+        String number = first.get("orderNumber").asString();
+        assertThat(second.get("orderNumber").asString()).isEqualTo(number);
+        assertThat(first.get("clientSecret").asString()).isEqualTo("pi_" + number + "_secret");
         assertThat(first.get("total").decimalValue()).isEqualByComparingTo("132.20");
         assertThat(provider.starts.get()).isEqualTo(1);
         assertThat(jdbc.sql("SELECT count(*) FROM customer_order WHERE email = 'guest@example.com' AND order_number = :n")
@@ -142,7 +142,7 @@ class CheckoutTest {
         String sku = shoe("80.00", 5);
         Browser guest = guestWith(sku);
         String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isOk()))
-                .get("orderNumber").asText();
+                .get("orderNumber").asString();
         String ref = "pi_" + number;
 
         webhook("evt_forged_" + number, "payment_intent.succeeded", ref, "nope").andExpect(status().isBadRequest());
@@ -176,7 +176,7 @@ class CheckoutTest {
     @Test
     void theServerSideCheckConfirmsWhenTheProviderSaysPaid() throws Exception {
         Browser guest = guestWith(shoe("80.00", 5));
-        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asText();
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
         provider.states.put("pi_" + number, new PaymentProvider.Status("SUCCEEDED", new BigDecimal("101.69")));
         guest.perform(post("/api/v1/checkout/" + number + "/confirm")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"))
@@ -188,7 +188,7 @@ class CheckoutTest {
     void anUnpaidOrderExpiresAndALatePaymentHoldsTheStockAgain() throws Exception {
         String sku = shoe("80.00", 5);
         Browser guest = guestWith(sku);
-        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asText();
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
         jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '1 minute' WHERE order_number = :n")
                 .param("n", number).update();
         orders.expireDue();
@@ -208,7 +208,7 @@ class CheckoutTest {
     void aLatePaymentForStockThatIsGoneIsRefundedAutomatically() throws Exception {
         String sku = shoe("80.00", 1);
         Browser guest = guestWith(sku);
-        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asText();
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
         jdbc.sql("UPDATE customer_order SET expires_at = now() - INTERVAL '1 minute' WHERE order_number = :n")
                 .param("n", number).update();
         orders.expireDue();

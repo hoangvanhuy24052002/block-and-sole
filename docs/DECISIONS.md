@@ -3,7 +3,7 @@
 Each entry: the choice, why, and what would change it. Newest last.
 
 ## D1. Spring Boot 3.5.16 now; Spring Boot 4 decision before launch
-Spec requires Boot 3.5.x at its latest patch (3.5.16 on Maven Central, December 2026). Free OSS support for 3.5 ended 2026-06-30. The version is set once (`backend/pom.xml` parent), deprecated APIs are avoided, and springdoc 2.10.2 is the release built against Boot 3.5.16. **Launch checklist item:** upgrade to Boot 4 (and springdoc 3.x) or buy commercial support.
+Spec requires Boot 3.5.x at its latest patch (3.5.16 on Maven Central, December 2026). Free OSS support for 3.5 ended 2026-06-30. The version is set once (`backend/pom.xml` parent), deprecated APIs are avoided, and springdoc 2.10.2 is the release built against Boot 3.5.16. **Replaced by D131:** upgraded to Boot 4.2.1 in Phase 17a.
 
 ## D2. Newer frontend majors than most examples online
 `npm install` resolved React 19.3, React Router 8, Vite 8, TypeScript 6, Vitest 5, Zod 4, i18next 27. Code follows these versions' own docs and changelogs (for example, React Router 8 removed `react-router-dom`). Node 26 LTS is required locally and in CI.
@@ -587,3 +587,28 @@ Store locator, support tickets, in-app notifications and notification preference
 - First load: `public/early.js` (outside the bundle, `async`) asks for the one answer the page's main content waits for (home content, the category's first page or the product) as soon as the page arrives; `api()` uses it once. Only one request, because a browser opens at most six connections per site over HTTP/1.1 and more would hold up the app's code. The product and bag pages are in the first download (D121). Preloading the fonts was tried and made things slower on slow 4G (fonts compete with the code), so it was left out.
 - nginx compresses code, styles and API answers (about a third of the size). A Redis outage now costs one 2 s timeout, then caches and rate limits skip Redis for 30 s (`RedisBreaker`) instead of waiting on every call.
 - Not done, for Phase 17 or later: HTTP/2 and Brotli at the load balancer, and server rendering if first-visit LCP on slow phones must reach 2.5 s (see PROGRESS for the numbers).
+
+## D126. Hosting: one server in Montreal (Phase 17)
+- Owner's choice: one AWS Lightsail server in Montreal running Docker Compose. Compared with DigitalOcean Toronto (blocks the usual mail ports) and a managed platform (less upkeep, higher cost, and uploads would have to move off local disk). One server means a short outage when it restarts or fails; D129 covers the data.
+
+## D127. HTTPS: Caddy in front of nginx (Phase 17)
+- Owner's choice: Caddy gets and renews the certificates and speaks HTTP/2; nginx stays behind it for the page tags (D123) and serves Brotli files made at build time. Compared with nginx alone, which would need certificate renewal looked after separately.
+
+## D128. Email: Amazon SES in Montreal (Phase 17)
+- Owner's choice, over Postmark (simpler set-up, higher price). AWS has to approve the account before it can email real customers.
+
+## D129. Backups: hourly, encrypted, away from the server (Phase 17)
+- Owner's choice: database and uploaded files every hour to a separate S3 bucket in Montreal; 24 hourly, 30 daily and 3 monthly copies. Compared with nightly (up to a day of orders lost) and server snapshots only (lost with the account). A deleted account's data can stay in backups for up to about three months: the privacy page should say so.
+
+## D130. Releases: images built by GitHub (Phase 17)
+- Owner's choice: GitHub Actions builds versioned private images and the server pulls them; rolling back means starting the previous version. Database migrations only go forward, so each one must keep working with the previous version of the app, or a backup is restored.
+
+## D131. Spring Boot 4.2.1 before launch (Phase 17a)
+- Owner's choice, replacing D1. Free support for 3.5 ended on 2026-06-30 and for 4.0 ends on 2026-12-31; 4.1 runs to 2027-07-31 and 4.2 to 2027-12-31. springdoc 3.3.0 is built against Boot 4.2, so 4.1 is not needed as a fallback. Compared with upgrading after launch (opening on unpatched software) and paid 3.5 support.
+- What the upgrade changed on purpose or had to put back:
+  - **Cached pages:** cache writes and clears are now allowed to happen "later" by default. Our test saw an old value straight after a change, so a new price could have shown late. The cache is set to write immediately, as before.
+  - **Session cookie:** defined in code. The settings in `application.yml` are ignored outside Spring Boot's own web server, which gave a cookie that scripts could read in tests. The real server was not affected.
+  - **Requests:** a yes/no or number left out still counts as no or 0 (`fail-on-null-for-primitives: false`).
+  - **Errors:** `instance` (the request path, documented in api.md) is filled by `ProblemInstanceAdvice`; Spring stopped doing it.
+- Accepted differences: a request with extra text after its JSON is refused (400); error fields come in another order; answers have no `Vary: Origin` header while no other site is allowed; the text `title` of 422 and 413 errors follows the current HTTP names. Clients use `code`.
+- Sessions made by 3.5 still work, so the upgrade signs nobody out.

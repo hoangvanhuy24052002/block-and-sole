@@ -1,8 +1,6 @@
 package com.blockandsole.seo;
 
 import com.blockandsole.shared.i18n.Lang;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.http.CacheControl;
@@ -13,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.HtmlUtils;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Page tags for crawlers (D115). nginx puts {@code /head} into every page it serves (a server-side include in
@@ -37,7 +36,7 @@ class SeoController {
 
     /** The head tags for one address, as HTML. */
     @GetMapping("/head")
-    ResponseEntity<String> head(@RequestParam(defaultValue = "/") String path) throws JsonProcessingException {
+    ResponseEntity<String> head(@RequestParam(defaultValue = "/") String path) {
         return ResponseEntity.ok().contentType(HTML).cacheControl(CacheControl.noStore()).body(render(seo.head(path)));
     }
 
@@ -84,7 +83,7 @@ class SeoController {
                 .body(txt.toString());
     }
 
-    String render(SeoService.Head h) throws JsonProcessingException {
+    String render(SeoService.Head h) {
         Lang l = h.lang();
         String title = h.title() == null ? BRAND : h.title() + " | " + BRAND;
         StringBuilder out = new StringBuilder();

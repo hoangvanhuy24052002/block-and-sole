@@ -1,7 +1,5 @@
 package com.blockandsole.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stripe.StripeClient;
 import com.stripe.exception.InvalidRequestException;
 import com.stripe.exception.SignatureVerificationException;
@@ -11,11 +9,13 @@ import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
 import com.stripe.param.PaymentIntentCreateParams;
 import com.stripe.param.RefundCreateParams;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Stripe in test mode for development (spec section 3). Uses PaymentIntents with the Payment Element,
@@ -124,15 +124,15 @@ class StripePaymentProvider implements PaymentProvider {
         try {
             Webhook.constructEvent(payload, signatureHeader, webhookSecret);
             JsonNode root = json.readTree(payload);
-            String type = switch (root.path("type").asText()) {
+            String type = switch (root.path("type").asString()) {
                 case "payment_intent.succeeded" -> "PAYMENT_SUCCEEDED";
                 case "payment_intent.payment_failed" -> "PAYMENT_FAILED";
                 default -> "OTHER";
             };
-            return new Event(root.path("id").asText(), type, root.path("data").path("object").path("id").asText(null));
+            return new Event(root.path("id").asString(), type, root.path("data").path("object").path("id").asString(null));
         } catch (SignatureVerificationException e) {
             throw new InvalidWebhookException("Webhook signature does not match");
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new InvalidWebhookException("Webhook body is not JSON");
         }
     }

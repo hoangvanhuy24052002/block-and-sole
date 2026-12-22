@@ -16,8 +16,6 @@ import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.TestImages;
 import com.blockandsole.auth.AuthTestSupport;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +28,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Homepage sections, campaign photos, FAQ, footer links and policy pages (Phase 10a). */
 @IntegrationTest
@@ -85,7 +85,7 @@ class ContentAdminTest {
         long rail = 0;
         long railVersion = 0;
         for (JsonNode s : list) {
-            if (s.get("type").asText().equals("TRENDING")) {
+            if (s.get("type").asString().equals("TRENDING")) {
                 rail = s.get("id").asLong();
                 railVersion = s.get("version").asLong();
                 assertThat(s.get("deletable").asBoolean()).isFalse();
@@ -150,7 +150,7 @@ class ContentAdminTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[*].field", hasItem("licence")));
         MockMultipartFile text = new MockMultipartFile("file", "fake.png", "image/png", "not an image".getBytes());
         admin.perform(multipart("/api/v1/admin/content/media").file(text).param("alt", "x").param("source", "Own")
-                .param("licence", "Own work")).andExpect(status().isUnprocessableEntity());
+                .param("licence", "Own work")).andExpect(status().isUnprocessableContent());
         JsonNode photo = read(admin.perform(multipart("/api/v1/admin/content/media").file(file).param("alt", "A runner")
                         .param("source", "Staff photo").param("licence", "Owned by Block & Sole"))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.width").value(1200)));
@@ -186,7 +186,7 @@ class ContentAdminTest {
         List<Long> sizing = new ArrayList<>();
         sizing.add(id);
         read(admin.perform(get("/api/v1/admin/content/faq"))).forEach(f -> {
-            if (f.get("topic").asText().equals("SIZING") && f.get("id").asLong() != id) {
+            if (f.get("topic").asString().equals("SIZING") && f.get("id").asLong() != id) {
                 sizing.add(f.get("id").asLong());
             }
         });
@@ -221,13 +221,13 @@ class ContentAdminTest {
         JsonNode pages = read(admin.perform(get("/api/v1/admin/pages")).andExpect(status().isOk()));
         JsonNode terms = null;
         for (JsonNode p : pages) {
-            if (p.get("slug").asText().equals("terms")) {
+            if (p.get("slug").asString().equals("terms")) {
                 terms = p;
             }
         }
         assertThat(terms).isNotNull();
-        String body = terms.get("body").asText();
-        String title = terms.get("title").asText();
+        String body = terms.get("body").asString();
+        String title = terms.get("title").asString();
         long version = terms.get("version").asLong();
         send(put("/api/v1/admin/pages/terms"), json.writeValueAsString(java.util.Map.of("title", title,
                 "body", body + "\n\n## Contact\nEmail us.", "legalReviewed", true, "version", version)))

@@ -6,8 +6,8 @@ Read `BLOCK_AND_SOLE_PROMPT.md` (the full spec) first. Status lives in `docs/PRO
 
 | Layer | Choice (pinned in one place) |
 |---|---|
-| Backend | Java 21, Spring Boot **3.5.16** (`backend/pom.xml` parent), Maven wrapper 3.9.11 |
-| API docs | springdoc-openapi 2.10.2 (built against Boot 3.5.16) |
+| Backend | Java 21, Spring Boot **4.2.1** (`backend/pom.xml` parent), JSON with Jackson 3 (`tools.jackson`; only the annotations stay in `com.fasterxml.jackson.annotation`), Maven wrapper 3.9.11 |
+| API docs | springdoc-openapi 3.3.0 (built against Boot 4.2) |
 | Database | PostgreSQL 17, Flyway, `ddl-auto=validate` |
 | Cache / sessions | Redis 8: Spring Session + Spring Cache |
 | Mail (local) | Mailpit (SMTP :1025, inbox http://localhost:8025) |
@@ -41,10 +41,12 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Controllers are thin. Services own rules and `@Transactional` boundaries. Features call other features' **services**, never their repositories.
 - Entities and repositories are package-private. DTOs are Java records. Never return an entity.
 - REST under `/api/v1`. Successful responses return the resource directly. Lists are paginated with a maximum page size.
-- Errors: throw `ApiException(ErrorCode, message)`. `GlobalExceptionHandler` returns RFC 9457 Problem Details with `code`, `requestId` and `errors[]`. Add new codes to `ErrorCode`; never rename one.
+- Errors: throw `ApiException(ErrorCode, message)`. `GlobalExceptionHandler` returns RFC 9457 Problem Details with `code`, `requestId` and `errors[]`; `ProblemInstanceAdvice` adds `instance`. Add new codes to `ErrorCode`; never rename one.
+- The session cookie is defined in `SecurityConfig.sessionCookie`, not in `application.yml` (Spring Boot ignores the settings there outside its own web server, D131).
+- Bad JSON throws `JacksonException`, which is unchecked and is not an `IOException`: catch it by name.
 - Security is closed by default: a new endpoint is unreachable until `SecurityConfig` (or method security) opens it. Check permissions, not roles.
 - Money is `BigDecimal` / `NUMERIC(12,2)`. Time is `Instant` / `TIMESTAMPTZ`, UTC. Inject `java.time.Clock`; never call `Instant.now()` in business logic.
-- Every cache name goes in `CacheNames` and gets a `CacheDefinition(name, ttl, type)` bean next to the code that uses it. Caches are transaction-aware (evict after commit). Redis failures fall through to PostgreSQL.
+- Every cache name goes in `CacheNames` and gets a `CacheDefinition(name, ttl, type)` bean next to the code that uses it. Caches are transaction-aware (evict after commit) and write immediately (`immediateWrites`, D131): do not build another `RedisCacheWriter` without it. Redis failures fall through to PostgreSQL.
 - Migrations: `V<n>__<what>.sql`. Never edit an applied migration. Add tables in the phase that needs them. Constraints (FK, unique, check) live in the schema.
 - Do not call Stripe or send email inside a DB transaction. Email: `OutboxService.enqueueEmail` inside the transaction (needs one); `OutboxSender` delivers it.
 - The signed-in user: `CurrentUser.id()`. Guard controllers with `@PreAuthorize("hasAuthority('<permission>')")`; permission codes are in `V4__accounts.sql`. Look up owned rows by id **and** user id so another user's id is a 404.

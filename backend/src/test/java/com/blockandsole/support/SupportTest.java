@@ -14,8 +14,6 @@ import com.blockandsole.Browser;
 import com.blockandsole.IntegrationTest;
 import com.blockandsole.TestImages;
 import com.blockandsole.auth.AuthTestSupport;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -27,6 +25,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /** Support tickets (Phase 14, D94–D98): ownership, guest links, private attachments, staff replies and notes. */
 @IntegrationTest
@@ -69,7 +69,7 @@ class SupportTest {
         for (MockMultipartFile f : files) {
             req.file(f);
         }
-        return read(b.perform(req).andExpect(status().isCreated())).get("number").asText();
+        return read(b.perform(req).andExpect(status().isCreated())).get("number").asString();
     }
 
     @Test
@@ -83,7 +83,7 @@ class SupportTest {
                 .query(String.class).single()).as("payment starts high").isEqualTo("HIGH");
 
         JsonNode mine = read(alice.perform(get("/api/v1/account/support/tickets/" + number)).andExpect(status().isOk()));
-        assertThat(mine.get("status").asText()).isEqualTo("OPEN");
+        assertThat(mine.get("status").asString()).isEqualTo("OPEN");
         assertThat(mine.has("priority")).isFalse();
         long attachment = mine.get("messages").get(0).get("attachments").get(0).get("id").asLong();
         alice.perform(get("/api/v1/account/support/tickets/" + number + "/attachments/" + attachment))
@@ -96,7 +96,7 @@ class SupportTest {
         // Staff: inbox, internal note, reply, resolve.
         Browser agent = staff("STAFF");
         JsonNode inbox = read(agent.perform(get("/api/v1/admin/support/tickets").param("q", number)).andExpect(status().isOk()));
-        assertThat(inbox.get("items").get(0).get("priority").asText()).isEqualTo("HIGH");
+        assertThat(inbox.get("items").get(0).get("priority").asString()).isEqualTo("HIGH");
         agent.perform(multipart("/api/v1/admin/support/tickets/" + number + "/messages")
                         .file(data("{\"message\":\"Checked the order: card was charged twice.\",\"internal\":true}")))
                 .andExpect(status().isOk());
@@ -112,7 +112,7 @@ class SupportTest {
         JsonNode after = read(alice.perform(get("/api/v1/account/support/tickets/" + number)));
         assertThat(after.get("messages")).hasSize(2);
         assertThat(after.toString()).doesNotContain("charged twice");
-        assertThat(read(alice.perform(get("/api/v1/account/notifications"))).get("items").get(0).get("title").asText())
+        assertThat(read(alice.perform(get("/api/v1/account/notifications"))).get("items").get(0).get("title").asString())
                 .isEqualTo("New reply on " + number);
 
         // Customer reply → waiting on us; resolve → email; a reply reopens it.
@@ -131,9 +131,9 @@ class SupportTest {
 
         // History and audit.
         JsonNode staffView = read(agent.perform(get("/api/v1/admin/support/tickets/" + number)));
-        assertThat(staffView.get("history").findValuesAsText("event"))
+        assertThat(staffView.get("history").findValuesAsString("event"))
                 .contains("OPENED", "NOTE", "STAFF_REPLY", "CUSTOMER_REPLY", "STATUS", "PRIORITY");
-        assertThat(staffView.get("messages").findValuesAsText("message")).contains("Checked the order: card was charged twice.");
+        assertThat(staffView.get("messages").findValuesAsString("message")).contains("Checked the order: card was charged twice.");
         assertThat(jdbc.sql("SELECT action FROM audit_log WHERE entity_type = 'support_ticket' AND entity_id = :n")
                 .param("n", number).query(String.class).list()).contains("support.note", "support.reply", "support.update");
         try {
@@ -170,13 +170,13 @@ class SupportTest {
         byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes(StandardCharsets.UTF_8);
         alice.perform(multipart("/api/v1/account/support/tickets").file(data(TICKET.formatted("OTHER")))
                         .file(new MockMultipartFile("files", "photo.png", "image/png", svg)))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("IMAGE_REJECTED"));
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("IMAGE_REJECTED"));
         alice.perform(multipart("/api/v1/account/support/tickets").file(data(TICKET.formatted("OTHER")))
                         .file(png()).file(png()).file(png()).file(png()))
                 .andExpect(status().isBadRequest());
         alice.perform(multipart("/api/v1/account/support/tickets").file(data(TICKET.formatted("OTHER")))
                         .file(new MockMultipartFile("files", "big.png", "image/png", new byte[5 * 1024 * 1024 + 1])))
-                .andExpect(status().isPayloadTooLarge());
+                .andExpect(status().isContentTooLarge());
         alice.perform(multipart("/api/v1/account/support/tickets")
                         .file(data("{\"category\":\"OTHER\",\"subject\":\"<b>hi</b>\",\"message\":\"x\"}")))
                 .andExpect(status().isBadRequest());
@@ -195,7 +195,7 @@ class SupportTest {
                         {"name":"Sam Guest","email":"%s","category":"SHIPPING","subject":"Where is my parcel?",
                          "message":"It has not arrived."}""".formatted(email))).file(png()))
                 .andExpect(status().isCreated()));
-        String number = result.get("number").asText();
+        String number = result.get("number").asString();
         assertThat(result.get("account").asBoolean()).isFalse();
         String token = AuthTestSupport.tokenFromLatestEmail(jdbc, email, "We've received your message");
         assertThat(jdbc.sql("SELECT count(*) FROM support_link WHERE token_hash = :t").param("t", token)
@@ -203,7 +203,7 @@ class SupportTest {
 
         JsonNode ticket = read(guest.perform(post("/api/v1/support/guest/ticket").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk()));
-        assertThat(ticket.get("number").asText()).isEqualTo(number);
+        assertThat(ticket.get("number").asString()).isEqualTo(number);
         long attachment = ticket.get("messages").get(0).get("attachments").get(0).get("id").asLong();
         guest.perform(post("/api/v1/support/guest/attachments/" + attachment).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token + "\"}")).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
@@ -243,7 +243,7 @@ class SupportTest {
         JsonNode result = read(alice.perform(multipart("/api/v1/support/contact").file(data(TICKET.formatted("ACCOUNT"))))
                 .andExpect(status().isCreated()));
         assertThat(result.get("account").asBoolean()).isTrue();
-        alice.perform(get("/api/v1/account/support/tickets/" + result.get("number").asText())).andExpect(status().isOk());
+        alice.perform(get("/api/v1/account/support/tickets/" + result.get("number").asString())).andExpect(status().isOk());
         // An order number that is not theirs is refused on the field.
         alice.perform(multipart("/api/v1/support/contact").file(data("""
                         {"category":"ORDER","subject":"x","message":"y","orderNumber":"BS-ZZZZZZZZ"}""")))
@@ -271,7 +271,7 @@ class SupportTest {
                 .param("n", number).update();
         assertThat(support.autoClose(SupportJob.AUTO_CLOSE_DAYS)).isGreaterThanOrEqualTo(1);
         JsonNode t = read(alice.perform(get("/api/v1/account/support/tickets/" + number)));
-        assertThat(t.get("status").asText()).isEqualTo("CLOSED");
+        assertThat(t.get("status").asString()).isEqualTo("CLOSED");
         assertThat(t.get("canReply").asBoolean()).isFalse();
         List<String> events = jdbc.sql("""
                         SELECT e.event FROM support_event e JOIN support_ticket t ON t.id = e.ticket_id

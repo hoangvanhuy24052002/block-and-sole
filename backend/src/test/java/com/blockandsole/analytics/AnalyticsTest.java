@@ -13,8 +13,6 @@ import com.blockandsole.auth.AuthTestSupport;
 import com.blockandsole.catalog.CatalogueFixtures;
 import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.payment.FakePaymentProvider;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -27,6 +25,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Dashboard and reports (Phase 10b). The test database is shared with other tests, so each check compares the
@@ -60,7 +60,7 @@ class AnalyticsTest {
 
     private static BigDecimal kpi(JsonNode d, String row, String key) {
         for (JsonNode k : d.get(row)) {
-            if (k.get("key").asText().equals(key)) {
+            if (k.get("key").asString().equals(key)) {
                 return k.get("value").decimalValue();
             }
         }
@@ -88,8 +88,8 @@ class AnalyticsTest {
         assertThat(kpi(after, "sales", "newCustomers").subtract(kpi(before, "sales", "newCustomers"))).isEqualByComparingTo("1");
         assertThat(kpi(after, "work", "toFulfil").subtract(kpi(before, "work", "toFulfil"))).isEqualByComparingTo("2");
         assertThat(after.get("work").get(0).has("previous")).isFalse();
-        assertThat(after.get("range").get("previousTo").asText()).isEqualTo(LocalDate.parse(today).minusDays(1).toString());
-        assertThat(after.get("chart").get("bucket").asText()).isEqualTo("DAY");
+        assertThat(after.get("range").get("previousTo").asString()).isEqualTo(LocalDate.parse(today).minusDays(1).toString());
+        assertThat(after.get("chart").get("bucket").asString()).isEqualTo("DAY");
         assertThat(after.get("chart").get("points")).hasSize(1);
         assertThat(after.get("topProducts").toString()).contains("Order Runner");
 
@@ -105,7 +105,7 @@ class AnalyticsTest {
         JsonNode sales = report("sales");
         assertThat(sales.get("rows")).hasSize(1);
         JsonNode row = sales.get("rows").get(0);
-        assertThat(row.get("period").asText()).isEqualTo(today);
+        assertThat(row.get("period").asString()).isEqualTo(today);
         assertThat(row.get("net").decimalValue()).isEqualByComparingTo(
                 row.get("gross").decimalValue().subtract(row.get("discounts").decimalValue()).subtract(row.get("refunds").decimalValue()));
         assertThat(report("refunds").toString()).contains("Goodwill");

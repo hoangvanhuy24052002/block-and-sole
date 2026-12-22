@@ -1,7 +1,5 @@
 package com.blockandsole.payment;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -10,6 +8,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Test-only payment provider (spec section 11 allows a fake only in automated tests). Webhooks are
@@ -94,12 +94,12 @@ public class FakePaymentProvider implements PaymentProvider {
         }
         try {
             JsonNode root = json.readTree(payload);
-            String type = switch (root.path("type").asText()) {
+            String type = switch (root.path("type").asString()) {
                 case "payment_intent.succeeded" -> "PAYMENT_SUCCEEDED";
                 case "payment_intent.payment_failed" -> "PAYMENT_FAILED";
                 default -> "OTHER";
             };
-            return new Event(root.path("id").asText(), type, root.path("data").path("object").path("id").asText());
+            return new Event(root.path("id").asString(), type, root.path("data").path("object").path("id").asString());
         } catch (Exception e) {
             throw new InvalidWebhookException("not json");
         }

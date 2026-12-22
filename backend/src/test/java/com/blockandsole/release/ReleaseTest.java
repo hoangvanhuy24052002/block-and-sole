@@ -16,8 +16,6 @@ import com.blockandsole.order.OrderTestSupport;
 import com.blockandsole.order.OrderTestSupport.Shoe;
 import com.blockandsole.payment.FakePaymentProvider;
 import com.blockandsole.rewards.RewardsService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -35,6 +33,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Releases (Phase 13a, D81–D86): sales open on the server clock in the bag, checkout and order placing; members
@@ -127,26 +127,26 @@ class ReleaseTest {
         Browser admin = admin();
         JsonNode r = release(admin, shoe, 60, 2, false, 0);
         long id = r.get("id").asLong();
-        assertThat(r.get("status").asText()).isEqualTo("UPCOMING");
+        assertThat(r.get("status").asString()).isEqualTo("UPCOMING");
 
         Browser guest = new Browser(mvc);
         JsonNode refused = add(guest, shoe.sku(), 1, 409);
-        assertThat(refused.get("code").asText()).isEqualTo("RELEASE_CLOSED");
-        assertThat(refused.get("detail").asText()).startsWith("This release opens ");
+        assertThat(refused.get("code").asString()).isEqualTo("RELEASE_CLOSED");
+        assertThat(refused.get("detail").asString()).startsWith("This release opens ");
         JsonNode panel = colourRelease(guest, shoe);
-        assertThat(panel.get("status").asText()).isEqualTo("UPCOMING");
+        assertThat(panel.get("status").asString()).isEqualTo("UPCOMING");
         assertThat(panel.get("canBuy").asBoolean()).isFalse();
-        assertThat(panel.get("reason").asText()).isEqualTo("NOT_OPEN");
+        assertThat(panel.get("reason").asString()).isEqualTo("NOT_OPEN");
 
         // The clock passes the release time: the same request goes through.
         moveTo(id, Instant.now().minusSeconds(5));
         add(guest, shoe.sku(), 1, 200);
-        assertThat(colourRelease(guest, shoe).get("status").asText()).isEqualTo("AVAILABLE");
+        assertThat(colourRelease(guest, shoe).get("status").asString()).isEqualTo("AVAILABLE");
 
         // Put back in the future while it sits in the bag: the bag stops checkout and placing refuses it.
         moveTo(id, Instant.now().plus(1, ChronoUnit.HOURS));
         JsonNode bag = read(guest, "/api/v1/cart");
-        assertThat(bag.at("/items/0/state").asText()).isEqualTo("NOT_RELEASED");
+        assertThat(bag.at("/items/0/state").asString()).isEqualTo("NOT_RELEASED");
         assertThat(bag.get("readyForCheckout").asBoolean()).isFalse();
         checkout(guest, OrderTestSupport.ONTARIO.formatted(newEmail()), 409);
     }
@@ -159,7 +159,7 @@ class ReleaseTest {
         Browser admin = admin();
         long id = release(admin, shoe, 60, 1, false, 0).get("id").asLong();
         Browser guest = new Browser(mvc);
-        assertThat(add(guest, shoe.sku(), 1, 409).get("code").asText()).isEqualTo("RELEASE_CLOSED");
+        assertThat(add(guest, shoe.sku(), 1, 409).get("code").asString()).isEqualTo("RELEASE_CLOSED");
 
         moveTo(id, Instant.now().minusSeconds(1));
         add(guest, shoe.sku(), 1, 200);
@@ -175,22 +175,22 @@ class ReleaseTest {
         long id = release(admin, shoe, 60, 1, true, 0).get("id").asLong();
         moveTo(id, Instant.now().minusSeconds(5));
 
-        assertThat(add(new Browser(mvc), shoe.sku(), 1, 403).get("code").asText()).isEqualTo("MEMBERS_ONLY");
+        assertThat(add(new Browser(mvc), shoe.sku(), 1, 403).get("code").asString()).isEqualTo("MEMBERS_ONLY");
         Browser unconfirmed = new Browser(mvc);
         AuthTestSupport.signUp(unconfirmed, jdbc, newEmail());
-        assertThat(add(unconfirmed, shoe.sku(), 1, 403).get("code").asText()).isEqualTo("MEMBERS_ONLY");
+        assertThat(add(unconfirmed, shoe.sku(), 1, 403).get("code").asString()).isEqualTo("MEMBERS_ONLY");
 
         Browser first = new Browser(mvc);
         String firstEmail = newEmail();
         AuthTestSupport.signUpVerified(first, jdbc, firstEmail);
-        assertThat(add(first, shoe.sku(), 2, 409).get("code").asText()).isEqualTo("PURCHASE_LIMIT");
+        assertThat(add(first, shoe.sku(), 2, 409).get("code").asString()).isEqualTo("PURCHASE_LIMIT");
         add(first, shoe.sku(), 1, 200);
-        String number = checkout(first, SAME_ADDRESS.formatted(firstEmail, "88 Spadina Ave"), 200).get("orderNumber").asText();
+        String number = checkout(first, SAME_ADDRESS.formatted(firstEmail, "88 Spadina Ave"), 200).get("orderNumber").asString();
         pay(number);
         JsonNode again = add(first, shoe.sku(), 1, 409);
-        assertThat(again.get("code").asText()).isEqualTo("PURCHASE_LIMIT");
-        assertThat(again.get("detail").asText()).contains("you already have 1");
-        assertThat(colourRelease(first, shoe).get("reason").asText()).isEqualTo("OVER_LIMIT");
+        assertThat(again.get("code").asString()).isEqualTo("PURCHASE_LIMIT");
+        assertThat(again.get("detail").asString()).contains("you already have 1");
+        assertThat(colourRelease(first, shoe).get("reason").asString()).isEqualTo("OVER_LIMIT");
 
         // A second account shipping to the same street address is refused when the order is placed.
         Browser second = new Browser(mvc);
@@ -198,7 +198,7 @@ class ReleaseTest {
         AuthTestSupport.signUpVerified(second, jdbc, secondEmail);
         add(second, shoe.sku(), 1, 200);
         JsonNode sameAddress = checkout(second, SAME_ADDRESS.formatted(secondEmail, "88  spadina ave."), 409);
-        assertThat(sameAddress.get("code").asText()).isEqualTo("PURCHASE_LIMIT");
+        assertThat(sameAddress.get("code").asString()).isEqualTo("PURCHASE_LIMIT");
         assertThat(jdbc.sql("SELECT count(*) FROM customer_order WHERE email = :e").param("e", secondEmail)
                 .query(Integer.class).single()).as("nothing placed").isZero();
         // Another address is fine.
@@ -268,12 +268,12 @@ class ReleaseTest {
         JsonNode panel = colourRelease(elite, shoe);
         assertThat(panel.get("earlyAccess").asBoolean()).isTrue();
         assertThat(panel.get("canBuy").asBoolean()).isTrue();
-        assertThat(panel.get("status").asText()).as("everyone else still sees it upcoming").isEqualTo("UPCOMING");
+        assertThat(panel.get("status").asString()).as("everyone else still sees it upcoming").isEqualTo("UPCOMING");
         add(elite, shoe.sku(), 1, 200);
 
         Browser member = new Browser(mvc);
         AuthTestSupport.signUpVerified(member, jdbc, newEmail());
-        assertThat(add(member, shoe.sku(), 1, 409).get("code").asText()).isEqualTo("RELEASE_CLOSED");
+        assertThat(add(member, shoe.sku(), 1, 409).get("code").asString()).isEqualTo("RELEASE_CLOSED");
         assertThat(colourRelease(member, shoe).get("earlyAccess").asBoolean()).isFalse();
     }
 
@@ -294,7 +294,7 @@ class ReleaseTest {
         Browser guest = new Browser(mvc);
         add(guest, shoe.sku(), 1, 200);
         assertThat(send(guest, put("/api/v1/cart/coupon"), "{\"code\":\"%s\"}".formatted(plain), 422)
-                .get("code").asText()).isEqualTo("COUPON_REJECTED");
+                .get("code").asString()).isEqualTo("COUPON_REJECTED");
         JsonNode bag = send(guest, put("/api/v1/cart/coupon"), "{\"code\":\"%s\"}".formatted(withReleases), 200);
         assertThat(bag.get("discount").decimalValue()).isEqualByComparingTo("10.00");
     }
@@ -316,7 +316,7 @@ class ReleaseTest {
         assertThat(colourRelease(customer, shoe).get("reminderSet").asBoolean()).isTrue();
         JsonNode list = read(customer, "/api/v1/account/reminders");
         assertThat(list.get("items").size()).isEqualTo(1);
-        assertThat(list.at("/items/0/status").asText()).isEqualTo("UPCOMING");
+        assertThat(list.at("/items/0/status").asString()).isEqualTo("UPCOMING");
 
         alerts.sendDue();
         assertThat(AuthTestSupport.subjects(jdbc, email)).noneMatch(s -> s.startsWith("Out now"));
@@ -336,7 +336,7 @@ class ReleaseTest {
                 .param("c", code).query(String.class).single();
         send(customer, put("/api/v1/account/reminders/restock/" + shoe.sku()), null, 409);
         send(customer, put("/api/v1/account/reminders/restock/" + soldOut), null, 204);
-        assertThat(read(customer, "/api/v1/products/" + shoe.slug() + "/release").get("restockAlerts").get(0).asText())
+        assertThat(read(customer, "/api/v1/products/" + shoe.slug() + "/release").get("restockAlerts").get(0).asString())
                 .isEqualTo(soldOut);
         alerts.sendDue();
         assertThat(AuthTestSupport.subjects(jdbc, email)).noneMatch(s -> s.startsWith("Back in stock"));
@@ -358,7 +358,7 @@ class ReleaseTest {
         assertThat(r.get("effectiveEarlyMinutes").asInt()).as("from the setting").isEqualTo(30);
         assertThat(send(admin, post("/api/v1/admin/releases"), """
                 {"styleCode":"%s","releaseAt":"%s","purchaseLimit":1,"membersOnly":true}"""
-                .formatted(styleCode(shoe), Instant.now().plus(1, ChronoUnit.DAYS)), 400).at("/errors/0/code").asText())
+                .formatted(styleCode(shoe), Instant.now().plus(1, ChronoUnit.DAYS)), 400).at("/errors/0/code").asString())
                 .isEqualTo("TAKEN");
         assertThat(read(new Browser(mvc), "/api/v1/releases").get("items").toString()).contains(styleCode(shoe));
 
@@ -371,7 +371,7 @@ class ReleaseTest {
         int version = r.get("version").asInt();
         JsonNode delayed = send(admin, post("/api/v1/admin/releases/" + id + "/delay"),
                 "{\"note\":\"Shipping is late.\",\"version\":%d}".formatted(version), 200);
-        assertThat(delayed.get("status").asText()).isEqualTo("DELAYED");
+        assertThat(delayed.get("status").asString()).isEqualTo("DELAYED");
         assertThat(AuthTestSupport.subjects(jdbc, email)).anyMatch(s -> s.startsWith("Release delayed"));
         send(admin, put("/api/v1/admin/releases/" + id), """
                 {"releaseAt":"%s","purchaseLimit":2,"membersOnly":true,"version":%d}"""
@@ -379,16 +379,16 @@ class ReleaseTest {
         JsonNode rescheduled = send(admin, put("/api/v1/admin/releases/" + id), """
                 {"releaseAt":"%s","purchaseLimit":2,"membersOnly":true,"version":%d}"""
                 .formatted(Instant.now().plus(3, ChronoUnit.DAYS), delayed.get("version").asInt()), 200);
-        assertThat(rescheduled.get("state").asText()).isEqualTo("SCHEDULED");
+        assertThat(rescheduled.get("state").asString()).isEqualTo("SCHEDULED");
         assertThat(rescheduled.get("purchaseLimit").asInt()).isEqualTo(2);
         assertThat(AuthTestSupport.subjects(jdbc, email)).anyMatch(s -> s.startsWith("New release date"));
 
         JsonNode cancelled = send(admin, post("/api/v1/admin/releases/" + id + "/cancel"),
                 "{\"note\":\"The factory run was stopped.\",\"version\":%d}".formatted(rescheduled.get("version").asInt()), 200);
-        assertThat(cancelled.get("status").asText()).isEqualTo("CANCELLED");
+        assertThat(cancelled.get("status").asString()).isEqualTo("CANCELLED");
         assertThat(AuthTestSupport.subjects(jdbc, email)).anyMatch(s -> s.startsWith("Release cancelled"));
-        assertThat(colourRelease(customer, shoe).get("status").asText()).isEqualTo("CANCELLED");
-        assertThat(add(customer, shoe.sku(), 1, 409).get("code").asText()).isEqualTo("RELEASE_CLOSED");
+        assertThat(colourRelease(customer, shoe).get("status").asString()).isEqualTo("CANCELLED");
+        assertThat(add(customer, shoe.sku(), 1, 409).get("code").asString()).isEqualTo("RELEASE_CLOSED");
 
         List<String> actions = jdbc.sql("SELECT action FROM audit_log WHERE entity_type = 'release' AND entity_id = :id ORDER BY id")
                 .param("id", String.valueOf(id)).query(String.class).list();

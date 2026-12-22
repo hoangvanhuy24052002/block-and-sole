@@ -278,7 +278,19 @@ Legend: `[x]` done and verified · `[~]` partly done · `[ ]` not started.
 - [x] Tests: backend (3 new classes: security headers, session id and log masking; the Redis breaker; SEO tags, structured data, redirects, sitemap and robots); frontend unit 184 (security header parity, the head filler); Playwright 49 plus the speed run
 
 ## Launch
-- [ ] Phase 17: Production Dockerfiles, deployment guide, backup and restore, Spring Boot 4 upgrade decision, launch checklist
+Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production setup, 17c backups, guide and launch checklist.
+
+### Phase 17a: Spring Boot 4.2.1 ✅ (2026-12-21)
+- [x] Owner's choices for the whole phase: hosting, HTTPS, email, backups, releases, Spring Boot (D126–D131)
+- [x] Spring Boot 3.5.16 → 4.2.1, Jackson 2 → 3, springdoc 2.10.2 → 3.3.0, Testcontainers 1 → 2. No migration, no frontend change
+- [x] Compared with 3.5: 69 public and 16 signed-in answers saved before and after. Same content; the accepted differences are in D131. A 3.5 session still works on 4.2
+- [x] Put back after the upgrade changed it (D131): immediate cache clearing, the session cookie's protection outside the real server, `instance` in errors, missing yes/no values in requests
+- [x] New tests (7): visitors cannot choose their address (2) and the real server's cookie; sessions in Redis under our prefix; Stripe events with missing fields; cache changes visible at once; the path in errors
+- [x] Full run on the final code: backend `./mvnw verify` 318 tests; frontend typecheck, lint, 184 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide. (The browser tests ran just before a last clean-up of renamed constants and one demo-seeder error message; the backend tests ran after it.)
+- [ ] Containers (`docker compose --profile app build`) not rebuilt on 4.2.1 yet: it downloads the libraries again inside Docker (owner's yes needed)
+
+- [ ] Phase 17b: production images and compose file, Caddy, Amazon SES settings, first-administrator command, startup checks, Brotli and HTTP/2, library advisories, speed run
+- [ ] Phase 17c: backup and a restore actually run, `docs/deployment.md`, `docs/launch-checklist.md`, README
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
