@@ -189,3 +189,100 @@ Settled without asking (say so if wrong): the shop lives at `www.` and the bare 
 - `FirstAdministratorService` instead of changes to `StaffAdminService` and `AccountMailer`. A second address cancels the first invitation.
 - Added: `deploy/update.sh` (choice C's one command), `frontend/nginx-main.conf`, `precompress.ts` instead of `.mjs`, and `npm run rehearsal` (`e2e/rehearsal.spec.ts`), which walks through an empty shop's first day and which the restore test in 17c can reuse.
 - Found on the way: nginx refused uploads over 1 MB; a stranger could have stopped a restart by signing up with a demo-looking address (D132).
+
+---
+
+# 17c plan: backups, deployment guide, launch checklist
+
+**Status:** approved with the recommended choices A–D and built (2026-12-22). The owner stopped task 5 partway; task 7's full checks passed. What is left of task 5 is in docs/testing.md, part 2.
+
+**Goal:** the shop can be rebuilt on an empty server from its backups, proven by doing it, and the owner has one guide to run it and one list to open it.
+
+**Method:** done in this session on `main`, no commits until the owner says so. No real server or AWS account: those steps are the owner's and go on the checklist.
+
+## Found while planning
+- **A restored database repeats work.** Emails, refunds and campaigns that were waiting when the copy was made would go out again. Stripe ignores a repeated refund only for about a day. So a restore holds them until a person has compared the shop with Stripe.
+- **A practice restore could write to real customers.** The drill runs only in the rehearsal set-up, whose email goes to a local inbox and which has no Stripe keys.
+- **Bags, orders and accounts are in PostgreSQL; sign-ins are in Redis.** Redis is not backed up: after a restore everyone signs in again.
+- **Two secrets cannot be recovered from a backup:** the backup password (without it no copy can be read) and `MFA_ENCRYPTION_KEY` (without it staff set up two-step again). Both belong in the owner's password manager.
+- Someone who takes over the server could also delete its backups, unless S3 keeps deleted files for a while.
+
+## Choices for the owner
+| | Recommended | Other |
+|---|---|---|
+| **A. Protect backups from a hacked server** | S3 keeps deleted and overwritten files 30 more days, and the server's key cannot remove those | Delete at once: simpler, but whoever controls the server can erase every backup |
+| **B. Hear about a missed backup** | Healthchecks.io (free for this use): it emails the owner when the hourly signal stops, even if the whole server is down. It receives only the signal, no shop data | Nothing extra: the owner looks at the backup list weekly |
+| **C. Review findings that must be fixed before opening** | C1–C3 and the findings about payments, refunds, prices and stock (I1–I21); the rest soon after | Only C1–C3 |
+| **D. Privacy page** | Add a sentence in both languages: deleted data can stay in encrypted backups for up to about four months (3 monthly copies plus A). Still marked "needs legal review" | The owner writes it in Settings |
+
+Settled without asking (say so if wrong): a backup also runs before every update; a practice restore every three months; no copy outside AWS.
+
+## Constraints
+- D129 stands: hourly, encrypted before leaving the server, separate S3 bucket in Montreal, 24 hourly, 30 daily, 3 monthly.
+- One copy holds the database and both upload folders together. The database is copied first, so every file it mentions is in the same copy.
+- A failed or partial database copy never counts as a backup.
+- A restore refuses to overwrite a shop that has data unless told to in words, and keeps the old database until the new one works.
+- No password or key in a log, a command line, an image or the repository.
+- Only migration V25 (choice D). It must work with the previous version of the app (D130).
+
+## Task 1: Backup
+**Files:** create `deploy/backup.sh`, `deploy/block-and-sole-backup.service`, `deploy/block-and-sole-backup.timer`; change `compose.prod.yaml`, `deploy/env.example`
+
+- [ ] `backup` service in `compose.prod.yaml` behind a profile, so `up` does not start it: restic 0.20.0 pinned by digest, uploads mounted read-only, its own volume for the database copy, the `web` network only.
+- [ ] `backup.sh`: `pg_dump` in custom format to that volume, check it with `pg_restore --list`, one restic snapshot of all three, remove the local copy, apply 24/30/3, send the signal (choice B) only when everything worked. Never two at once.
+- [ ] Settings: `BACKUP_REPOSITORY`, `BACKUP_PASSWORD`, `BACKUP_AWS_ACCESS_KEY_ID`, `BACKUP_AWS_SECRET_ACCESS_KEY`, `BACKUP_PING_URL` (may be empty). Without the first four the script stops with a clear message; the shop itself still runs.
+- [ ] Timer: every hour, catches up after the server was off. Weekly: restic checks the stored data.
+
+## Task 2: Restore
+**Files:** create `deploy/restore.sh`
+
+- [ ] `restore.sh` lists the copies; `restore.sh <copy>` restores one: stop the backend, restore into a new database, check it, swap it in, put the uploads back with the right owner, clear Redis, hold waiting emails, refunds and campaigns, start the shop, print what is held and how to release it.
+- [ ] If any step before the swap fails, the shop comes back as it was.
+
+## Task 3: Updates and going back
+**Files:** `deploy/update.sh`
+
+- [ ] `update.sh` makes a backup first and stops if that fails.
+- [ ] Test the previous release against the newer database, so the guide can say when going back needs a restore and when it does not.
+
+## Task 4: Privacy page (choice D)
+**Files:** `V25__privacy_backups.sql`, a test
+
+- [ ] Adds the sentence in English and French only where the owner has not edited the text; "reviewed" stays off.
+
+## Task 5: The drill, on the rehearsal copy with a stand-in for S3
+**Files:** `deploy/compose.rehearsal.yaml`
+
+- [ ] First day of an empty shop, plus an order, a support ticket with an image, a waiting email and a waiting refund.
+- [ ] Back up, change data and files, back up again. Delete the whole shop: containers and every volume.
+- [ ] Restore on empty volumes and compare: row counts of every table, checksums of every upload, the owner signs in with the same two-step code, the private image is still private, held messages are not sent.
+- [ ] Restore the older copy: the later change is gone.
+- [ ] Must fail safely: wrong backup password, S3 unreachable, disk full during the database copy, two backups at once, a broken copy, restore over a running shop. No signal is sent and the shop keeps running.
+- [ ] The kept copies follow 24/30/3 (tried with made-up dates). Time the restore and write it in the guide.
+- [ ] Remove the rehearsal by its own project name.
+
+## Task 6: Guide and checklist
+**Files:** create `docs/deployment.md`, `docs/launch-checklist.md`; change README
+
+- [ ] `deployment.md`: accounts and what each is for; server, firewall, IPv4 only; domain and SES records; S3 bucket and the smallest possible key; secrets and where they live; first start and first administrator; first release tag; updates; "Going back"; backups; the restore drill, step by step with what we saw; logs; what to do when the shop is down.
+- [ ] `launch-checklist.md`: every open item in PROGRESS and the owner's list, each with who does it, how to check it, and whether it must be done before opening. Choice C included, each finding in a line of its own.
+- [ ] Follow the guide's commands on the rehearsal where they can run here; mark the ones only a real server can prove.
+
+## Task 7: Checks and docs
+- [ ] Backend `verify`; frontend typecheck, lint, tests, build; `npm run e2e`.
+- [ ] DECISIONS (D138 on), PROGRESS, AGENTS, setup, database, README, NEXT_SESSION. Report, suggest a commit message, stop.
+
+## Most likely to go wrong unnoticed
+1. Backups stop and nobody notices until one is needed. *Choice B; the signal is sent only after a full success.*
+2. A backup that cannot be restored. *Task 5 restores it; the guide repeats the drill every three months.*
+3. Refunds paid twice after a restore. *Held, tasks 2 and 5.*
+4. The backup password exists only on the lost server. *First line of the guide's backup section and a "before opening" item.*
+5. A restored copy on a test machine writes to customers. *Rehearsal set-up only.*
+
+## Downloads
+| What | Source | Size |
+|---|---|---|
+| `restic/restic:0.20.0` (the backup tool, also used on the server) | Docker Hub | 20.2 MB |
+| `versity/versitygw:v1.12.0` (stand-in for S3, tests only) | Docker Hub | 39.2 MB |
+
+No new Maven or npm library. Rebuilding the images should reuse what Docker kept from 17b.

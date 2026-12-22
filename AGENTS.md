@@ -83,7 +83,9 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - `frontend/public/early.js` starts the first page's main request before the app loads; its paths must match the app's query paths exactly (`/content/home`, `/products?category=…&page=1`, `/products/{slug}`), or the answer is simply not used.
 - Never put anything in `index.html` between the `<!--# block … endblock -->` and its `<!--# include … -->` (the local filler in `seo-head.ts` expects them together).
 
-### Production (Phase 17b)
+### Production (Phases 17b, 17c)
+- `deploy/backup.sh`, `restore.sh` and `update.sh` share `common.sh` (settings, lock, `job`). Their services in `compose.prod.yaml` sit behind the `backup` profile, so `up` never starts them. Try changes on the rehearsal shop, whose `s3` service stands in for Amazon; in Git Bash set `MSYS_NO_PATHCONV=1` and a relative `COMPOSE_ENV_FILES` first.
+- New work that sends something or costs money in the background must stop with `app.jobs.enabled=false`, and anything waiting in the database must be held by `restore.sh` (D139).
 - `compose.prod.yaml` + `deploy/` is the real shop, `compose.yaml` is local only. A new setting goes in `application.yml` with a safe default, in `compose.prod.yaml` and in `deploy/env.example` (and `.env.example` if developers need it). If a wrong value would be dangerous, add it to `ProductionGuard` with a test. Messages name the variable, never the value.
 - Containers have a read-only file system: write only to `/data/media`, `/data/private` or `/tmp`.
 - nginx limits uploads (`client_max_body_size`) as well as Spring: raise both. Never log the part of an address after "?".

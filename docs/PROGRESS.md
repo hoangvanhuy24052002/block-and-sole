@@ -311,7 +311,17 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 
   5–32% faster on every page. First visits to home, lists and products are still over the 2.5 s target, and home is right at the INP limit on this slowed processor. Next step if wanted: prerendering (D125)
 - [x] Full run: backend `./mvnw verify` 340 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide; the first-day rehearsal; the local containers on :8088. (The browser tests ran before two last settings changes, to nginx's name lookup and the mail certificate check; the rehearsal and the backend tests ran after them.)
-- [ ] Phase 17c: backup and a restore actually run, `docs/deployment.md`, `docs/launch-checklist.md`, README
+
+### Phase 17c: backups, guide, launch checklist (built 2026-12-22, tests not finished)
+- [x] Owner's choices A–D: S3 keeps deleted files 30 days, Healthchecks.io, which review findings stop the opening, the privacy sentence (D138–D141)
+- [x] `deploy/backup.sh`: database and uploads, encrypted, to S3; hourly and weekly timers; `deploy/restore.sh` with held refunds and emails; `deploy/update.sh` makes a backup first
+- [x] Restore run for real on the rehearsal shop with a stand-in for S3: whole shop deleted and rebuilt in 36 s; 101 tables and files compared, equal except the held emails, refunds and campaigns; the same two-step key worked; a private photo stayed private. An older copy over the running shop: 28 s, no difference, a damaged photo repaired
+- [x] Found by the drill and fixed: only the newest copy could be restored; a second backup in the same hour removed the first
+- [x] V25 privacy sentence with its test (`ContentAdminTest`)
+- [x] `docs/deployment.md`, `docs/launch-checklist.md`, README
+- [ ] **Not tested** (the owner stopped the tests here): releasing held refunds, `resume`, the backup inside `update.sh`, going back a version, most failure cases, removal of old copies, the timers. All in docs/testing.md, part 2
+- [x] `docs/testing.md`: every test still to do and the ones that repeat
+- [x] Full run on the final code: backend `./mvnw verify` 341 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).

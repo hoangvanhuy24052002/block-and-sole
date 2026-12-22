@@ -467,4 +467,5 @@ erDiagram
 | V22 `french_account_data` | Language on accounts, orders, gift card purchases, tickets and subscribers; optional French columns for admin content, categories and products; French settings; DELETED accounts with `deleted_at`; reviews by deleted accounts; consent history that outlives the subscriber |
 | V23 `french_content` | French for the seeded homepage, FAQ, footer and policy pages; privacy page paragraph on download and deletion |
 | V24 `slug_redirects` | Old product and brand slugs and category paths, kept by triggers, for redirects (D123) |
+| V25 `privacy_backups` | Privacy page sentence on backups in both languages, only in unedited, unreviewed text (D141) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

@@ -158,6 +158,16 @@ export TRUST_CERT=$(echo | openssl s_client -connect 127.0.0.1:8443 -servername 
    Compare speed runs only when made on the same computer, plugged in, one after the other.
 5. Remove it with its data, in the same terminal: `docker compose -p block-and-sole-rehearsal down -v`. Keep the `-p …` part: without it, in another terminal, the command would delete your local database.
 
+### Backup and restore on the rehearsal shop
+In step 1, also set `BACKUP_REPOSITORY=s3:http://s3:7070/backups`, any `BACKUP_AWS_ACCESS_KEY_ID`, and two made-up secrets for `BACKUP_AWS_SECRET_ACCESS_KEY` and `BACKUP_PASSWORD`; leave `BACKUP_PING_URL` empty. Then, in the same Git Bash terminal:
+```bash
+export MSYS_NO_PATHCONV=1 COMPOSE_ENV_FILES=.env.rehearsal
+docker compose --profile backup up -d s3      # stands in for Amazon S3
+./deploy/backup.sh && ./deploy/backup.sh list
+./deploy/restore.sh latest --replace
+```
+Step 5 needs `--profile backup` too: `docker compose -p block-and-sole-rehearsal --profile backup down -v`. For the practice with real backups, see "Practice" in [deployment.md](deployment.md).
+
 ## First administrator of a new shop
 On the server, once, with the shop running:
 ```bash

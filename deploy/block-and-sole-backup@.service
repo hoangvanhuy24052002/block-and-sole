@@ -1,0 +1,12 @@
+# Runs one backup job: @run every hour, @check every week. Set-up: docs/deployment.md, "Backups".
+[Unit]
+Description=Block & Sole backup (%i)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/opt/block-and-sole/deploy/backup.sh %i
+TimeoutStartSec=50min

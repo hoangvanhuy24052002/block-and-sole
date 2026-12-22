@@ -4,7 +4,7 @@
 
 A full-stack sneaker and footwear store for Canada: Java 21, Spring Boot 4.2, React 19, TypeScript, PostgreSQL, Redis and Docker. A modular monolith with a single-page storefront, built phase by phase from [the specification](BLOCK_AND_SOLE_PROMPT.md).
 
-Current status: **Phases 1–16 complete; Phase 17 (production setup) in progress, 17a and 17b done.** See [docs/PROGRESS.md](docs/PROGRESS.md).
+Current status: **all 17 phases are built. Not open yet:** the [launch checklist](docs/launch-checklist.md) lists what must be fixed, tested and reviewed first. History in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Quick start
 
@@ -32,6 +32,9 @@ cd frontend && npm run e2e              # Playwright screenshots + axe checks ag
 | | |
 |---|---|
 | [AGENTS.md](AGENTS.md) | Stack, commands, conventions, key rules |
+| [docs/deployment.md](docs/deployment.md) | From an empty server to a running shop: updates, backups, restoring, problems |
+| [docs/launch-checklist.md](docs/launch-checklist.md) | What is left before opening, and who does it |
+| [docs/testing.md](docs/testing.md) | Every test still to do, and the ones that repeat |
 | [docs/architecture.md](docs/architecture.md) | How the system is put together |
 | [docs/api.md](docs/api.md) | API conventions, error codes, endpoints |
 | [docs/database.md](docs/database.md) | Schema rules and ER diagram |
@@ -40,6 +43,8 @@ cd frontend && npm run e2e              # Playwright screenshots + axe checks ag
 | [docs/PROGRESS.md](docs/PROGRESS.md) | Phase checklist |
 
 ## Before launch
+
+The full list is in [docs/launch-checklist.md](docs/launch-checklist.md). The three that are easiest to forget:
 
 - **Tax:** an accountant must verify every sales-tax rate and exemption (including the BC PST exemption for children's footwear) before the store takes real orders.
 - **Legal:** privacy, terms, returns and draw rules are drafts until reviewed by a lawyer.

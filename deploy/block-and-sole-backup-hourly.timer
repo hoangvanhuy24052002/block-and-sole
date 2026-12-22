@@ -1,0 +1,11 @@
+[Unit]
+Description=Block & Sole: a backup every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+Unit=block-and-sole-backup@run.service
+
+[Install]
+WantedBy=timers.target

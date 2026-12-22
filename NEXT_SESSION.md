@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 17c)
+# Prompt for the next session (finish the 17c tests, then the review fixes)
 
 Copy everything below the line into the new session.
 
@@ -10,12 +10,12 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 1. `CLAUDE.md` (project rules)
 2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 17 is section 21 item 17; "a phase is done when" and "the project is done when" are at the end of section 21)
 3. `AGENTS.md` (commands and conventions; 16b added the rules for security headers, page tags and `early.js`)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D137; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D137 the Phase 17 choices), `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D141; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D141 the Phase 17 choices), `docs/launch-checklist.md` (what is left), `docs/deployment.md`, `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are (2026-12-21):** Phases 1–16 and 17a (Spring Boot 4.2.1, `2595b4a`) are committed and pushed. 17b (production setup) is built and tested; it is committed only if I said so. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17a–17c are committed, C1 to C3 first.
-- Last full checks (17b), all passing: backend `./mvnw verify` 340 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide; the first-day rehearsal; the local containers on :8088.
-- Next migration is **V25** (V1–V24 exist); next decision number is **D138** (D1–D137 exist).
+**Where we are (2026-12-22):** Phases 1–16, 17a (`2595b4a`) and 17b (`04a11ff`) are committed and pushed. 17c (backups, restore, deployment guide, launch checklist) is built; it is committed only if I said so. Its tests are not finished: docs/testing.md, part 2. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17c is committed, C1 to C3 first.
+- Last full checks (17c), all passing: backend `./mvnw verify` 341 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide.
+- Next migration is **V26** (V1–V25 exist); next decision number is **D142** (D1–D141 exist).
 - Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
 
 **What each phase built (details in PROGRESS):**
@@ -37,12 +37,11 @@ First visits to home, lists and products still miss LCP. Compare runs only when 
 
 **What 17b built (D132–D137):** `compose.prod.yaml` (Caddy, nginx, API, PostgreSQL, Redis; settings from `.env` on the server, list in `deploy/env.example`), `deploy/Caddyfile`, `deploy/update.sh` (switches to another version), `deploy/compose.rehearsal.yaml`, `.github/workflows/release.yml` (a tag `v1.0.0` builds both private images; never run yet), `ProductionGuard` and `DemoAccountGuard` (refuse unsafe settings), the first-administrator command (`ShopSetupRunner`), encrypted email, Brotli, uploads over 1 MB through nginx. How to run the real setup here with an empty shop: `docs/setup.md`, "Rehearse production"; `npm run rehearsal` walks through the first day.
 
-**17c to build (the last part; write its plan first and ask me):**
-- Backup and restore (D129): hourly, encrypted, to a separate S3 bucket in Montreal; 24 hourly, 30 daily, 3 monthly. PostgreSQL and the uploaded files (`media` and `private-files` volumes; support images are private and never under `/media`). Run a real restore end to end on the rehearsal copy and write down the drill.
-- Deployment guide (`docs/deployment.md`): from a clean server to a running shop, updates, going back to an older version (`deploy/update.sh` points to a section called "Going back": the database may have changed), logs, where secrets live; README link. Publish an IPv4 address only: with Docker, IPv6 visitors can all look like the server itself, and rate limits would then hit everyone.
-- Launch checklist (`docs/launch-checklist.md`): every open item in PROGRESS "Carried forward", plus my items below, each with who does it.
-- The privacy page should say backups can hold deleted data for about three months. Amazon SES needs AWS's approval before it sends to everyone.
-- If metrics are ever collected: raise `management.metrics.web.server.max-uri-tags` (the shop has more than 100 addresses) and keep them closed to the internet.
+**What 17c built (D138–D141):** `deploy/backup.sh` (hourly encrypted copy of database and uploads to S3), `deploy/restore.sh` (holds waiting emails, refunds and campaigns until `resume`), `deploy/update.sh` (backup first), systemd timers, V25 (privacy sentence), `docs/deployment.md`, `docs/launch-checklist.md`. Restores were run for real on the rehearsal shop and matched.
+
+**Next, in this order (ask me before starting each):**
+1. Finish the tests in `docs/testing.md`, part 2 (B1 to B20).
+2. The review fixes in section 1: C1 to C3 first, then the money and stock findings.
 
 **Things only I (the owner) can do, for the launch checklist:**
 - Put Stripe **test** keys in `.env` and try a card payment and a gift card purchase by hand; later, live keys on the server.
@@ -51,7 +50,7 @@ First visits to home, lists and products still miss LCP. Compare runs only when 
 - Product images into `seed-images/products/` (the dev catalogue has no ACTIVE products until then), plus hero and running campaign photos (the first picks showed other brands' marks, D16).
 - Real store details: tax number, addresses, support email, domain.
 
-Ask me before building about anything D126–D137 leave open, with options and a recommended one.
+Ask me before building about anything D126–D141 leave open, with options and a recommended one.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -64,6 +63,7 @@ Ask me before building about anything D126–D137 leave open, with options and a
 - At the end, report in plain language and **suggest a commit message. Do not commit or push until I say so.**
 
 **Practical notes from earlier sessions:**
+- Backup drills (17c): `docs/setup.md`, "Backup and restore on the rehearsal shop". `docker compose down -v` also deletes the stand-in S3 with the copies: to test a restore from nothing, remove the other volumes one by one. `support.spec.ts` needs demo data, so it cannot run on the rehearsal shop.
 - Production rehearsal (17b): `docs/setup.md`, "Rehearse production". A shop has only one first day: `npm run rehearsal` needs an empty copy and the set-up command run just before. `COMPOSE_FILE` cannot hold paths with `C:`; use relative paths or `-f`. Node cannot look up `shop.localhost`, so tests call the API from inside the page. Do not run the frontend unit tests beside `./mvnw verify`: they time out.
 - nginx in Docker: Docker answers "server failure" for a container that does not exist yet, hence `resolver_timeout 2s`. To see nginx's own errors, change `crit` to `info` in `nginx-main.conf` for the test only.
 - Windows machine; there is no Python. Use Node for scripted edits. Use Git Bash or PowerShell.

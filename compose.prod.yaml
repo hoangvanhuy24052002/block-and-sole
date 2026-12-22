@@ -12,6 +12,24 @@ x-service: &service
     driver: json-file
     options: { max-size: "10m", max-file: "5" }
 
+# One job at a time, started only by deploy/backup.sh and deploy/restore.sh, never by `up` (D129).
+x-storage-job: &storage-job
+  <<: *service
+  image: restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a
+  profiles: [backup]
+  restart: "no"
+  environment:
+    RESTIC_REPOSITORY: ${BACKUP_REPOSITORY:-}
+    RESTIC_PASSWORD: ${BACKUP_PASSWORD:-}
+    RESTIC_CACHE_DIR: /backup/cache
+    AWS_ACCESS_KEY_ID: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+    AWS_SECRET_ACCESS_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
+    AWS_DEFAULT_REGION: ca-central-1
+    BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+  tmpfs: ["/tmp:mode=1777"]
+  networks: [web]
+  mem_limit: 512m
+
 services:
   caddy:
     <<: *service
@@ -64,6 +82,9 @@ services:
       STORAGE_PROVIDER: LOCAL
       MEDIA_ROOT: /data/media
       SUPPORT_FILES_ROOT: /data/private/support
+      # deploy/restore.sh turns these off until someone has compared the restored shop with Stripe (D139).
+      APP_JOBS_ENABLED: ${SHOP_BACKGROUND_WORK:-true}
+      APP_MAIL_POLLER_ENABLED: ${SHOP_BACKGROUND_WORK:-true}
     volumes:
       - media:/data/media
       - private-files:/data/private
@@ -77,7 +98,7 @@ services:
 
   postgres:
     <<: *service
-    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    image: &postgres-image postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     user: postgres
     command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=640MB"]
     environment:
@@ -131,6 +152,41 @@ services:
       start_interval: 1s
       retries: 5
 
+  # Copies the database into a file and back.
+  backup-db:
+    <<: *service
+    image: *postgres-image
+    profiles: [backup]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGDATABASE: blockandsole
+      PGUSER: blockandsole
+      PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - backup-work:/backup
+    tmpfs: ["/tmp:mode=1777"]
+    networks: [data]
+    mem_limit: 256m
+
+  # Encrypts and sends. It can read every upload, but change none.
+  backup:
+    <<: *storage-job
+    cap_add: [DAC_READ_SEARCH]
+    volumes:
+      - backup-work:/backup
+      - media:/data/media:ro
+      - private-files:/data/private:ro
+
+  # Puts uploads back with their owner.
+  restore-files:
+    <<: *storage-job
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    volumes:
+      - backup-work:/backup
+      - media:/data/media
+      - private-files:/data/private
+
 networks:
   web:
   data:
@@ -141,5 +197,6 @@ volumes:
   redis-data:
   media:
   private-files:
+  backup-work:
   caddy-data:
   caddy-config:

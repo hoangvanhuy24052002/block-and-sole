@@ -1,0 +1,10 @@
+[Unit]
+Description=Block & Sole: check the stored backups every week
+
+[Timer]
+OnCalendar=Sun 04:30
+Persistent=true
+Unit=block-and-sole-backup@check.service
+
+[Install]
+WantedBy=timers.target

@@ -17,11 +17,13 @@ import com.blockandsole.IntegrationTest;
 import com.blockandsole.TestImages;
 import com.blockandsole.auth.AuthTestSupport;
 import java.awt.Color;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockMultipartFile;
@@ -238,5 +240,31 @@ class ContentAdminTest {
         send(put("/api/v1/admin/pages/terms"), json.writeValueAsString(java.util.Map.of("title", title, "body", body,
                 "legalReviewed", false, "version", version + 1))).andExpect(status().isOk());
         assertThat(audit("page.update", "terms")).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void thePrivacyPageSaysHowLongBackupsKeepDeletedData() throws Exception {
+        String[] stored = privacy();
+        assertThat(stored[0]).contains("stay in our encrypted backups for up to about four months");
+        assertThat(stored[1]).contains("rester dans nos sauvegardes chiffrées pendant environ quatre mois");
+        assertThat(jdbc.sql("SELECT legal_reviewed FROM content_page WHERE slug = 'privacy'").query(Boolean.class).single()).isFalse();
+
+        // Text the owner wrote is left alone, and running it twice adds nothing.
+        String migration = new ClassPathResource("db/migration/V25__privacy_backups.sql").getContentAsString(StandardCharsets.UTF_8);
+        jdbc.sql(migration).update();
+        assertThat(privacy()).isEqualTo(stored);
+        try {
+            jdbc.sql("UPDATE content_page SET body = 'Our own words.', body_fr = 'Nos propres mots.' WHERE slug = 'privacy'").update();
+            jdbc.sql(migration).update();
+            assertThat(privacy()).containsExactly("Our own words.", "Nos propres mots.");
+        } finally {
+            jdbc.sql("UPDATE content_page SET body = :en, body_fr = :fr WHERE slug = 'privacy'")
+                    .param("en", stored[0]).param("fr", stored[1]).update();
+        }
+    }
+
+    private String[] privacy() {
+        return jdbc.sql("SELECT body, body_fr FROM content_page WHERE slug = 'privacy'")
+                .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)}).single();
     }
 }

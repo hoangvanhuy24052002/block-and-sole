@@ -29,3 +29,18 @@ services:
     networks: [web]
     ports:
       - "127.0.0.1:8026:8025"
+
+  # Stands in for Amazon S3 (tests only): BACKUP_REPOSITORY=s3:http://s3:7070/backups
+  s3:
+    image: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+    command: [posix, /data]
+    environment:
+      ROOT_ACCESS_KEY: ${BACKUP_AWS_ACCESS_KEY_ID:-}
+      ROOT_SECRET_KEY: ${BACKUP_AWS_SECRET_ACCESS_KEY:-}
+      VGW_REGION: ca-central-1
+    profiles: [backup]
+    networks: [web]
+    volumes: [s3-data:/data]
+
+volumes:
+  s3-data:

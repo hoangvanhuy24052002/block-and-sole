@@ -639,3 +639,21 @@ Store locator, support tickets, in-app notifications and notification preference
 - Scripts and styles are compressed with Brotli at build time by Node itself, so nginx needs no add-on. nginx looks the backend up again every few seconds, so an update of one does not need a restart of the other. It asks again after 2 seconds when there is no answer; its default of 30 kept the shop away about 20 seconds longer at every full start.
 - nginx's log holds the path without what follows "?", which can contain an email address or a token, and hides the personal key in tracked email links. nginx's own error lines contain the full address, so only its most serious ones are kept.
 - Uploads: nginx allowed 1 MB until now (its default), so larger product photos and support images would have failed in the containers. It now allows what the API allows.
+
+## D138. How backups are made and guarded (Phase 17c)
+- restic encrypts on the server and stores only what changed. One copy holds the database and both upload folders, the database first, so every file it mentions is in the same copy. The database file is read back completely before it counts, and is deleted from the server afterwards.
+- Everything from the last 24 hours is kept as well as D129's 24 hourly, 30 daily and 3 monthly copies. With the hourly rule alone, a second backup in the same hour removed the first, which could be the copy made just before an update.
+- Owner's choice A: S3 keeps deleted and overwritten files for 30 more days, and the server's key may not remove those. Otherwise whoever takes over the server could erase every backup.
+- Owner's choice B: Healthchecks.io emails when the hourly signal stops. The signal goes out only after a complete copy. It holds no shop data.
+- An update makes a backup first and stops if that fails. No copy is kept outside AWS.
+
+## D139. After a restore, nothing is sent until a person says so (Phase 17c)
+- A copy still holds the emails, refunds and campaigns that were waiting when it was made. They have probably been sent since, and Stripe recognises a repeated refund only for about a day. So `deploy/restore.sh` holds each one, pauses campaigns that were being sent, turns scheduled ones back into drafts, and starts the shop with background work and email off (`SHOP_BACKGROUND_WORK=false`). The owner compares with Stripe, decides on each refund, then runs `resume`.
+- Background work is off as a whole because it would also expire orders that were paid after the copy, and draw winners a second time. The switch is not saved: the next normal start turns it on, so it cannot be forgotten for long. The held refunds stay held either way.
+- The copy is prepared in a second database beside the running shop and swapped in at the end; the old database is kept until `cleanup`. Uploads are added or repaired, never removed.
+
+## D140. Which review findings stop the opening (Phase 17c)
+- Owner's choice C: C1–C3 and the findings about payments, refunds, prices and stock (I1–I21) must be fixed before the first real order; the rest soon after. The list is in docs/launch-checklist.md.
+
+## D141. The privacy page mentions backups (Phase 17c)
+- Owner's choice D: both languages say that deleted data can stay in encrypted backups for up to about four months (3 monthly copies, the weekly clean-up and the 30 days of D138). V25 adds it only to unedited text that no lawyer has reviewed yet; the page keeps its "needs legal review" mark.
