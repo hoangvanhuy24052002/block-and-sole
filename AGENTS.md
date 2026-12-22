@@ -31,7 +31,8 @@ cd frontend && npm run e2e                 # Playwright screenshots (docs/screen
 cd frontend && npm run speed               # LCP/INP/CLS on a throttled phone; against `vite preview` (docs/setup.md)
 node seed/build.ts                         # regenerate seed catalogue JSON, image manifest and prompts
 
-docker compose --profile app up -d --build # whole app in containers on http://localhost:8088
+docker compose --profile app up -d --build # whole app in containers on http://localhost:8088 (dev profile)
+# The production setup on this computer, empty shop, HTTPS: docs/setup.md, "Rehearse production"
 ```
 
 ## Conventions
@@ -81,6 +82,12 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - New storefront routes: add fixed public pages to `SeoPages.PUBLIC` (title and description in both languages, matching the page's own title) or private ones to `SeoPages.PRIVATE` and `DISALLOW`.
 - `frontend/public/early.js` starts the first page's main request before the app loads; its paths must match the app's query paths exactly (`/content/home`, `/products?category=…&page=1`, `/products/{slug}`), or the answer is simply not used.
 - Never put anything in `index.html` between the `<!--# block … endblock -->` and its `<!--# include … -->` (the local filler in `seo-head.ts` expects them together).
+
+### Production (Phase 17b)
+- `compose.prod.yaml` + `deploy/` is the real shop, `compose.yaml` is local only. A new setting goes in `application.yml` with a safe default, in `compose.prod.yaml` and in `deploy/env.example` (and `.env.example` if developers need it). If a wrong value would be dangerous, add it to `ProductionGuard` with a test. Messages name the variable, never the value.
+- Containers have a read-only file system: write only to `/data/media`, `/data/private` or `/tmp`.
+- nginx limits uploads (`client_max_body_size`) as well as Spring: raise both. Never log the part of an address after "?".
+- Base images and GitHub Actions are pinned; update version and digest (or commit) together.
 
 ## Key business rules (summary; the spec wins)
 

@@ -287,9 +287,30 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] Put back after the upgrade changed it (D131): immediate cache clearing, the session cookie's protection outside the real server, `instance` in errors, missing yes/no values in requests
 - [x] New tests (7): visitors cannot choose their address (2) and the real server's cookie; sessions in Redis under our prefix; Stripe events with missing fields; cache changes visible at once; the path in errors
 - [x] Full run on the final code: backend `./mvnw verify` 318 tests; frontend typecheck, lint, 184 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide. (The browser tests ran just before a last clean-up of renamed constants and one demo-seeder error message; the backend tests ran after it.)
-- [ ] Containers (`docker compose --profile app build`) not rebuilt on 4.2.1 yet: it downloads the libraries again inside Docker (owner's yes needed)
+- [x] Containers rebuilt on 4.2.1 (in 17b)
 
-- [ ] Phase 17b: production images and compose file, Caddy, Amazon SES settings, first-administrator command, startup checks, Brotli and HTTP/2, library advisories, speed run
+### Phase 17b: production setup ✅ (2026-12-21)
+- [x] Owner's choices A–D: starter categories, Redis on disk, releases by version tag, bounces left to Amazon SES (D133–D136)
+- [x] The app refuses unsafe production settings and demo accounts; email needs encryption and gives up on a silent server (D132)
+- [x] One command on the server invites the first administrator and adds the 88 standard categories (D133)
+- [x] Images: pinned bases, no root, health checks, backend in layers, Brotli at build time; nginx 1.29 → 1.30 (1.29 no longer gets fixes)
+- [x] `compose.prod.yaml` with Caddy (certificates, HTTP/2, HTTP/3), PostgreSQL and Redis without internet access, memory limits, capped logs; `deploy/update.sh`; "being updated" message (D135, D137)
+- [x] Release build at GitHub on a version tag. **Not run yet:** its first run is the owner's first tag
+- [x] Rehearsed on an empty shop over HTTPS: invitation, two-step sign-in, warehouse, brand, shoe with a 3 MB photo, both languages, full restart (still signed in), replaced API container; each forbidden setting tried on the real container; no token, password or key in any log
+- [x] Fixed on the way: photos and support images over 1 MB were refused by nginx in the containers; after a full start nginx found the API about 20 s late (now under 1 s)
+- [x] Libraries checked for known security problems (2026-12-21): 139 backend libraries at osv.dev and all npm packages, none found. Repeat before launch
+- [x] Speed over HTTPS with Brotli and HTTP/2 (`npm run speed`, median of 3), against the 16b way of measuring on the same computer right before. The computer was slower than on the day of the 16b table, so compare the columns here, not the two tables:
+
+| Page | LCP 16b way | LCP production | INP production | CLS production |
+|---|---|---|---|---|
+| Home | 3.6 s | 3.2 s | 200 ms | 0.01 |
+| Product list | 3.6 s | 3.4 s | 184 ms | 0 |
+| Product | 3.7 s | 2.9 s | 136 ms | 0 |
+| Bag | 1.9 s | 1.3 s | 24 ms | 0 |
+| Checkout | 2.3 s | 1.8 s | 32 ms | 0 |
+
+  5–32% faster on every page. First visits to home, lists and products are still over the 2.5 s target, and home is right at the INP limit on this slowed processor. Next step if wanted: prerendering (D125)
+- [x] Full run: backend `./mvnw verify` 340 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide; the first-day rehearsal; the local containers on :8088. (The browser tests ran before two last settings changes, to nginx's name lookup and the mail certificate check; the rehearsal and the backend tests ran after them.)
 - [ ] Phase 17c: backup and a restore actually run, `docs/deployment.md`, `docs/launch-checklist.md`, README
 
 ## Carried forward (open items from earlier phases)
@@ -313,6 +334,6 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [ ] Campaign emails show product photos only when the product has a ready image; the dev catalogue has none yet, so product cards show text only until images are added.
 - [ ] Still English on French pages (D117): brand descriptions, product materials and spec values, and staff-written campaign text. French fields for them would be a later addition.
 - [ ] Each Playwright French run leaves two deleted test accounts (placeholders) and one French test customer in the dev database.
-- [ ] Speed: first visits to home, lists and products are 0.2–0.4 s over the 2.5 s target for the largest paint on a throttled phone (D125). Phase 17: HTTP/2 and Brotli on the real server, then measure again; prerendering if still over.
-- [ ] Phase 17: set the proxy addresses Spring trusts (`server.tomcat.remoteip.internal-proxies`) for the real host; re-check the Maven libraries for advisories before launch (only reviewed by version in 16b, D124); decide on metrics scraping before opening `/actuator/prometheus`.
+- [ ] Speed: first visits to home, lists and products are still 0.4–0.9 s over the 2.5 s target for the largest paint on a throttled phone, also with HTTP/2 and Brotli (17b). Measure again on the real server; prerendering is the next step (D125).
+- [ ] Before launch: repeat the library check (osv.dev and `npm audit`; none found on 2026-12-21) and check the visitor addresses in nginx's log on the real server. Not tested yet: real certificates, Amazon SES, the first release build.
 - [ ] SEO: crawlers that do not run JavaScript see the right head but an empty page body; unknown addresses answer 200 with `noindex`; old addresses use a refresh, not a 301 (D123). Prerendering or server rendering would close these.

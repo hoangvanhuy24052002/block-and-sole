@@ -35,7 +35,7 @@ Open http://localhost:5173. In development also:
 ```bash
 docker compose --profile app up -d --build
 ```
-App on http://localhost:8088 (nginx serves the SPA and proxies `/api` to the backend).
+App on http://localhost:8088 (nginx serves the SPA and proxies `/api` to the backend). It runs the dev profile on your local database; for the real setup see "Rehearse production".
 
 ## Tests
 
@@ -139,3 +139,32 @@ Every email (confirm email, reset password, password changed, sign-in paused, em
 
 ## Staff two-step sign-in key
 Authenticator secrets are encrypted with `MFA_ENCRYPTION_KEY` (32 random bytes, base64; `openssl rand -base64 32`). The dev profile has a built-in public key, so nothing is needed locally. Production must set its own in the secret store: without it the backend does not start. Changing the key makes every connected authenticator unusable, so staff would need to set theirs up again.
+
+## Rehearse production
+Runs the real setup (`compose.prod.yaml`) on this computer with an empty shop: HTTPS, its own database, no demo data. It has its own project name (`block-and-sole-rehearsal`) and never touches your local database.
+
+1. Copy `deploy/env.example` to `.env.rehearsal` (ignored by Git). Set `SHOP_VERSION=v0.0.1`, `SHOP_HOST=shop.localhost`, `SHOP_BARE_HOST=bare.localhost`, `ACME_EMAIL=nobody@example.com`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025`, and make the three secrets as the file says.
+2. In Git Bash, from the repo root:
+```bash
+export COMPOSE_FILE="compose.prod.yaml;deploy/compose.rehearsal.yaml" COMPOSE_PATH_SEPARATOR=";" COMPOSE_ENV_FILES="$PWD/.env.rehearsal"
+docker compose up -d --build --wait
+docker compose run --rm backend --app.setup.admin-email=owner@example.com --app.setup.admin-first-name=Avery --app.setup.admin-last-name=Stone
+```
+3. Shop: https://shop.localhost:8443 (accept the browser's certificate warning). Inbox: http://localhost:8026. Never open it as plain `localhost`: the shop tells browsers "always HTTPS", which would stick to every local project.
+4. The whole first day in a browser, including a restart (once per empty shop): `cd frontend && BASE_URL=https://shop.localhost:8443 MAILPIT_URL=http://localhost:8026 npm run rehearsal`. The same two variables work for `npm run speed`, once the test product's warehouse exists (the rehearsal test makes it). Also set `TRUST_CERT` for it, or the browser keeps nothing in its cache and every page looks slower:
+```bash
+export TRUST_CERT=$(echo | openssl s_client -connect 127.0.0.1:8443 -servername shop.localhost 2>/dev/null | openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)
+```
+   Compare speed runs only when made on the same computer, plugged in, one after the other.
+5. Remove it with its data, in the same terminal: `docker compose -p block-and-sole-rehearsal down -v`. Keep the `-p …` part: without it, in another terminal, the command would delete your local database.
+
+## First administrator of a new shop
+On the server, once, with the shop running:
+```bash
+docker compose -f compose.prod.yaml run --rm backend --app.setup.admin-email=you@example.com --app.setup.admin-first-name=First --app.setup.admin-last-name=Last
+```
+It adds the standard categories and emails an invitation that works for 7 days. Run it again if the link expired or the address was wrong. Once someone has accepted, it refuses, and new staff are invited under Admin → Staff.
+
+## Production images
+- `backend/Dockerfile` and `frontend/Dockerfile` pin their base images by version and digest, as does `compose.prod.yaml`. To update one: `docker pull <image>:<new tag>`, copy the digest it prints, change tag and digest together, then rehearse.
+- The images run as `prod`, which refuses unsafe settings (D132).

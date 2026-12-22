@@ -1,4 +1,4 @@
-# Prompt for the next session (Phase 17b)
+# Prompt for the next session (Phase 17c)
 
 Copy everything below the line into the new session.
 
@@ -10,12 +10,12 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 1. `CLAUDE.md` (project rules)
 2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 17 is section 21 item 17; "a phase is done when" and "the project is done when" are at the end of section 21)
 3. `AGENTS.md` (commands and conventions; 16b added the rules for security headers, page tags and `early.js`)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D131; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D131 the Phase 17 choices), `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D137; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D137 the Phase 17 choices), `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are (2026-12-21):** Phases 1–16 are committed and pushed (`27230a5`). Phase 17 is split in three and 17a (Spring Boot 4.2.1) is built and tested; it is committed only if I said so. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17a–17c are committed, C1 to C3 first.
-- Last full checks (17a), all passing: backend `./mvnw verify` 318 tests; frontend typecheck, lint, 184 unit tests, build; Playwright 49 tests (`workers: 1`, about 13 minutes), phone screenshots exactly 360 px wide, axe clean. The speed run (`npm run speed`) is separate and was not repeated in 17a.
-- Next migration is **V25** (V1–V24 exist); next decision number is **D132** (D1–D131 exist).
+**Where we are (2026-12-21):** Phases 1–16 and 17a (Spring Boot 4.2.1, `2595b4a`) are committed and pushed. 17b (production setup) is built and tested; it is committed only if I said so. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`. `docs/CODE_REVIEW.md` is a review of the whole project: its fixes start only after 17a–17c are committed, C1 to C3 first.
+- Last full checks (17b), all passing: backend `./mvnw verify` 340 tests; frontend typecheck, lint, 185 unit tests and build; Playwright 49 tests, all 108 phone screenshots exactly 360 px wide; the first-day rehearsal; the local containers on :8088.
+- Next migration is **V25** (V1–V24 exist); next decision number is **D138** (D1–D137 exist).
 - Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
 
 **What each phase built (details in PROGRESS):**
@@ -23,43 +23,26 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 
 **Phase 16b in short (V24, D119–D125):** security headers (CSP allow-list with Stripe, HSTS and others) from `frontend/security-headers.ts`, in nginx (`nginx-security-headers.conf`, generated to match) and on every API answer; log masking (`LogSafe`); `RedisBreaker` (a Redis outage skips Redis for 30 s); nginx fills each page's head from `/api/v1/seo/head` through SSI (titles, canonical, hreflang, Product structured data, `noindex`; plain title if the API is slow), `/sitemap.xml`, `/robots.txt`, old-slug redirects (V24 `slug_redirect`, kept by triggers); nginx gzip; main bundle 587 → 211 kB; `public/early.js` starts the page's main request before the app loads; no layout shift.
 
-**Speed on a throttled phone (16b, `vite preview`, median of 3; target LCP < 2.5 s, INP < 200 ms, CLS < 0.1):**
+**Speed on a throttled phone (17b, median of 3, same computer; target LCP < 2.5 s, INP < 200 ms, CLS < 0.1):**
 
-| Page | LCP | INP | CLS |
-|---|---|---|---|
-| Home | 2.8 s (noisy, up to 3.5 s) | 112 ms | 0.007 |
-| Product list | 2.9 s | 120 ms | 0 |
-| Product | 2.7 s | 112 ms | 0.001 |
-| Bag | 1.4 s | 16 ms | 0 |
-| Checkout | 2.0 s | 32 ms | 0 |
+| Page | LCP 16b way | LCP production | INP production | CLS production |
+|---|---|---|---|---|
+| Home | 3.6 s | 3.2 s | 200 ms | 0.01 |
+| Product list | 3.6 s | 3.4 s | 184 ms | 0 |
+| Product | 3.7 s | 2.9 s | 136 ms | 0 |
+| Bag | 1.9 s | 1.3 s | 24 ms | 0 |
+| Checkout | 2.3 s | 1.8 s | 32 ms | 0 |
 
-First visits to home, lists and products miss LCP by 0.2–0.4 s (about 190 kB of compressed script on a slowed processor). D125 lists what was tried and what is next.
+First visits to home, lists and products still miss LCP. Compare runs only when made on the same computer, plugged in, one after the other: on battery every page looked up to 2 s slower.
 
-**17b to build: production images, `compose.prod.yaml`, HTTPS, email, first administrator** (then 17c: backups, a restore actually run, deployment guide, launch checklist). My choices are made (D126–D131): one AWS Lightsail server in Montreal with Docker Compose; Caddy in front of nginx; Amazon SES in Montreal; hourly encrypted backups to a separate S3 bucket (24 hourly, 30 daily, 3 monthly); GitHub builds versioned private images and the server pulls them. Write the 17b plan in `docs/PHASE_17.md`, list its downloads, and wait for my yes before building.
+**What 17b built (D132–D137):** `compose.prod.yaml` (Caddy, nginx, API, PostgreSQL, Redis; settings from `.env` on the server, list in `deploy/env.example`), `deploy/Caddyfile`, `deploy/update.sh` (switches to another version), `deploy/compose.rehearsal.yaml`, `.github/workflows/release.yml` (a tag `v1.0.0` builds both private images; never run yet), `ProductionGuard` and `DemoAccountGuard` (refuse unsafe settings), the first-administrator command (`ShopSetupRunner`), encrypted email, Brotli, uploads over 1 MB through nginx. How to run the real setup here with an empty shop: `docs/setup.md`, "Rehearse production"; `npm run rehearsal` walks through the first day.
 
-Found while preparing 17, all for 17b unless noted:
-- No way to make the first administrator without the demo seeder: a one-time command that emails an invitation.
-- Mail: encryption (STARTTLS) and timeouts are not set; bounces are not handled.
-- nginx sends `X-Forwarded-Proto $scheme`, which would say http behind Caddy.
-- Startup must refuse demo data and the public development two-step key in production.
-- `prometheus` is listed in `application.yml` but there is no Prometheus library: metrics stay closed.
-- Redis keeps nothing on disk: a restart signs everyone out (decide).
-- Spring logs "Using generated security password" at startup (also before the upgrade): check it is unused and silence it.
-- Request metrics stop at 100 addresses (`management.metrics.web.server.max-uri-tags`) and the shop has more: raise it if metrics are ever collected.
-- 17c: the privacy page should say backups can hold deleted data for about three months.
-- The local containers were not rebuilt on 4.2.1: ask me first, it downloads the libraries again inside Docker.
-
-What exists today (local only, for `docker compose --profile app` on http://localhost:8088):
-- `backend/Dockerfile`: two-stage (JDK build, `-DskipTests`; JRE 21 alpine runtime), already runs as a non-root `app` user, `/data/media` and `/data/private` for uploads, `-XX:MaxRAMPercentage=75`. No health check.
-- `frontend/Dockerfile`: Node build, then `nginx:1.29-alpine` with `nginx.conf` (SSI page tags, `/api`, `/media`, sitemap and robots proxied to the backend, gzip, security headers). Runs as root, no health check, HTTP only.
-- `compose.yaml`: postgres, redis, mailpit always; `backend` and `frontend` under the `app` profile. The backend runs with `SPRING_PROFILES_ACTIVE: dev` (demo seeders, demo accounts): production must not. Volumes: `postgres-data`, `media`, `private-files`.
-
-To do:
-- Production images and compose: no dev profile or demo data, secrets only from the environment, health checks (actuator health is the only open actuator endpoint), restart policies, resource limits, nginx not as root if practical, real mail server instead of Mailpit, Stripe live keys only by the owner.
-- HTTPS and the 16b carry-overs: TLS, HSTS is already sent; HTTP/2 and Brotli, then rerun `npm run speed` and update PROGRESS; set `server.tomcat.remoteip.internal-proxies` (Spring must trust only the real proxies, now Caddy and nginx; the setting is `server.request.header.forwarded.strategy: web-server` since Boot 4); `APP_PUBLIC_URL` must be the real address (canonical links, sitemap, robots and every email use it); re-check the Maven libraries for security advisories (16b reviewed them by version only); decide on metrics scraping before opening `/actuator/prometheus`.
-- Backup and restore: PostgreSQL (dump and restore, tested end to end) and the uploaded files (`media` and `private-files` volumes; support images are private and never under `/media`), with a written restore drill.
-- Deployment guide (`docs/deployment.md`): from a clean server to a running shop, updates, rollbacks, logs, where secrets live; README link.
+**17c to build (the last part; write its plan first and ask me):**
+- Backup and restore (D129): hourly, encrypted, to a separate S3 bucket in Montreal; 24 hourly, 30 daily, 3 monthly. PostgreSQL and the uploaded files (`media` and `private-files` volumes; support images are private and never under `/media`). Run a real restore end to end on the rehearsal copy and write down the drill.
+- Deployment guide (`docs/deployment.md`): from a clean server to a running shop, updates, going back to an older version (`deploy/update.sh` points to a section called "Going back": the database may have changed), logs, where secrets live; README link. Publish an IPv4 address only: with Docker, IPv6 visitors can all look like the server itself, and rate limits would then hit everyone.
 - Launch checklist (`docs/launch-checklist.md`): every open item in PROGRESS "Carried forward", plus my items below, each with who does it.
+- The privacy page should say backups can hold deleted data for about three months. Amazon SES needs AWS's approval before it sends to everyone.
+- If metrics are ever collected: raise `management.metrics.web.server.max-uri-tags` (the shop has more than 100 addresses) and keep them closed to the internet.
 
 **Things only I (the owner) can do, for the launch checklist:**
 - Put Stripe **test** keys in `.env` and try a card payment and a gift card purchase by hand; later, live keys on the server.
@@ -68,7 +51,7 @@ To do:
 - Product images into `seed-images/products/` (the dev catalogue has no ACTIVE products until then), plus hero and running campaign photos (the first picks showed other brands' marks, D16).
 - Real store details: tax number, addresses, support email, domain.
 
-Ask me before building about anything D126–D131 leave open, with options and a recommended one.
+Ask me before building about anything D126–D137 leave open, with options and a recommended one.
 
 **My working rules (always follow them):**
 - Build one phase (or part) at a time, test it, then stop and wait for me to say "next".
@@ -81,6 +64,8 @@ Ask me before building about anything D126–D131 leave open, with options and a
 - At the end, report in plain language and **suggest a commit message. Do not commit or push until I say so.**
 
 **Practical notes from earlier sessions:**
+- Production rehearsal (17b): `docs/setup.md`, "Rehearse production". A shop has only one first day: `npm run rehearsal` needs an empty copy and the set-up command run just before. `COMPOSE_FILE` cannot hold paths with `C:`; use relative paths or `-f`. Node cannot look up `shop.localhost`, so tests call the API from inside the page. Do not run the frontend unit tests beside `./mvnw verify`: they time out.
+- nginx in Docker: Docker answers "server failure" for a container that does not exist yet, hence `resolver_timeout 2s`. To see nginx's own errors, change `crit` to `info` in `nginx-main.conf` for the test only.
 - Windows machine; there is no Python. Use Node for scripted edits. Use Git Bash or PowerShell.
 - Docker Desktop may not be running after a restart: start `C:\Users\hoang\AppData\Local\Programs\DockerDesktop\Docker Desktop.exe`, then `docker compose up -d` (or `docker compose start postgres redis mailpit`) in the repo root. `docker compose` commands must run from the repo root.
 - My own dev servers may be running on :8080 (API) and :5173 (site). Never stop them. Run your own on spare ports:

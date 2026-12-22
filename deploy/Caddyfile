@@ -1,0 +1,26 @@
+# HTTPS for the shop (D127). Caddy gets and renews the certificates itself and sends plain HTTP to HTTPS.
+{
+	email {$ACME_EMAIL}
+	admin off
+	http_port {$CADDY_HTTP_PORT:80}
+	https_port {$CADDY_HTTPS_PORT:443}
+	{$CADDY_EXTRA}
+}
+
+# The bare domain goes to www, so every page has one address.
+{$SHOP_BARE_HOST} {
+	redir https://{$SHOP_HOST}{$SHOP_PORT}{uri} permanent
+}
+
+{$SHOP_HOST} {
+	# Caddy replaces any X-Forwarded-For a visitor sends with the address it really sees: rate limits rely on it.
+	reverse_proxy frontend:8080
+	header -Server
+
+	handle_errors 502 503 504 {
+		header Content-Type "text/plain; charset=utf-8"
+		header Retry-After 60
+		respond "Block & Sole is being updated. Please try again in a minute.
+La boutique est en cours de mise à jour. Réessayez dans une minute." 503
+	}
+}

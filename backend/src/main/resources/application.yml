@@ -57,12 +57,25 @@ spring:
     port: ${MAIL_PORT:1025}
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          # Refuse to send without encryption (Phase 17b). Off only for the local Mailpit.
+          starttls:
+            enable: ${MAIL_TLS:true}
+            required: ${MAIL_TLS:true}
+          ssl:
+            checkserveridentity: true # the certificate must be the mail server's own
+          # JavaMail waits forever by default, which would hold up every other email.
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
 
 server:
   port: ${SERVER_PORT:8080}
   # Tomcat's RemoteIpValve: X-Forwarded-For counts only when it comes from a private-network proxy (nginx), read
-  # from the right, so visitors cannot pick their own address to dodge rate limits. Phase 17: list the load
-  # balancer in server.tomcat.remoteip.internal-proxies if it is not on a private network.
+  # from the right, so visitors cannot pick their own address to dodge rate limits. Caddy and nginx are both on
+  # Docker's private networks, so the default list of trusted proxies fits (D127).
   request:
     header:
       forwarded:
@@ -120,7 +133,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        # Metrics stay closed: nothing collects them yet (Phase 17b).
+        include: health
   endpoint:
     health:
       probes:

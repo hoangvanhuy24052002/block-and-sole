@@ -163,7 +163,7 @@ class User {
     }
 
     /** A staff invitation: no usable password until the emailed link is opened. */
-    static User invited(String email, String unusableHash, String firstName, String lastName, long invitedBy, Instant now) {
+    static User invited(String email, String unusableHash, String firstName, String lastName, Long invitedBy, Instant now) {
         User user = new User(email, unusableHash, firstName, lastName, now);
         user.status = UserStatus.INVITED;
         user.invitedBy = invitedBy;

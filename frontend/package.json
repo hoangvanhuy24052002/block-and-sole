@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "brand": "node scripts/generate-brand-assets.ts",
     "e2e": "playwright test",
-    "speed": "playwright test e2e/speed.spec.ts"
+    "speed": "playwright test e2e/speed.spec.ts",
+    "rehearsal": "playwright test e2e/rehearsal.spec.ts"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

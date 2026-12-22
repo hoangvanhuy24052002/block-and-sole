@@ -1,0 +1,145 @@
+# The real shop on one server (D126, D127). Settings come from .env next to this file: copy deploy/env.example.
+#   docker compose -f compose.prod.yaml up -d --wait
+# Its own project name: it never touches the containers or database of the local compose.yaml.
+name: block-and-sole-prod
+
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      SHOP_HOST: ${SHOP_HOST:?set SHOP_HOST in .env}
+      SHOP_BARE_HOST: ${SHOP_BARE_HOST:?set SHOP_BARE_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates
+      - caddy-config:/config
+    networks: [web]
+    mem_limit: 128m
+    depends_on:
+      frontend: { condition: service_healthy }
+
+  frontend:
+    <<: *service
+    image: ghcr.io/hoangvanhuy24052002/block-and-sole-frontend:${SHOP_VERSION:?set SHOP_VERSION in .env}
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [web]
+    mem_limit: 128m
+
+  backend:
+    <<: *service
+    image: ghcr.io/hoangvanhuy24052002/block-and-sole-backend:${SHOP_VERSION:?set SHOP_VERSION in .env}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      APP_PUBLIC_URL: https://${SHOP_HOST:?set SHOP_HOST in .env}
+      DB_URL: jdbc:postgresql://postgres:5432/blockandsole
+      DB_USERNAME: blockandsole
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?set MFA_ENCRYPTION_KEY in .env}
+      MAIL_HOST: ${MAIL_HOST:?set MAIL_HOST in .env}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM in .env}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STORAGE_PROVIDER: LOCAL
+      MEDIA_ROOT: /data/media
+      SUPPORT_FILES_ROOT: /data/private/support
+    volumes:
+      - media:/data/media
+      - private-files:/data/private
+    tmpfs: ["/tmp:size=128m,mode=1777"]
+    networks: [web, data]
+    mem_limit: 1536m
+    stop_grace_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  postgres:
+    <<: *service
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    user: postgres
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=640MB"]
+    environment:
+      POSTGRES_DB: blockandsole
+      POSTGRES_USER: blockandsole
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    tmpfs: ["/tmp:mode=1777", "/var/run/postgresql:mode=1777"]
+    networks: [data]
+    mem_limit: 1g
+    shm_size: 128m
+    stop_grace_period: 60s
+    healthcheck:
+      # Over the network: during first set-up PostgreSQL answers only locally and is not ready yet.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "blockandsole"]
+      interval: 10s
+      timeout: 3s
+      start_period: 60s
+      start_interval: 1s
+      retries: 5
+
+  redis:
+    <<: *service
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    user: redis
+    # Kept on disk, so a restart keeps people signed in (D134). The password goes in through a file in memory: on
+    # the command line every process list would show it.
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        printf '%s\n' "requirepass $$REDIS_PASSWORD" "appendonly yes" "appendfsync everysec" "dir /data" \
+          "maxmemory 200mb" "maxmemory-policy volatile-lru" > /tmp/redis.conf
+        exec redis-server /tmp/redis.conf
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env} # for the health check
+    volumes:
+      - redis-data:/data
+    tmpfs: ["/tmp:size=1m,mode=1777"]
+    networks: [data]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 1s
+      retries: 5
+
+networks:
+  web:
+  data:
+    internal: true # no way out to the internet
+
+volumes:
+  postgres-data:
+  redis-data:
+  media:
+  private-files:
+  caddy-data:
+  caddy-config:

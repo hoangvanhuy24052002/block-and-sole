@@ -10,6 +10,14 @@ Browser ──► one site ──┬─ /        React SPA (Vite dev server, or 
                                       └── SMTP (Mailpit locally)
 ```
 
+### In production (`compose.prod.yaml`, D126–D137)
+```
+Internet ──► Caddy (80, 443: certificates, HTTP/2, HTTP/3) ──► nginx (site files, Brotli, page tags, headers)
+                                                                └─ /api, /media ──► Spring Boot ──► Stripe, Amazon SES
+                                                                                        └── private network: PostgreSQL, Redis
+```
+One server. Only Caddy can be reached from outside; PostgreSQL and Redis have no internet access.
+
 ## Backend (`backend/src/main/java/com/blockandsole`)
 
 | Package | Contents |

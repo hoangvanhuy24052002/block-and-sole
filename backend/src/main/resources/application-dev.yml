@@ -1,5 +1,12 @@
 # Local development: plain HTTP on localhost, readable logs, API docs on.
 spring:
+  mail:
+    properties:
+      mail:
+        smtp:
+          starttls: # Mailpit has no encryption
+            enable: ${MAIL_TLS:false}
+            required: ${MAIL_TLS:false}
   datasource:
     password: ${DB_PASSWORD:blockandsole}
 

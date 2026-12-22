@@ -612,3 +612,30 @@ Store locator, support tickets, in-app notifications and notification preference
   - **Errors:** `instance` (the request path, documented in api.md) is filled by `ProblemInstanceAdvice`; Spring stopped doing it.
 - Accepted differences: a request with extra text after its JSON is refused (400); error fields come in another order; answers have no `Vary: Origin` header while no other site is allowed; the text `title` of 422 and 413 errors follows the current HTTP names. Clients use `code`.
 - Sessions made by 3.5 still work, so the upgrade signs nobody out.
+
+## D132. Production refuses unsafe settings (Phase 17b)
+- The `prod` profile is the image's default. `ProductionGuard` runs before anything connects and stops the start when demo data is on, the two-step key is missing, public or the wrong length, cookies are not HTTPS-only, the address is not `https://`, a database or Redis password is empty, or Stripe keys are incomplete or mix test and live. The message names the environment variable, never its value.
+- `DemoAccountGuard` also refuses a database with demo accounts. Only accounts with a confirmed email count: otherwise a stranger could sign up as `demo.x@blockandsole.test` and stop the next restart.
+- Starting without Stripe keys, with Stripe test keys or without mail encryption is allowed, with a warning in the log.
+- Email needs an encrypted connection (`MAIL_TLS`, on unless switched off for the local Mailpit) and gives up on a silent server after 5 seconds; before, one could have held up every other email.
+- Only the health check is open; metrics stay closed until something collects them.
+
+## D133. The first administrator and the first categories (Phase 17b)
+- A command on the server invites the first administrator (`--app.setup.admin-email`, `-first-name`, `-last-name`; docs/setup.md). It works only while there is no active administrator, so it cannot be used later to take the shop over. Run again with another address, it cancels the earlier invitation: a mistyped address must not stay a way in. It never turns a customer account into an administrator.
+- It also adds the 88 standard categories in both languages (owner's choice A): the menu and the homepage tiles look for their web names. Existing categories are never changed.
+
+## D134. Redis is kept on disk in production (Phase 17b)
+- Owner's choice B: a server restart keeps people signed in. Redis writes every second to its own volume, needs a password, and may use 200 MB; when full, it drops the temporary entries that have gone unused longest. PostgreSQL stays the only source of truth for orders, stock and points.
+
+## D135. Going live with a change (Phase 17b)
+- Owner's choice C: a tag such as `v1.0.1` runs every check and stores two private images at GitHub; `./deploy/update.sh v1.0.1` on the server switches to them. A version is never replaced. GitHub Actions are pinned by commit, base images by version and digest.
+- An update takes the shop away for about half a minute; Caddy then shows "being updated" in both languages, and Stripe repeats its messages by itself.
+
+## D136. Bounced email (Phase 17b)
+- Owner's choice D: Amazon SES keeps its own list of addresses that bounce or complain and stops sending to them. The owner looks at the numbers weekly. The shop itself does not react to bounces yet.
+
+## D137. How production is closed off (Phase 17b)
+- Only Caddy opens ports. PostgreSQL and Redis sit on a network without internet access; every container runs without extra privileges and with a read-only file system, and all but Caddy without root.
+- Scripts and styles are compressed with Brotli at build time by Node itself, so nginx needs no add-on. nginx looks the backend up again every few seconds, so an update of one does not need a restart of the other. It asks again after 2 seconds when there is no answer; its default of 30 kept the shop away about 20 seconds longer at every full start.
+- nginx's log holds the path without what follows "?", which can contain an email address or a token, and hides the personal key in tracked email links. nginx's own error lines contain the full address, so only its most serious ones are kept.
+- Uploads: nginx allowed 1 MB until now (its default), so larger product photos and support images would have failed in the containers. It now allows what the API allows.

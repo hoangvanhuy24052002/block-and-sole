@@ -1,0 +1,31 @@
+# Runs the production setup on a developer's computer, with an empty shop, to try it out (docs/setup.md).
+# https://shop.localhost:8443, inbox at http://localhost:8026. Never plain "localhost": the shop tells browsers
+# "always HTTPS", which would stick to every other local project.
+name: block-and-sole-rehearsal
+
+services:
+  caddy:
+    environment:
+      CADDY_HTTP_PORT: 8000
+      CADDY_HTTPS_PORT: 8443
+      SHOP_PORT: ":8443"
+      CADDY_EXTRA: local_certs # signed by Caddy itself, not Let's Encrypt
+    ports: !override
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8443:8443/udp"
+
+  frontend:
+    build: ./frontend
+
+  backend:
+    build: ./backend
+    environment:
+      APP_PUBLIC_URL: https://shop.localhost:8443
+      MAIL_TLS: "false" # Mailpit has no encryption
+
+  mailpit:
+    image: axllent/mailpit:v1
+    networks: [web]
+    ports:
+      - "127.0.0.1:8026:8025"
