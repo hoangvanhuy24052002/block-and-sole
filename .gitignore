@@ -33,3 +33,9 @@ backend/data/
 # The owner's own planning notes
 docs/PHASE_14.md
 NEXT_SESSION_PROMPT.txt
+
+# Pictures the browser tests take; a few chosen ones are in docs/images
+docs/screenshots/
+
+# Personal Claude Code settings
+.claude/settings.local.json

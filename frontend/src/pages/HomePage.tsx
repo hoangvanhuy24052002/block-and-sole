@@ -160,7 +160,7 @@ function Hero({ section }: { section: HomeSection }) {
           </p>
         )}
         {section.eyebrow && <p className="text-xs font-bold uppercase tracking-[0.2em] text-steel">{section.eyebrow}</p>}
-        <h1 id="hero-title" className="font-wide max-w-[12ch] text-display text-ink">{section.headline}</h1>
+        <h1 id="hero-title" className="font-wide max-w-[12ch] text-display text-ink [overflow-wrap:normal]">{section.headline}</h1>
         {section.body && <p className="max-w-md text-lg text-steel">{section.body}</p>}
         {section.ctaLabel && section.ctaHref && (
           <Link to={section.ctaHref} className={cn(buttonClasses('primary', 'lg'), 'self-start')}>{section.ctaLabel}</Link>
@@ -195,7 +195,7 @@ function Editorial({ section, flip }: { section: HomeSection; flip: boolean }) {
         </div>
         <div className="flex flex-col justify-center gap-4 bg-offwhite p-8 md:p-14">
           {section.eyebrow && <p className="text-xs font-bold uppercase tracking-[0.2em] text-steel">{section.eyebrow}</p>}
-          <h2 id={`ed-${section.key}`} className="font-wide text-3xl md:text-5xl">{section.headline}</h2>
+          <h2 id={`ed-${section.key}`} className="font-wide text-2xl sm:text-3xl md:text-5xl">{section.headline}</h2>
           {section.body && <p className="max-w-md text-steel">{section.body}</p>}
           {section.ctaLabel && section.ctaHref && (
             <Link to={section.ctaHref} className={cn(buttonClasses('primary', 'md'), 'self-start')}>{section.ctaLabel}</Link>

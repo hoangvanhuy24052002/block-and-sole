@@ -25,9 +25,21 @@ If a test fails: write down what you did, what you saw and the time, and do not 
 | Types, style, unit tests, build | `cd frontend && npm run typecheck && npm run lint && npm test && npm run build` | No errors |
 | Browser, on phone and computer sizes, with accessibility checks | `cd frontend && npm run e2e` | All pass; every phone screenshot is 360 px wide |
 | First day of an empty shop | `npm run rehearsal`, see [setup.md](setup.md), "Rehearse production" | Passes. Needed after changes to `deploy`, `compose.prod.yaml`, the Dockerfiles or nginx |
-| Page speed | `npm run speed` | No page slower than in [PROGRESS.md](PROGRESS.md). Needed after changes to how pages load |
+| Page speed | `npm run speed` | No page clearly slower than in the table below. Needed after changes to how pages load |
 
 Run the backend and frontend unit tests one after the other: side by side, the unit tests time out. GitHub repeats the backend and frontend tests at every push to `main`, but **not** the browser tests, the rehearsal or the speed run.
+
+**Page speed on 2026-12-22**, on the practice shop, with a slowed-down phone. Compare only runs from the same computer, plugged in.
+
+| Page | Main content visible (target 2.5 s) |
+|---|---|
+| Home | 2.57 s |
+| Product list | 2.42 s |
+| Product | 2.42 s |
+| Bag | 0.96 s |
+| Checkout | 1.35 s |
+
+Reaction to a tap stayed under 200 ms and nothing jumped (CLS 0.01 or less).
 
 ## 2. Backup, restore and updates: before opening
 
@@ -67,45 +79,9 @@ Already passed on 2026-12-22: a full restore from nothing, an older copy over a 
 - [x] **B19** The version before 17c runs on the newer database: sign in, open a product, place an order
 - [x] **B20** An update to a version that does not start: the message says what to do, and going back works
 
-## 3. A new test for each code fix: before opening
+## 3. A new test for each code fix: done
 
-Who: *Session*. Write each test first and see it fail, then fix the problem. Details are in the code review (`CODE_REVIEW.md`).
-
-**Critical**
-- [x] **C1** The first delivery of a Stripe message fails and the second succeeds: the order is paid once. The same for a gift card. A payment that succeeds while the order is being cancelled is refunded or honoured, never lost
-- [x] **C2** A draw winner buys socks: the won pair stays held. Then they buy the pair: the win is used
-- [x] **C3** After a password reset, a password change or a confirmed email change, an older email-change link no longer works
-
-**Payments and refunds**
-- [x] **I1** Payment arrives in the same second the hold ends, with one pair left: never two sold
-- [x] **I2** A cancelled order that was paid is refunded, also when the first try fails
-- [x] **I3** A customer goes back, edits details and orders the last pair again: allowed
-- [x] **I4** Address or gift card recipient changed after a failed try: the new details are used
-- [x] **I5** Staff refund an item, then the item is cancelled: refunded once
-- [x] **I6** The same refund sent twice (double click, reopened window, retry): refunded once
-- [x] **I7** `1,50`, `1.50`, `1,500` and `1,500.00` in the refund box: the right amount, or a clear refusal
-- [x] **I8** An order with one cancelled item: refund and pickup windows show only what is left
-- [x] **I9** A refund that keeps failing is shown to staff and can be sent again
-- [x] **I10** Late payment with a coupon and a release limit: the coupon is used up, the limit holds
-- [x] **I11** Late payment with points: the points are taken once
-- [x] **I12** A draw winner pays late: one pair, or one full refund
-- [x] **I13** Two shoppers check out the same two sizes in opposite order, many times: both finish
-- [x] **I14** A failed payment offers "try again", and the second try works
-- [x] **I15** Card declined, then accepted: paid once, stock taken once
-
-**Prices and stock**
-- [x] **I16** Refund to a gift card that was replaced: the money is on the new card
-- [x] **I17** No promotion ever makes the total higher, delivery included ($95 to $105 bags)
-- [x] **I18** A returning customer cannot use a "first order only" coupon, signed in or as a guest with the same email
-- [x] **I19** A free item last in the bag, with points and a stackable code: checkout works
-- [x] **I20** A pair is sold while the stock step is open: saving does not bring it back
-- [x] **I21** A brand is turned off while its shoe is in a bag and a wishlist: it cannot be bought
-
-**Quick protection**
-- [x] **I43** Double-clicking Schedule makes one campaign
-- [x] **I41, I42, I50** Confirm the existing tests cover a silent mail server, uploads over 1 MB and missing yes/no fields
-
-After these fixes, run part 1 completely and part 4 again.
+Every critical and important finding of the code review is covered by a test. Nearly all of them failed before the fix; they run with part 1.
 
 ## 4. Payments by hand: before opening
 
@@ -192,3 +168,31 @@ Who: *Session*.
 | Every year | Owner | Tax rates with the accountant, policy pages with the lawyer, who has staff access, a practice of "the server is gone" from start to finish |
 | Before a big release or sale | Session | R14, a fresh backup, and the release rehearsed on the practice shop |
 | After a PostgreSQL, Redis, Java or Spring Boot update | Session | Part 1, the rehearsal, and B1 to B8 |
+
+## 9. Notes for writing and running tests
+
+**Running**
+- Use spare ports when the owner's servers run: `SERVER_PORT=8081` for the backend, `VITE_API_PROXY_TARGET=http://localhost:8081 npx --no-install vite --port 5174` for the site, `BASE_URL=http://localhost:5174` for Playwright.
+- `spring-boot:run` and `./mvnw verify` share `target/`: never at the same time. `./mvnw verify -DforkCount=5` is faster.
+- The campaign test needs the backend started with `APP_JOBS_CAMPAIGN_INTERVAL=5s`.
+- Two browser runs at once need their own database (`DB_NAME`) and `REDIS_DB`.
+- The security policy is only sent by the built site: check it with `vite preview` or the containers.
+- Demo accounts and their password: `application-dev.yml` and `DEMO_PASSWORD`.
+
+**Browser tests**
+- The dev shop has no live products until photos exist. Use `liveTestProduct()` and `retireTestProduct()`.
+- Every page has a second email field in the footer. Find the main one with `getByRole('textbox', { name: 'Email', exact: true })`.
+- A second shopper needs `browser.newContext({ baseURL: test.info().project.use.baseURL })`.
+- Type dates with `storeTime()`: the admin works in the store's time zone.
+- Test orders written with SQL need numbers like `BS-` plus 8 capitals or digits.
+- Screenshots go to `docs/screenshots`, which Git ignores.
+
+**Backend tests**
+- All classes share one database. Use unique products, or put shop-wide settings back.
+- Other tests leave emails waiting: push them into the future before calling `OutboxSender.sendDue()`.
+- `FakePaymentProvider` stands in for Stripe and can be told to fail. `OrderTestSupport` places real paid orders.
+- Try a new seeder once with the dev server: tests run without seeding, and an error there stops the app.
+
+**Frontend tests**
+- Toasts are not drawn in page tests: read `useToasts.getState()`. Reset Zustand stores in `beforeEach`.
+- Scrolling tables need `tabIndex={0} role="region"` and a label.

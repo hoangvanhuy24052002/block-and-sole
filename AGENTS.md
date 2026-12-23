@@ -1,6 +1,6 @@
 # AGENTS.md: Block & Sole
 
-Read `BLOCK_AND_SOLE_PROMPT.md` (the full spec) first. Status lives in `docs/PROGRESS.md`; choices and their reasons in `docs/DECISIONS.md`.
+Read `BLOCK_AND_SOLE_PROMPT.md` (the full spec) first. Status lives in `PROJECT.md`, lessons in `EXPERIENCE.md`, choices and their reasons in `docs/DECISIONS.md`, notes on tests in `docs/testing.md`.
 
 ## Stack
 
@@ -27,7 +27,7 @@ cd frontend && npm install && npm run dev  # storefront on :5173, proxies /api t
 cd backend  && ./mvnw verify               # build + all tests (needs Docker for Testcontainers)
 cd frontend && npm run typecheck && npm run lint && npm test && npm run build
 cd frontend && npm run brand               # regenerate logo SVGs from src/components/brand/geometry.ts
-cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots) + axe; needs the stack running and Mailpit
+cd frontend && npm run e2e                 # Playwright screenshots (docs/screenshots, not in Git) + axe; needs the stack running and Mailpit
 cd frontend && npm run speed               # LCP/INP/CLS on a throttled phone; against `vite preview` (docs/setup.md)
 node seed/build.ts                         # regenerate seed catalogue JSON, image manifest and prompts
 
@@ -96,6 +96,16 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - nginx limits uploads (`client_max_body_size`) as well as Spring: raise both. Never log the part of an address after "?".
 - Base images and GitHub Actions are pinned; update version and digest (or commit) together.
 
+### Traps we already fell into
+- Migrations: write PL/pgSQL bodies with a named tag (`AS $fn$ … $fn$`).
+- Scripts in Node: `String.replace` treats `$$` and `$'` in the new text as patterns. Use `split(a).join(b)`.
+- Windows treats file names that differ only in case as the same file. Do not run the frontend unit tests beside `./mvnw verify`: they time out.
+- `cn()` only joins classes. To hide a component on phones, put `hidden sm:flex` on a wrapper. Grids inside grids need `[&>*]:min-w-0`.
+- React Hook Form field names cannot contain dots. Translation keys are typed: ``t(`orders.status.${x}`)`` needs `x` to be a union type.
+- Leaving an account page while clearing the session: use `useForgetAccountOnLeave`, or the old page sends people to sign-in.
+- nginx: inside `location = /index.html`, `$uri` is `/index.html`. Take the page address from `$page_path`, and test changes in the real image.
+- A long word in a big heading can split on phones, French words first. The browser tests check for it (`brokenWords`).
+
 ## Key business rules (summary; the spec wins)
 
 - PostgreSQL is the source of truth for carts, orders, stock and points. Redis never holds the only copy.
@@ -118,4 +128,4 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 
 ## Workflow
 
-One phase at a time (spec section 21). After each phase: build, run all tests, update `docs/PROGRESS.md` and docs, list changed files, say how to see the result, suggest a commit message, and stop for "next". Do not push.
+One phase at a time (spec section 21). After each phase: build, run all tests, update `PROJECT.md` and the documents it touches, list changed files, say how to see the result, suggest a commit message, and stop for "next". Do not commit or push until the owner says so.

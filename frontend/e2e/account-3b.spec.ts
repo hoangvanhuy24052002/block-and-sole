@@ -136,7 +136,7 @@ test('wishlist page', async ({ page }) => {
   await registerAndConfirm(page, email);
   await signIn(page, email);
   await page.getByRole('navigation', { name: 'Account sections' }).getByRole('link', { name: 'Wishlist' }).click();
-  // Products stay drafts until their images exist (docs/PROGRESS.md), so the list starts empty.
+  // Products stay drafts until their images exist (PROJECT.md), so the list starts empty.
   await expect(page.getByRole('heading', { name: 'Nothing saved yet' })).toBeVisible();
   await shoot(page, 'account-wishlist');
 });

@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { clearCatalogueCache, liveTestProduct, retireTestProduct, sql, TEST_PRODUCT } from './helpers';
+import { brokenWords, clearCatalogueCache, liveTestProduct, retireTestProduct, settle, sql, TEST_PRODUCT } from './helpers';
 
 /**
  * Phase 2 storefront pages: a screenshot at 1440 and 360 px for docs/screenshots, and an axe scan
@@ -19,12 +19,6 @@ const WIDTHS = [
 ];
 const SHOTS = '../docs/screenshots';
 
-async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
-  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
-  await page.evaluate(() => document.fonts.ready);
-}
-
 for (const { name, path } of PAGES) {
   for (const { label, width, height } of WIDTHS) {
     test(`${name} at ${label}px`, async ({ page }) => {
@@ -33,6 +27,7 @@ for (const { name, path } of PAGES) {
       await settle(page);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true });
+      expect(await brokenWords(page), 'split words in headings').toEqual([]);
 
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
       const summary = results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);

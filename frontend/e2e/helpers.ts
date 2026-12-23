@@ -42,6 +42,24 @@ export async function expectAccessible(page: Page) {
   expect(summary).toEqual([]);
 }
 
+/** Heading words cut in two at the end of a line ("WHAT'" and "S"). A break after a hyphen, or in an email address, is fine. */
+export function brokenWords(page: Page) {
+  return page.evaluate(() => [...document.querySelectorAll('h1, h2, h3, h4')].flatMap((heading) => {
+    const words: string[] = [];
+    const walker = document.createTreeWalker(heading, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      for (const match of (node.textContent ?? '').matchAll(/[^\s-]+/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        if (new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1 && !match[0].includes('@')) words.push(match[0]);
+      }
+    }
+    return words;
+  }));
+}
+
 export async function shoot(page: Page, name: string) {
   for (const { label, width, height } of WIDTHS) {
     await page.setViewportSize({ width, height });
@@ -49,6 +67,7 @@ export async function shoot(page: Page, name: string) {
     // From the top: wherever a page is scrolled to, the sticky header covers part of something you could tap.
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true });
+    expect(await brokenWords(page), `split words in headings at ${label} px`).toEqual([]);
     await expectAccessible(page);
   }
   await page.setViewportSize({ width: 1440, height: 900 });

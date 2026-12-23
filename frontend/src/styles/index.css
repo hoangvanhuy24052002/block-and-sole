@@ -112,9 +112,9 @@
   text-transform: uppercase;
   letter-spacing: 0;
 
-  /* Page titles are a little narrower on phones, so long words such as HEAVYWEIGHT fit on one line. */
+  /* Headings are a little narrower on phones, so long words such as HEAVYWEIGHT fit on one line. */
   @media (width < 30rem) {
-    &:where(h1):not(.text-display) {
+    &:where(h1, h2):not(.text-display) {
       font-stretch: 100%;
     }
   }
