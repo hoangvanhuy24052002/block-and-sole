@@ -66,3 +66,7 @@ cd frontend && npm run e2e              # in a real browser, needs the shop runn
 ## About the brand
 
 Block & Sole is an original brand. Its features follow how large Canadian sneaker shops work, but it uses no other company's name, logo, photos, wording or code. It is not connected to any of them.
+
+## Licence
+
+[MIT](LICENSE): use, change and share it, and keep the copyright notice. Two things come from others and keep their own licence: the photo in `seed-images/campaign` ([Unsplash License](https://unsplash.com/license), credited in `credits.json`) and the Maven wrapper scripts in `backend` (Apache License 2.0).
