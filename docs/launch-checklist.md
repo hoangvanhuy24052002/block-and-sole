@@ -41,8 +41,8 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 - [x] **I21** Shoes from a brand that was turned off can still be bought
 
 **Quick protection**
-- [ ] **I43** Double-clicking Schedule on a new campaign sends it twice
-- [ ] Confirm that **I41** (a silent mail server), **I42** (uploads over 1 MB) and **I50** (missing yes/no fields) were fixed in Phase 17, and tick them in the review
+- [x] **I43** Double-clicking Schedule on a new campaign sends it twice
+- [x] Confirm that **I41** (a silent mail server), **I42** (uploads over 1 MB) and **I50** (missing yes/no fields) were fixed in Phase 17, and tick them in the review
 
 ## 2. Must do before opening: tests
 

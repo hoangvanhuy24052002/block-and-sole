@@ -95,4 +95,21 @@ class OutboxSenderTest {
         sender.sendDue();
         assertThat(column(recipient, "status")).isEqualTo("FAILED");
     }
+
+    @Test
+    void refundsAndOtherTasksDoNotWaitForEmail() {
+        String recipient = queue();
+        long task = jdbc.sql("""
+                        INSERT INTO outbox_message (kind, recipient, subject, next_attempt_at)
+                        VALUES ('PAYMENT_CANCEL', 'pi_unknown', 'x', now() - INTERVAL '1 minute') RETURNING id
+                        """).query(Long.class).single();
+
+        sender.runTasks();
+        assertThat(column(recipient, "attempts")).as("the email was left alone").isEqualTo("0");
+        assertThat(jdbc.sql("SELECT attempts FROM outbox_message WHERE id = :id").param("id", task)
+                .query(Integer.class).single()).isEqualTo(1);
+
+        assertThat(sender.sendEmails()).isEqualTo(1);
+        assertThat(column(recipient, "status")).isEqualTo("SENT");
+    }
 }

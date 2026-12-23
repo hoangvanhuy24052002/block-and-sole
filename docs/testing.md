@@ -100,8 +100,8 @@ Who: *Session*. Write each test first and see it fail, then fix the problem. Det
 - [x] **I21** A brand is turned off while its shoe is in a bag and a wishlist: it cannot be bought
 
 **Quick protection**
-- [ ] **I43** Double-clicking Schedule makes one campaign
-- [ ] **I41, I42, I50** Confirm the existing tests cover a silent mail server, uploads over 1 MB and missing yes/no fields
+- [x] **I43** Double-clicking Schedule makes one campaign
+- [x] **I41, I42, I50** Confirm the existing tests cover a silent mail server, uploads over 1 MB and missing yes/no fields
 
 After these fixes, run part 1 completely and part 4 again.
 

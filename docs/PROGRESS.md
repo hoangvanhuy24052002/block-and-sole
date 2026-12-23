@@ -348,7 +348,11 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] Browser tests: 49 pass on a copy of the dev database
 - [x] V28 applied to a copy of the dev database
 - [ ] Not run: `rehearsal.spec.ts`, which needs an empty production-like shop (its stock call was changed to send `seenOnHand`)
-- [ ] Next: the "Quick protection" fixes in docs/launch-checklist.md (I43, and confirm I41, I42 and I50), then docs/testing.md, part 2 (B1 to B20)
+
+### Review fixes: quick protection ✅ (2026-12-22)
+- [x] I43 fixed; I41 was only partly fixed in Phase 17 and is now finished; I42 and I50 confirmed (docs/CODE_REVIEW.md, D146). No migration
+- [x] 3 new backend and 4 new frontend tests. Full runs: backend 398 tests, frontend typecheck, lint, 200 unit tests and build
+- [ ] Next: docs/testing.md, part 2 (B1 to B20)
 
 ## Carried forward (open items from earlier phases)
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).

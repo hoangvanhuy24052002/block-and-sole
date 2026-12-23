@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
@@ -165,6 +165,24 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
   const action = useCampaignAction();
   const preview = usePreview();
   const audienceCount = useAudienceCount(form.topic, form.audience);
+  // One step at a time: a second click must not make and send a second campaign while the first is still saving, nor
+  // in the moment before this page gives way to the saved campaign (a step that leaves returns true).
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const once = async (step: () => Promise<boolean>) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    if (await step()) return;
+    running.current = false;
+    setBusy(false);
+  };
+  /** A new campaign now has its own address. */
+  const openSaved = (saved: CampaignView) => {
+    if (campaign) return false;
+    navigate(`/admin/campaigns/${saved.id}`, { replace: true });
+    return true;
+  };
   const dirty = !campaign || JSON.stringify(toInput(campaign)) !== JSON.stringify({ ...form, version: campaign.version });
 
   const fail = (err: unknown) => {
@@ -186,23 +204,23 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
       return null;
     }
   };
-  const onSave = async () => {
+  const onSave = () => once(async () => {
     const saved = await save();
-    if (!saved) return;
+    if (!saved) return false;
     toast.success(t('admin.campaigns.saved'));
-    if (!campaign) navigate(`/admin/campaigns/${saved.id}`, { replace: true });
-  };
+    return openSaved(saved);
+  });
   /** Saves first when there are changes, then runs the step on the saved campaign. */
-  const thenRun = async (run: (saved: CampaignView) => Promise<void>) => {
+  const thenRun = (run: (saved: CampaignView) => Promise<void>) => once(async () => {
     const saved = dirty ? await save() : campaign ?? null;
-    if (!saved) return;
+    if (!saved) return false;
     try {
       await run(saved);
     } catch (err) {
       fail(err);
     }
-    if (!campaign) navigate(`/admin/campaigns/${saved.id}`, { replace: true });
-  };
+    return openSaved(saved);
+  });
   const setAudience = (change: Partial<Audience>) => setForm((f) => ({ ...f, audience: { ...f.audience, ...change } }));
   const setBlocks = (blocks: Block[]) => setForm((f) => ({ ...f, blocks }));
   const people = audienceCount.data?.people;
@@ -252,10 +270,10 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
               {people === undefined ? t('admin.campaigns.counting') : t('admin.campaigns.people', { count: people, formatted: count.format(people) })}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" loading={action.isPending && action.variables?.kind !== 'test'} disabled={!dirty && !!campaign}
+              <Button variant="secondary" loading={action.isPending && action.variables?.kind !== 'test'} disabled={busy || (!dirty && !!campaign)}
                 onClick={() => void onSave()}>{t('admin.campaigns.saveDraft')}</Button>
               <Button variant="ghost" icon={<Send className="size-4" aria-hidden="true" />}
-                loading={action.isPending && action.variables?.kind === 'test'}
+                loading={action.isPending && action.variables?.kind === 'test'} disabled={busy}
                 onClick={() => void thenRun(async (saved) => {
                   const r = await action.mutateAsync({ kind: 'test', id: saved.id }) as { to: string };
                   toast.success(t('admin.campaigns.testSent', { to: r.to }));
@@ -264,7 +282,7 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
             <div className="grid gap-2 border-t border-line pt-4">
               <TextField label={t('admin.campaigns.scheduleAt')} type="datetime-local" value={when} hint={t('admin.campaigns.scheduleHint')}
                 error={fieldErrors.at} onChange={(e) => setWhen(e.target.value)} />
-              <Button variant="secondary" disabled={!when}
+              <Button variant="secondary" disabled={!when || busy}
                 onClick={() => void thenRun(async (saved) => {
                   const at = storeTimeToIso(when);
                   if (!at || new Date(at).getTime() < Date.now() + 120_000) {
@@ -275,18 +293,18 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
                   toast.success(t('admin.campaigns.scheduled'));
                 })}>{t('admin.campaigns.schedule')}</Button>
               {campaign?.status === 'SCHEDULED' && (
-                <Button variant="ghost" onClick={() => action.mutate({ kind: 'unschedule', id: campaign.id, version: campaign.version },
+                <Button variant="ghost" disabled={busy || action.isPending} onClick={() => action.mutate({ kind: 'unschedule', id: campaign.id, version: campaign.version },
                   { onSuccess: () => toast.success(t('admin.campaigns.unscheduled')), onError: fail })}>
                   {t('admin.campaigns.unschedule')}
                 </Button>
               )}
             </div>
             <div className="grid gap-2 border-t border-line pt-4">
-              <Button icon={<Send className="size-4" aria-hidden="true" />} disabled={!people} onClick={() => setConfirmSend(true)}>
+              <Button icon={<Send className="size-4" aria-hidden="true" />} disabled={!people || busy} onClick={() => setConfirmSend(true)}>
                 {t('admin.campaigns.sendNow')}
               </Button>
               {campaign?.status === 'DRAFT' && (
-                <Button variant="ghost" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfirmDelete(true)}>
+                <Button variant="ghost" disabled={busy} icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setConfirmDelete(true)}>
                   {t('admin.campaigns.delete')}
                 </Button>
               )}
@@ -312,7 +330,7 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
         footer={(
           <>
             <Button variant="ghost" onClick={() => setConfirmSend(false)}>{t('common.cancel')}</Button>
-            <Button loading={action.isPending} onClick={() => void thenRun(async (saved) => {
+            <Button loading={busy} onClick={() => void thenRun(async (saved) => {
               await action.mutateAsync({ kind: 'schedule', id: saved.id, version: saved.version, at: null });
               setConfirmSend(false);
               toast.success(t('admin.campaigns.started'));

@@ -47,14 +47,29 @@ public class OutboxSender {
                    String listUnsubscribe) {
     }
 
-    /** Sends every message that is due now. Returns how many were delivered. */
+    /** Both at once, for callers that wait for the result (tests). Email that a task queues goes out the next time. */
     public int sendDue() {
+        int sent = sendEmails();
+        return sent + runTasks();
+    }
+
+    /** Sends the emails that are due now. May take minutes when the mail server is slow. */
+    public int sendEmails() {
+        return process(true);
+    }
+
+    /** Runs the due tasks that are not email: refunds and payment cancellations. */
+    public int runTasks() {
+        return process(false);
+    }
+
+    private int process(boolean emails) {
         Instant now = clock.instant();
         List<Claimed> batch = jdbc.sql("""
                         UPDATE outbox_message SET claimed_until = :claimedUntil, attempts = attempts + 1
                         WHERE id IN (
                             SELECT id FROM outbox_message
-                            WHERE status = 'PENDING' AND next_attempt_at <= :now
+                            WHERE status = 'PENDING' AND next_attempt_at <= :now AND (kind = 'EMAIL') = :emails
                               AND (claimed_until IS NULL OR claimed_until < :now)
                             ORDER BY priority, next_attempt_at, id
                             LIMIT :limit
@@ -63,6 +78,7 @@ public class OutboxSender {
                         """)
                 .param("claimedUntil", Timestamp.from(now.plus(CLAIM)))
                 .param("now", Timestamp.from(now))
+                .param("emails", emails)
                 .param("limit", settings.batchSize())
                 .query(Claimed.class)
                 .list();

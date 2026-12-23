@@ -217,4 +217,15 @@ class CatalogueAdminTest {
                 .andExpect(jsonPath("$[*].path", hasItem(renamed + "/trail")))
                 .andExpect(jsonPath("$[*].path", not(hasItem(renamed + "/court"))));
     }
+
+    /** Review finding I50: a yes/no field left out of a request means no (Jackson 3 refuses it by default). */
+    @Test
+    void aYesNoFieldLeftOutMeansNo() throws Exception {
+        String slug = CatalogueFixtures.unique("no-flag");
+        Browser admin = new Browser(mvc);
+        AuthTestSupport.signInStaff(admin, jdbc, AuthTestSupport.newEmail(), "ADMIN");
+        send(admin, post("/api/v1/admin/brands"), "{\"name\":\"" + slug + "\",\"slug\":\"" + slug + "\",\"active\":true}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.featured").value(false)).andExpect(jsonPath("$.active").value(true));
+    }
 }

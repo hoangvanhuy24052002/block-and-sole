@@ -19,7 +19,7 @@ Fixed 2026-12-22, each with tests that failed first (D142).
 
 ### Payments, orders and refunds
 
-I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143). I1 and I10 to I15 were fixed the same day (D144), and I17 to I21 after them (D145).
+I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D143). I1 and I10 to I15 were fixed the same day (D144), and I17 to I21 after them (D145). I41, I42, I43 and I50 are fixed too (D146).
 
 - [x] **I1. Oversell when payment lands as the hold expires.** `J/order/OrderService.java:268`, `J/inventory/StockService.java:133`. The number of units actually sold is not checked. *Fix:* compare it with the units ordered, or lock the reservations. Very small window.
 - [x] **I2. A refund for a cancelled order can be missed.** `J/order/OrderService.java:403`. The retry sweep covers expired orders only. *Fix:* include cancelled orders that are paid.
@@ -73,9 +73,9 @@ I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D1
 
 ### Email, campaigns, support and deployment
 
-- [ ] **I41. A hung mail server stops every background job**, including refunds and order expiry. `backend/src/main/resources/application.yml:52`, `J/notification/OutboxPoller.java:18`. *Fix:* set the three mail timeouts and run the outbox separately. Also turn on STARTTLS for production.
-- [ ] **I42. Uploads over 1 MB fail on the Docker site.** `frontend/nginx.conf:34`. *Fix:* `client_max_body_size 16m;` in `location /api/`.
-- [ ] **I43. Double-clicking Schedule on a new campaign sends it twice.** `F/pages/admin/CampaignsPage.tsx:267`. *Fix:* block repeats while busy.
+- [x] **I41. A hung mail server stops every background job**, including refunds and order expiry. `backend/src/main/resources/application.yml:52`, `J/notification/OutboxPoller.java:18`. *Fix:* set the three mail timeouts and run the outbox separately. Also turn on STARTTLS for production.
+- [x] **I42. Uploads over 1 MB fail on the Docker site.** `frontend/nginx.conf:34`. *Fix:* `client_max_body_size 16m;` in `location /api/`.
+- [x] **I43. Double-clicking Schedule on a new campaign sends it twice.** `F/pages/admin/CampaignsPage.tsx:267`. *Fix:* block repeats while busy.
 - [ ] **I44. Campaign schedule errors disappear** after the automatic save. `F/pages/admin/CampaignsPage.tsx:139`. *Fix:* check the date first and keep the editor open.
 - [ ] **I45. Price-drop emails can go out without the mailing address.** `J/campaign/CampaignSender.java:194`. *Fix:* do not send while the sender details are empty.
 - [ ] **I46. A campaign button link with a stray `%` breaks for everyone.** `J/campaign/CampaignContent.java:32`, `J/campaign/EmailLinkController.java:103`. *Fix:* refuse it when saving.
@@ -85,7 +85,7 @@ I2 to I9 and I16 were fixed on 2026-12-22, each with tests that failed first (D1
 
 ### Spring Boot 4.2.1 upgrade (uncommitted)
 
-- [ ] **I50. Requests that leave out a yes/no or number field may be refused.** `backend/src/main/resources/application.yml:40`. This is the new Jackson 3 default. *Fix:* set `spring.jackson.deserialization.fail-on-null-for-primitives: false`, or confirm every form sends them. Not run.
+- [x] **I50. Requests that leave out a yes/no or number field may be refused.** `backend/src/main/resources/application.yml:40`. This is the new Jackson 3 default. *Fix:* set `spring.jackson.deserialization.fail-on-null-for-primitives: false`, or confirm every form sends them. Not run.
 
 ## Minor (not checked a second time)
 

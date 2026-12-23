@@ -691,3 +691,8 @@ Store locator, support tickets, in-app notifications and notification preference
 - **Leftover cents (I19)** go to the last line that can take them. No line ever gets more off than it is worth, so a free item gets nothing.
 - **The stock step sends the number the admin saw (I20)** (`seenOnHand`) with the new one. If a size has a different number by then, nothing is saved (`STALE_VERSION`) and the page shows the current numbers. Chosen over adding the difference silently: the admin may have just counted the shelf. The step now writes through `StockLedger`, sizes in variant order.
 - **A turned-off brand (I21)** is left out of the view `colourway_listing` itself (V28), so the bag, checkout and wishlist follow the same rule as the shop pages. Orders already placed are not affected.
+
+## D146. Quick protection: review findings I41, I42, I43 and I50 (2026-12-22)
+- **Email has its own thread (I41).** The 5-second mail timeouts (17b) were not enough: all background jobs took turns on one thread, so 20 slow emails could hold up refunds and order expiry for minutes. Email now runs on `mailScheduler`; refunds and payment cancellations from the same outbox run with the other jobs. Those still take turns, so no two of them compete for the same rows.
+- **One campaign per click (I43).** The campaign editor does one step at a time and stays locked until the page of the saved campaign opens. Not enforced by the server: two people may well make two campaigns with the same name.
+- **Confirmed, with a test each:** nginx lets through every upload the API accepts (I42, 17b; also tried with 3 MB and 18.5 MB through the real nginx image), and a yes/no field left out counts as no (I50, 17a).
