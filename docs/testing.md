@@ -31,39 +31,41 @@ Run the backend and frontend unit tests one after the other: side by side, the u
 
 ## 2. Backup, restore and updates: before opening
 
+**All passed on 2026-12-22** on the practice shop, with a stand-in for Stripe and for S3. Repeat them after changes to `deploy` or `compose.prod.yaml`.
+
 Who: *Session*, on the practice shop ([setup.md](setup.md), "Backup and restore on the rehearsal shop"). Never on the real one.
 
 Already passed on 2026-12-22: a full restore from nothing, an older copy over a running shop, sign-in and private photos after a restore, and a repaired photo. Failed backups sent no "it worked" signal when the storage was down, the password was wrong or settings were missing.
 
 **After a restore**
-- [ ] **B1** `restore.sh done <no>` on a held refund: marked as refunded, and nothing is sent to Stripe
-- [ ] **B2** `restore.sh release <no>`: the refund is sent once. Running it again says nothing is held
-- [ ] **B3** `done emails` sends nothing; `release emails` sends each held email once, to the local inbox
-- [ ] **B4** Before `resume`: no email leaves, no order expires, no draw runs. After `resume`: all three work again
-- [ ] **B5** An order that was unpaid in the copy but paid since: its resent Stripe event makes it paid, and it does not expire
-- [ ] **B6** `restore.sh cleanup` deletes only the kept old databases
+- [x] **B1** `restore.sh done <no>` on a held refund: marked as refunded, and nothing is sent to Stripe
+- [x] **B2** `restore.sh release <no>`: the refund is sent once. Running it again says nothing is held
+- [x] **B3** `done emails` sends nothing; `release emails` sends each held email once, to the local inbox
+- [x] **B4** Before `resume`: no email leaves, no order expires, no draw runs. After `resume`: all three work again
+- [x] **B5** An order that was unpaid in the copy but paid since: its resent Stripe event makes it paid, and it does not expire
+- [x] **B6** `restore.sh cleanup` deletes only the kept old databases
 
 **When a restore goes wrong**
-- [ ] **B7** A restored shop that does not start: the script puts the old one back by itself, with its data
-- [ ] **B8** A damaged copy is refused before the running shop is touched
-- [ ] **B9** The restore is stopped halfway (Ctrl+C): the running shop is unharmed, and a second try works
+- [x] **B7** A restored shop that does not start: the script puts the old one back by itself, with its data
+- [x] **B8** A damaged copy is refused before the running shop is touched
+- [x] **B9** The restore is stopped halfway (Ctrl+C): the running shop is unharmed, and a second try works
 
 **When a backup goes wrong.** Each time: a clear message, no signal, and the shop keeps running.
-- [ ] **B10** The disk fills up while the database is copied
-- [ ] **B11** The storage does not answer: it gives up after about 2 minutes
-- [ ] **B12** Wrong password, and missing settings: the message names the setting, never its value
-- [ ] **B13** Two backups at once: the second waits, then both are complete
-- [ ] **B14** The server stops during a backup: the next one works, and no unencrypted database copy is left behind
+- [x] **B10** The disk fills up while the database is copied
+- [x] **B11** The storage does not answer: it gives up after about 2 and a half minutes
+- [x] **B12** Wrong password, and missing settings: the message names the setting, never its value
+- [x] **B13** Two backups at once: the second waits, then both are complete
+- [x] **B14** The server stops during a backup: the next one works and deletes the unencrypted database copy the stopped one left on the server
 
 **Keeping and checking copies**
-- [ ] **B15** With made-up dates over 6 months: the last 24 hours, 24 hourly, 30 daily and 3 monthly copies stay, the rest go
-- [ ] **B16** `backup.sh check` passes on good copies and reports a file damaged on purpose
+- [x] **B15** With made-up dates over 6 months: the last 24 hours, 24 hourly, 30 daily and 3 monthly copies stay, the rest go
+- [x] **B16** `backup.sh check` passes on good copies and reports a file damaged on purpose
 
 **Updates and going back**
-- [ ] **B17** `update.sh` makes a backup first. If it fails, the shop stays on the old version and `.env` is unchanged
-- [ ] **B18** `--without-backup` skips only the backup
-- [ ] **B19** The version before 17c runs on the newer database: sign in, open a product, place an order
-- [ ] **B20** An update to a version that does not start: the message says what to do, and going back works
+- [x] **B17** `update.sh` makes a backup first. If it fails, the shop stays on the old version and `.env` is unchanged
+- [x] **B18** `--without-backup` skips only the backup
+- [x] **B19** The version before 17c runs on the newer database: sign in, open a product, place an order
+- [x] **B20** An update to a version that does not start: the message says what to do, and going back works
 
 ## 3. A new test for each code fix: before opening
 

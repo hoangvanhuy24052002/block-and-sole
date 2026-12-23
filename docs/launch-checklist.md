@@ -48,12 +48,12 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 
 Each test with its steps and what counts as passed is in [testing.md](testing.md).
 
-- [ ] Part 2, backup, restore and updates (B1–B20): the tests left over from Phase 17c. Who: *Session*
+- [x] Part 2, backup, restore and updates (B1–B20): the tests left over from Phase 17c. Who: *Session*
 - [x] Part 3, one new test for each fix in section 1 above. Who: *Session*
 - [ ] Part 4, payments by hand with Stripe test cards. Who: *Owner*
 - [ ] Part 5, the shop by hand on real phones and browsers. Who: *Owner*
 - [ ] Part 6, the real server (R1–R14). Who: *Owner*
-- [ ] Part 1, all automatic tests on the final code. Who: *Session*
+- [x] Part 1, all automatic tests on the final code (2026-12-22; again after any later change). Who: *Session*
 
 ## 3. Must do before opening: accounts, server and money
 

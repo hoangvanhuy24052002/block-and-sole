@@ -229,7 +229,7 @@ git checkout v1.0.0
 
 Restore the copy made just before the update only if the new version **damaged data**, or if the older one does not start. You then lose every order since that copy, so prefer fixing forward with a new version. Find the copy by its time and version tag with `./deploy/backup.sh list`, then follow section 13.
 
-> Not tested yet: running the previous version on a newer database ([testing.md](testing.md), B19).
+> Tried on 2026-12-22 ([testing.md](testing.md), B19): the version from before 17c ran on the database of V30, signed a customer in and sold a pair.
 
 ## 12. Backups, day to day
 
@@ -291,7 +291,7 @@ The shop is open again, but **sends no email, makes no refund and does no backgr
 
 An update, or `docker compose … up -d`, also switches it back on.
 
-> Not tested yet: `release`, `done` and `resume`, a restored shop that does not start, and a damaged copy. They are in [testing.md](testing.md), part 2, and must be tried before opening.
+> Tried on the practice shop on 2026-12-22 ([testing.md](testing.md), part 2): `release`, `done` and `resume`, a restored shop that does not start (the old one was back within a minute), a damaged copy, and a restore stopped halfway.
 
 ### Practice, every three months
 A backup nobody has restored is only a hope. Practise on your own computer, never on the real server:

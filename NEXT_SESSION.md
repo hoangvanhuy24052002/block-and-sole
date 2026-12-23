@@ -1,4 +1,4 @@
-# Prompt for the next session (backup tests, then opening)
+# Prompt for the next session (helping the owner open the shop)
 
 Copy everything below the line into the new session.
 
@@ -13,7 +13,7 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D149; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D141 the Phase 17 choices), `docs/launch-checklist.md` (what is left), `docs/deployment.md`, `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are (2026-12-22):** Phases 1–17 are built, committed and pushed, and every finding of `docs/CODE_REVIEW.md` is fixed (D142–D149). Left before opening: the backup tests (docs/testing.md, part 2) and the owner's steps in `docs/launch-checklist.md`. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`.
+**Where we are (2026-12-22):** Phases 1–17 are built, committed and pushed, and every finding of `docs/CODE_REVIEW.md` is fixed (D142–D149). The backup tests (docs/testing.md, part 2) all passed. Left before opening: the owner's steps in `docs/launch-checklist.md`. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`.
 - Last full checks: see the end of "Launch" in PROGRESS.
 - Next migration is **V31** (V1–V30 exist); next decision number is **D150** (D1–D149 exist).
 - Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
@@ -40,8 +40,7 @@ First visits to home, lists and products still miss LCP. Compare runs only when 
 **What 17c built (D138–D141):** `deploy/backup.sh` (hourly encrypted copy of database and uploads to S3), `deploy/restore.sh` (holds waiting emails, refunds and campaigns until `resume`), `deploy/update.sh` (backup first), systemd timers, V25 (privacy sentence), `docs/deployment.md`, `docs/launch-checklist.md`. Restores were run for real on the rehearsal shop and matched.
 
 **Next, in this order (ask me before starting each):**
-1. Finish the tests in `docs/testing.md`, part 2 (B1 to B20).
-2. Then what the owner needs help with from `docs/launch-checklist.md`, sections 3 to 6. All review findings are fixed.
+1. What the owner needs help with from `docs/launch-checklist.md`, sections 3 to 6. All review findings are fixed.
 
 **Things only I (the owner) can do, for the launch checklist:**
 - Put Stripe **test** keys in `.env` and try a card payment and a gift card purchase by hand; later, live keys on the server.
