@@ -475,9 +475,16 @@ public class OrderService {
             }
         }
         // CANCELLED and still PAID: the refund of a payment that came after the cancel failed halfway.
-        List<Long> late = jdbc.sql("SELECT id FROM customer_order WHERE status IN ('EXPIRED', 'CANCELLED') AND payment_status = 'PAID' LIMIT 20")
+        // In random order, so orders that keep failing can never fill every run.
+        List<Long> late = jdbc.sql("SELECT id FROM customer_order WHERE status IN ('EXPIRED', 'CANCELLED') AND payment_status = 'PAID' ORDER BY random() LIMIT 20")
                 .query(Long.class).list();
-        late.forEach(this::resolveLatePayment);
+        for (long id : late) {
+            try {
+                resolveLatePayment(id);
+            } catch (RuntimeException e) {
+                log.error("Late payment of order {} could not be settled; trying again next time: {}", id, com.blockandsole.shared.error.LogSafe.trace(e));
+            }
+        }
         if (expired > 0) {
             log.info("Expired {} unpaid order(s)", expired);
         }

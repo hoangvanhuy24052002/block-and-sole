@@ -347,7 +347,7 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [x] 11 new backend and 1 new frontend tests. Full runs: backend 395 tests, frontend typecheck, lint, 196 unit tests and build
 - [x] Browser tests: 49 pass on a copy of the dev database
 - [x] V28 applied to a copy of the dev database
-- [ ] Not run: `rehearsal.spec.ts`, which needs an empty production-like shop (its stock call was changed to send `seenOnHand`)
+- [x] `rehearsal.spec.ts` was run later, see "Last checks before opening"
 
 ### Review fixes: quick protection ✅ (2026-12-22)
 - [x] I43 fixed; I41 was only partly fixed in Phase 17 and is now finished; I42 and I50 confirmed (docs/CODE_REVIEW.md, D146). No migration
@@ -362,6 +362,17 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 - [ ] The French error messages (`backend/src/main/resources/i18n/errors.fr.txt`) still need a French speaker
 - [x] docs/testing.md, part 2 (B1 to B20): all passed on the practice shop. Refunds and emails held after a restore went out exactly once or not at all, as decided; failed backups, restores and updates left the running shop unchanged; the version from before 17c still sells on the V30 database
 - [ ] The first real release build at GitHub, real S3 and real Stripe are still to be tried (docs/testing.md, parts 4 and 6)
+
+### Last checks before opening ✅ (2026-12-22)
+- [x] Fixed: one late payment that kept failing held up all the others; only 30 shoppers an hour behind one network address could start a bag; titles and a French button wider than a small phone; text too faint in the home page's release row; an unnamed picture for screen readers when a decorative photo is missing (D150). No migration
+- [x] First-day rehearsal (`rehearsal.spec.ts`) on an empty production-like shop: passed
+- [x] Libraries: 139 backend libraries at osv.dev and `npm audit`, none with a known problem
+- [x] Speed on the production-like shop, throttled phone: LCP home 2.57 s, list 2.42 s, product 2.42 s, bag 0.96 s, checkout 1.35 s; INP and CLS within target. Only home misses the 2.5 s target, by 0.07 s
+- [x] Busy release: 500 shoppers for 15 pairs, exactly 15 paid orders (docs/testing.md, R14)
+- [x] 35 pages in both languages on phone and computer sizes, and all 60 products on a phone: no page wider than the screen, no missing text
+- [x] Keyboard only, from the product page to the payment step
+- [x] Full runs: 458 backend, 233 frontend and 51 browser tests, typecheck, lint and build
+- [ ] Twice on this Windows computer the test server's Java stopped by itself (exit code -1073741819) without a report. Cause unknown. It did not happen in the Linux image the real server uses, which had the check of all pages and the busy release; when Java was crashed there on purpose, Docker had the shop back in 16 s
 
 ## Carried forward (open items from earlier phases)
 - Browser test runs now end with a clean-up (`e2e/teardown.ts`): the staff accounts, products, brands, categories and code they made are turned off. The customers, orders and histories named below still stay in the dev database.

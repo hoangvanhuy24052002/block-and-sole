@@ -16,7 +16,9 @@ const WIDTHS = [
 ];
 
 export async function settle(page: Page) {
-  await page.waitForLoadState('networkidle');
+  // Capped: a request to Stripe's own site that never answers would otherwise hold the test until it times out.
+  // A request of ours that hangs still fails below, because its part of the page stays busy.
+  await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => undefined);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   // Let transitions started by a resize finish (the header's height takes 200 ms, and until then the logo is still
@@ -44,6 +46,8 @@ export async function shoot(page: Page, name: string) {
   for (const { label, width, height } of WIDTHS) {
     await page.setViewportSize({ width, height });
     await settle(page);
+    // From the top: wherever a page is scrolled to, the sticky header covers part of something you could tap.
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.screenshot({ path: `${SHOTS}/${name}-${label}.png`, fullPage: true });
     await expectAccessible(page);
   }

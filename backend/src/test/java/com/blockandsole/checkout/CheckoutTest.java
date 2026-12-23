@@ -422,6 +422,28 @@ class CheckoutTest {
     }
 
     @Test
+    void aLatePaymentThatKeepsFailingDoesNotHoldUpTheOthers() throws Exception {
+        String stuck = paidAfterCancelling();
+        String other = paidAfterCancelling();
+        whileTheDatabaseRefuses("customer_order", "order_number <> '" + stuck + "' OR payment_status <> 'REFUNDED'", orders::expireDue);
+        assertThat(state(other)).isEqualTo("CANCELLED/REFUNDED");
+        assertThat(state(stuck)).isEqualTo("CANCELLED/PAID");
+
+        orders.expireDue();
+        assertThat(state(stuck)).isEqualTo("CANCELLED/REFUNDED");
+    }
+
+    /** A cancelled order whose payment arrived, but whose refund failed halfway. */
+    private String paidAfterCancelling() throws Exception {
+        String number = body(start(guestWith(shoe("80.00", 5)), UUID.randomUUID().toString(), ONTARIO)).get("orderNumber").asString();
+        orders.cancel(orderId(number), null);
+        whileTheDatabaseRefuses("customer_order", "order_number <> '" + number + "' OR payment_status <> 'REFUNDED'", () ->
+                webhook("evt_stuck_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE));
+        assertThat(state(number)).isEqualTo("CANCELLED/PAID");
+        return number;
+    }
+
+    @Test
     void changedDetailsNeverReturnTheOrderWithTheOldOnes() throws Exception {
         Browser guest = guestWith(shoe("80.00", 5));
         String key = UUID.randomUUID().toString();

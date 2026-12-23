@@ -721,3 +721,10 @@ Store locator, support tickets, in-app notifications and notification preference
 - **A checkout attempt that has expired** starts a new order by itself instead of locking the page. If Stripe's form cannot load, the page says so and offers another try.
 - **Removing** a holiday, store photo or brand logo asks first.
 - **Browser tests** clean up after every run, also a failed one (`e2e/teardown.ts`): their staff accounts are disabled and their products, brands, categories and code are not for sale. Customers and orders stay, because histories are append-only.
+
+## D150. Last checks before opening (2026-12-22)
+- **Late payments are settled one by one, in random order.** One that keeps failing is logged and tried again; it no longer stops the others.
+- **New guest bags: 300 an hour per address instead of 30.** Phone companies put many customers behind one address. Checkout stays at 20 tries per 10 minutes, because each one holds stock.
+- **Phone layout:** page titles use a slightly narrower cut of the same typeface below 480 px, any word wider than the screen breaks, and long button labels may take two lines.
+- **Children's tax exemptions are not changed** without the accountant's answer (launch checklist, section 4).
+- **Browser tests** wait at most 8 s for the network to go quiet, because Stripe's own site can keep a request open.

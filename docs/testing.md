@@ -133,16 +133,16 @@ Who: *Owner*. On your own phone and a computer, in English and in French.
 
 - [ ] **S1** iPhone Safari, Android Chrome, and Chrome, Edge, Firefox and Safari on a computer: home, list, product, bag, checkout. The automatic tests use only Chromium
 - [ ] **S2** Create an account, confirm the email, sign out, reset the password, sign in
-- [ ] **S3** Search with a spelling mistake; filter by size, brand and price; sort
-- [ ] **S4** Totals and tax for one address in Ontario, Quebec, British Columbia and Alberta, against the accountant's figures. Include children's shoes in British Columbia
-- [ ] **S5** Delivery just under and just over the free limit, express, and pickup in store
+- [x] **S3** (2026-12-22, on a copy of the dev shop) Search with a spelling mistake; filter by size, brand and price; sort
+- [ ] **S4** Totals and tax for one address in Ontario, Quebec, British Columbia and Alberta, against the accountant's figures. Include children's shoes in British Columbia. *The arithmetic was checked on 2026-12-22 and is right for the rates in the shop; whether children's goods need more exemptions is the question for the accountant in the [launch checklist](launch-checklist.md), section 4*
+- [x] **S5** (2026-12-22, on a copy of the dev shop) Delivery just under and just over the free limit, express, and pickup in store
 - [ ] **S6** Fulfil an order as staff: pack, ship with a tracking number, deliver. Then a pickup order
 - [ ] **S7** Store staff see only their own store
 - [ ] **S8** A release opens on time with its limit; a draw picks winners and passes an unpaid pair on
 - [ ] **S9** Sign up for emails, confirm, get a campaign, leave with one click: nothing more arrives
 - [ ] **S10** Contact form and a ticket with a photo taken on a phone, held upright
 - [ ] **S11** Download your data, then delete the account
-- [ ] **S12** Checkout with the keyboard only, and with a screen reader (VoiceOver or NVDA)
+- [ ] **S12** Checkout with the keyboard only, and with a screen reader (VoiceOver or NVDA). *Keyboard from the product page to the payment step passed on 2026-12-22; left are the card form, which needs the Stripe test keys, and the screen reader*
 - [ ] **S13** Every email read in Gmail and Outlook, on a phone and a computer
 - [ ] **S14** Someone who has never seen the shop buys something while you only watch
 
@@ -162,8 +162,8 @@ Who: *Owner*, with a *Session* if you like. Steps are in [deployment.md](deploym
 - [ ] **R10** Update to a second version with `update.sh`, then go back
 - [ ] **R11** Restore the **real** backup on your own computer and note the time in the guide
 - [ ] **R12** `npm run speed` against the real address; note the numbers in PROGRESS
-- [ ] **R13** Library check: osv.dev for the backend and `npm audit` for the frontend, no known problems
-- [ ] **R14** A busy moment, such as a release: many visitors at once on a copy of the server, never on the live shop. No errors, no pair sold twice, memory stays under its limits. *This needs a tool and a plan first; nothing like it has been done yet*
+- [ ] **R13** Library check: osv.dev for the backend and `npm audit` for the frontend, no known problems. *Clean on 2026-12-22; repeat just before opening*
+- [x] **R14** A busy moment, such as a release: many visitors at once on a copy of the server, never on the live shop. No errors, no pair sold twice, memory stays under its limits. *Done on 2026-12-22 on the practice shop, held to about the size of the server, with a stand-in for Stripe: 500 shoppers for 15 pairs gave exactly 15 paid orders. Pages took 3 to 12 s at that peak and 1 to 2 s with 150 shoppers. Right after a restart 11 requests timed out, so do not restart or update just before a release*
 
 ## 7. Gaps in the automatic tests: soon after opening
 

@@ -22,9 +22,18 @@ public final class Browser {
     private final String ip;
 
     public Browser(MockMvc mvc) {
+        this(mvc, randomIp());
+    }
+
+    /** A browser at a given address, for limits that several visitors share. */
+    public Browser(MockMvc mvc, String ip) {
         this.mvc = mvc;
+        this.ip = ip;
+    }
+
+    private static String randomIp() {
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        this.ip = "10." + r.nextInt(256) + "." + r.nextInt(256) + "." + r.nextInt(1, 255);
+        return "10." + r.nextInt(256) + "." + r.nextInt(256) + "." + r.nextInt(1, 255);
     }
 
     public ResultActions perform(AbstractMockHttpServletRequestBuilder<?> request) throws Exception {

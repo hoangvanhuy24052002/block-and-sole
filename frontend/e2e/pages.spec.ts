@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { clearCatalogueCache, liveTestProduct, retireTestProduct, sql, TEST_PRODUCT } from './helpers';
 
 /**
  * Phase 2 storefront pages: a screenshot at 1440 and 360 px for docs/screenshots, and an axe scan
@@ -54,4 +55,49 @@ test('mega menu and mobile menu open and close with the keyboard', async ({ page
   await page.screenshot({ path: `${SHOTS}/menu-360.png` });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+/** How far the page can be pushed sideways, in pixels. */
+function sideways(page: Page) {
+  return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+test('long words stay on a small phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  liveTestProduct();
+  sql("UPDATE product SET name = 'Heavyweight Runner' WHERE slug = 'e2e-bag-runner'");
+  clearCatalogueCache();
+  try {
+    for (const path of [TEST_PRODUCT, '/fr/new-arrivals', '/fr/help/privacy']) {
+      await page.goto(path);
+      await settle(page);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await sideways(page), path).toBe(0);
+    }
+    // The longest button of the shop: it appears once a size is chosen, in French.
+    await page.goto(`/fr${TEST_PRODUCT}`);
+    await page.getByRole('radio', { name: /^11/ }).first().check({ force: true });
+    await expect(page.getByRole('button', { name: 'Ajouter cette pointure à la liste de souhaits' })).toBeVisible();
+    expect(await sideways(page), 'French product with a size').toBe(0);
+  } finally {
+    sql("UPDATE product SET name = 'Bag Test Runner' WHERE slug = 'e2e-bag-runner'");
+    retireTestProduct();
+  }
+});
+
+test('coming-soon shoes on the home page are easy to read', async ({ page }) => {
+  liveTestProduct();
+  sql("UPDATE product SET status = 'COMING_SOON', release_at = now() + INTERVAL '5 days' WHERE slug = 'e2e-bag-runner'");
+  clearCatalogueCache();
+  try {
+    await page.goto('/');
+    await settle(page);
+    const rail = page.locator('section[aria-labelledby="releases"]');
+    await expect(rail.getByRole('heading', { name: /Bag Test Runner/ })).toBeVisible();
+    const results = await new AxeBuilder({ page }).include('section[aria-labelledby="releases"]').withRules(['color-contrast']).analyze();
+    expect(results.violations.flatMap((v) => v.nodes.map((n) => n.html))).toEqual([]);
+  } finally {
+    sql("UPDATE product SET release_at = now() - INTERVAL '5 days' WHERE slug = 'e2e-bag-runner'");
+    retireTestProduct();
+  }
 });

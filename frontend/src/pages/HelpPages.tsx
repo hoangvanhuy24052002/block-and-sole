@@ -60,7 +60,7 @@ export function PolicyPage() {
       {page.error && <ErrorState title={t('errors.loadFailed')} onRetry={() => void page.refetch()} />}
       {page.data && (
         <article>
-          <h1 lang={page.data.lang} className="font-wide mb-3 text-4xl md:text-5xl">{page.data.title}</h1>
+          <h1 lang={page.data.lang} className="font-wide mb-3 text-3xl sm:text-4xl md:text-5xl">{page.data.title}</h1>
           <p className="mb-6 text-sm text-steel">{t('help.updated', { date: formatDate(page.data.updatedAt) })}</p>
           {!page.data.legalReviewed && (
             <p role="note" className="mb-8 flex items-start gap-2 rounded-control border border-brick bg-brick-soft p-4 text-sm font-semibold text-brick">

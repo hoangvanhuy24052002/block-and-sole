@@ -113,7 +113,8 @@ test('an administrator adds a shoe with photos, publishes it, and it appears in 
   const name = `E2E Shoe ${stamp}`;
   const errors: string[] = [];
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
+    // Playwright's own recorder fetches the photo previews (blob:), which the built shop's security policy refuses. The shop never does.
+    if (m.type() === 'error' && !m.text().startsWith("Connecting to 'blob:")) errors.push(m.text());
   });
   sql("INSERT INTO brand (slug, name) VALUES ('e2e-testline', 'Testline') ON CONFLICT (slug) DO UPDATE SET active = TRUE");
   await createAdmin(page, email);

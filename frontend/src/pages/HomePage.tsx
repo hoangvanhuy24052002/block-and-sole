@@ -68,7 +68,8 @@ export function HomePage() {
         return <ProductRail key={section.key} id="sale" title={section.headline} intro={section.body} products={sale} viewAllHref="/sale" viewAllLabel={viewAll} />;
       case 'UPCOMING':
         return upcoming.length > 0 && (
-          <div key={section.key} className="on-dark bg-ink text-paper">
+          // Secondary and sale text get light colours here: the usual ones are too faint on black.
+          <div key={section.key} className="on-dark bg-ink text-paper [--color-brick:var(--color-curb)] [--color-steel:var(--color-line)]">
             <ProductRail id="releases" title={section.headline} intro={section.body} products={upcoming} viewAllHref="/releases" viewAllLabel={viewAll} />
           </div>
         );

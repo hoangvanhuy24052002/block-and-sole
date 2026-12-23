@@ -85,6 +85,8 @@
     font-weight: 800;
     font-stretch: 112%;
     letter-spacing: -0.01em;
+    /* A word wider than the screen breaks instead of pushing the page sideways. */
+    overflow-wrap: anywhere;
   }
 
   /* One visible focus style everywhere (WCAG 2.4.7 / 2.4.13): ink ring with a paper gap. */
@@ -109,6 +111,13 @@
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0;
+
+  /* Page titles are a little narrower on phones, so long words such as HEAVYWEIGHT fit on one line. */
+  @media (width < 30rem) {
+    &:where(h1):not(.text-display) {
+      font-stretch: 100%;
+    }
+  }
 }
 
 @utility text-vertical {

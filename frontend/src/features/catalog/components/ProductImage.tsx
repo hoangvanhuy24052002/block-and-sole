@@ -25,10 +25,10 @@ export function ProductImage({ image, sizes, priority = false, fit, className, a
   const objectFit = fit ?? (image.type === 'LIFESTYLE' ? 'cover' : 'contain');
 
   if (failed) {
+    const description = alt ?? image.alt;
     return (
       <div
-        role="img"
-        aria-label={alt ?? image.alt ?? ''}
+        {...(description ? { role: 'img', 'aria-label': description } : { 'aria-hidden': true })}
         className={cn('flex size-full items-center justify-center bg-offwhite', className)}
       >
         <LogoMark className="size-10 opacity-30" />

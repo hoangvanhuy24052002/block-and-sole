@@ -12,10 +12,11 @@ const VARIANTS: Record<ButtonVariant, string> = {
   inverse: 'bg-paper text-ink hover:bg-offwhite',
 };
 
+/** Smallest heights: a long label may take two lines on a phone. */
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-sm',
-  md: 'h-11 px-5 text-sm',
-  lg: 'h-14 px-8 text-base',
+  sm: 'min-h-9 px-3 py-1 text-sm',
+  md: 'min-h-11 px-5 py-1 text-sm',
+  lg: 'min-h-14 px-8 py-1 text-base',
 };
 
 /** Button look for <button> and for links styled as buttons. */

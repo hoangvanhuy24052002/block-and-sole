@@ -38,8 +38,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Cart")
 class CartController {
 
-    /** New guest bags per IP: generous for shared networks, but stops filling the table with empty bags. */
-    static final Limit NEW_GUEST_CART_PER_IP = new Limit("guest-cart", 30, Duration.ofHours(1));
+    /** New guest bags per IP: phone companies put many customers behind one, but it still stops filling the table. */
+    static final Limit NEW_GUEST_CART_PER_IP = new Limit("guest-cart", 300, Duration.ofHours(1));
     /** Coupon tries per network address: enough for typos, too few to guess codes. */
     static final Limit COUPON_PER_IP = new Limit("coupon-ip", 10, Duration.ofMinutes(10));
 

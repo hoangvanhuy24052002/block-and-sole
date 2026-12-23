@@ -71,7 +71,7 @@ Each test with its steps and what counts as passed is in [testing.md](testing.md
 | ☐ | One restore of the **real** backup on your own computer | Owner | A new line in the guide's table, section 13 |
 | ☐ | Stripe **test** keys: pay by card, a declined card, a gift card purchase, a refund | Owner | Orders, emails and Stripe agree |
 | ☐ | Stripe account activated, live keys and live webhook on the server | Owner | One small real order, paid and refunded |
-| ☐ | Library check repeated: osv.dev and `npm audit` (none found on 2026-12-21) | Session | No known problems, or updated |
+| ☐ | Library check repeated just before opening: osv.dev and `npm audit` (none found on 2026-12-22) | Session | No known problems, or updated |
 
 ## 4. Must do before opening: law, tax and language
 
@@ -80,6 +80,7 @@ Each test with its steps and what counts as passed is in [testing.md](testing.md
 | ☐ | Policy pages in both languages: shipping, returns, privacy (with the sentence on backups), terms, draw rules | Lawyer | Text corrected in the admin, then "reviewed" ticked for each page |
 | ☐ | Marketing consent wording and the campaign footer (Canada's anti-spam law) | Lawyer | Confirmed in writing |
 | ☐ | Every sales-tax rate and exemption, including British Columbia's for children's footwear | Accountant | Confirmed in writing |
+| ☐ | **Children's clothes and shoes.** The shop exempts only children's shoes in British Columbia, from PST. It charges full HST on children's goods in Ontario, Nova Scotia and Prince Edward Island, and PST on children's clothes in British Columbia. Published guidance (CRA GI-063, BC PST 201, Manitoba bulletin 001) describes rebates or exemptions there, some with a size limit. Ask which apply, to which sizes | Accountant, then Session | Answered in writing; if any apply, a session adds them (the tax table cannot yet hold a part of HST or a size limit) |
 | ☐ | GST/HST and QST registration, invoice wording, 7 years of records | Accountant | The tax number is in Settings and on an invoice |
 | ☐ | French: the site (about 1,250 texts), emails, policies, FAQ, category names, filters, invoices and tax names, the language switch for screen readers | French | The six points under "French for a French speaker" in [PROGRESS.md](PROGRESS.md) ticked |
 | ☐ | Whether Quebec's language rules are met. Still English on French pages: brand descriptions, materials, specifications, staff-written campaigns | Lawyer | Accepted, or a session adds French fields |

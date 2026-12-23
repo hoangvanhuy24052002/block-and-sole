@@ -279,6 +279,15 @@ class CartTest {
         assertThat(cart(guest).get("readyForCheckout").asBoolean()).isTrue();
     }
 
+    /** Phone companies put many customers behind one address, so a busy hour must not lock them out. */
+    @Test
+    void manyShoppersBehindOneAddressCanAllStartABag() throws Exception {
+        String shared = "203.0.113.77";
+        for (int i = 0; i < 60; i++) {
+            add(new Browser(mvc, shared), white.get(2), 1).andExpect(status().isOk());
+        }
+    }
+
     @Test
     void aMadeUpBagCookieIsReplacedSoTheNewBagLimitCounts() throws Exception {
         String madeUp = "A".repeat(43);

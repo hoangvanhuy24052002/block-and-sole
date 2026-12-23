@@ -10,12 +10,12 @@ We are building **Block & Sole**, a Canadian footwear e-commerce store, one phas
 1. `CLAUDE.md` (project rules)
 2. `BLOCK_AND_SOLE_PROMPT.md`, all of it (the full spec; Phase 17 is section 21 item 17; "a phase is done when" and "the project is done when" are at the end of section 21)
 3. `AGENTS.md` (commands and conventions; 16b added the rules for security headers, page tags and `early.js`)
-4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D149; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D141 the Phase 17 choices), `docs/launch-checklist.md` (what is left), `docs/deployment.md`, `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
+4. `docs/PROGRESS.md` (what is done and the "Carried forward" list: several items are marked for Phase 17), `docs/DECISIONS.md` (D1–D150; D123 is how page tags are filled, D124 the security pass, D125 the speed work and what is left, D126–D141 the Phase 17 choices), `docs/launch-checklist.md` (what is left), `docs/deployment.md`, `docs/PHASE_17.md` (the approved design and split), `docs/api.md`, `docs/database.md`, `docs/setup.md`
 5. Before any frontend work, open the matching picture in `docs/references/` (`storefront.png`, `campaign.png`, `product.png`, `admin.png`). Match composition and mood only; never copy their logos, photos or text, and never use Foot Locker branding.
 
-**Where we are (2026-12-22):** Phases 1–17 are built, committed and pushed, and every finding of `docs/CODE_REVIEW.md` is fixed (D142–D149). The backup tests (docs/testing.md, part 2) all passed. Left before opening: the owner's steps in `docs/launch-checklist.md`. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`.
+**Where we are (2026-12-22):** Phases 1–17 are built, committed and pushed, and every finding of `docs/CODE_REVIEW.md` is fixed (D142–D149); the last checks before opening are D150. The backup tests (docs/testing.md, part 2) all passed. Left before opening: the owner's steps in `docs/launch-checklist.md`. Check `git status` and `git log` first. Never commit `docs/PHASE_14.md`.
 - Last full checks: see the end of "Launch" in PROGRESS.
-- Next migration is **V31** (V1–V30 exist); next decision number is **D150** (D1–D149 exist).
+- Next migration is **V31** (V1–V30 exist); next decision number is **D151** (D1–D150 exist).
 - Stack versions: Spring Boot 4.2.1 / Java 21, Jackson 3, springdoc 3.3.0; React 19, TypeScript, Vite (rolldown); PostgreSQL 17, Redis 8, Mailpit (Docker Compose `compose.yaml`).
 
 **What each phase built (details in PROGRESS):**
