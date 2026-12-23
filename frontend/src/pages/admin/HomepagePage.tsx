@@ -181,7 +181,7 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
     body: text(400),
     ctaLabel: text(40),
     ctaHref: z.string().trim().max(300)
-      .refine((v) => v === '' || /^\/[A-Za-z0-9/_?=&.-]*$/.test(v), t('admin.homepage.ctaHrefFormat')),
+      .refine((v) => v === '' || /^\/(?!\/)[A-Za-z0-9/_?=&.-]*$/.test(v), t('admin.homepage.ctaHrefFormat')),
     visible: z.boolean(),
     startsAt: z.string(),
     endsAt: z.string(),
@@ -320,8 +320,8 @@ function SectionForm({ section, type, onDone }: { section?: SectionView; type: S
           <Checkbox label={t('admin.homepage.visibleLabel')} {...register('visible')} />
           {visible && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label={t('admin.offers.startsAt')} type="datetime-local" error={e.startsAt?.message} {...register('startsAt')} />
-              <TextField label={t('admin.offers.endsAt')} type="datetime-local" error={e.endsAt?.message} {...register('endsAt')} />
+              <TextField label={t('admin.offers.startsAt')} hint={t('admin.storeTime')} type="datetime-local" error={e.startsAt?.message} {...register('startsAt')} />
+              <TextField label={t('admin.offers.endsAt')} hint={t('admin.storeTime')} type="datetime-local" error={e.endsAt?.message} {...register('endsAt')} />
             </div>
           )}
         </fieldset>

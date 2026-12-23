@@ -33,11 +33,11 @@ public class CustomerAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(CustomerAdminService.class);
 
-    /** A customer: has the CUSTOMER role and no staff role. */
+    /** A customer: has the CUSTOMER role and no staff role. A deleted account has no roles left; staff can't delete theirs. */
     private static final String CUSTOMER = """
-            EXISTS (SELECT 1 FROM user_role ur WHERE ur.user_id = u.id AND ur.role_code = 'CUSTOMER')
+            (u.status = 'DELETED' OR EXISTS (SELECT 1 FROM user_role ur WHERE ur.user_id = u.id AND ur.role_code = 'CUSTOMER')
             AND NOT EXISTS (SELECT 1 FROM user_role ur JOIN role r ON r.code = ur.role_code
-                            WHERE ur.user_id = u.id AND r.is_staff)""";
+                            WHERE ur.user_id = u.id AND r.is_staff))""";
 
     /** Paid orders count; what was refunded is taken off. Unpaid checkouts are left out. */
     private static final String STATS = """
@@ -73,15 +73,17 @@ public class CustomerAdminService {
         }
         if (status != null && !status.isBlank()) {
             if (!Set.of("ACTIVE", "SUSPENDED", "DELETED").contains(status)) {
-                throw new ApiException(ErrorCode.MALFORMED_REQUEST, "Status is ACTIVE or SUSPENDED.");
+                throw new ApiException(ErrorCode.MALFORMED_REQUEST, "Status is ACTIVE, SUSPENDED or DELETED.");
             }
             where.append(" AND u.status = :status");
             params.put("status", status);
+        } else {
+            where.append(" AND u.status <> 'DELETED'"); // empty placeholders, shown only when asked for
         }
         long total = jdbc.sql("SELECT count(*) FROM app_user u WHERE " + where).params(params).query(Long.class).single();
         List<CustomerRow> rows = jdbc.sql("SELECT u.*, " + STATS + " FROM app_user u WHERE " + where
                         + " ORDER BY u.created_at DESC, u.id DESC LIMIT :limit OFFSET :offset")
-                .params(params).param("limit", size).param("offset", (p - 1) * size)
+                .params(params).param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> {
                     Timestamp last = rs.getTimestamp("last_order");
                     return new CustomerRow(rs.getLong("id"), rs.getString("first_name"), rs.getString("last_name"),
@@ -154,7 +156,7 @@ public class CustomerAdminService {
     @Transactional
     public CustomerView suspend(long id, String reason) {
         long actorId = CurrentUser.id();
-        User user = requireCustomer(id);
+        User user = existing(id);
         if (user.status() != UserStatus.ACTIVE) {
             throw new ApiException(ErrorCode.CONFLICT, "This account is already suspended.");
         }
@@ -184,10 +186,19 @@ public class CustomerAdminService {
     @Transactional
     public CustomerView note(long id, String body) {
         long actorId = CurrentUser.id();
-        requireCustomer(id);
+        existing(id);
         jdbc.sql("INSERT INTO customer_note (user_id, body, author_id) VALUES (:u, :b, :a)")
                 .param("u", id).param("b", body.trim()).param("a", actorId).update();
         return get(id);
+    }
+
+    /** A customer who still has their account. */
+    private User existing(long id) {
+        User user = requireCustomer(id);
+        if (user.status() == UserStatus.DELETED) {
+            throw new ApiException(ErrorCode.CONFLICT, "This customer deleted their account.");
+        }
+        return user;
     }
 
     private User requireCustomer(long id) {

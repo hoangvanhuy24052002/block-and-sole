@@ -24,19 +24,13 @@ import {
   useRunDraw,
   useSaveRelease,
 } from '@/features/admin/releases/queries';
+import { fromLocalInput, toLocalInput } from '@/features/admin/products/options';
 import type { AdminRelease, ColourwayOption, ReleaseView } from '@/features/admin/releases/types';
 import { applyServerErrors } from '@/features/auth/formErrors';
 import { ProductImage } from '@/features/catalog/components/ProductImage';
 import { ReleaseStatusBadge } from '@/features/releases/ReleasePanel';
 
 const VIEWS: readonly ReleaseView[] = ['upcoming', 'live', 'cancelled', 'all'];
-
-/** "2026-12-20T10:00" in this device's time zone, for a datetime-local input. */
-function toLocalInput(iso: string) {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 /**
  * Releases (D81–D86): a release date, purchase limit, members-only switch and Elite window for one colourway.
@@ -296,12 +290,12 @@ function ReleaseForm({ release, colourway, onDone }: { release?: AdminRelease; c
   const onSubmit = handleSubmit(async (values) => {
     setFormError(null);
     const input = {
-      releaseAt: new Date(values.releaseAt).toISOString(),
+      releaseAt: fromLocalInput(values.releaseAt) ?? '',
       purchaseLimit: Number(values.purchaseLimit),
       membersOnly: values.membersOnly,
       earlyMinutes: values.method === 'DRAW' || values.earlyMinutes === '' ? null : Number(values.earlyMinutes),
       method: values.method,
-      entryOpensAt: values.method === 'DRAW' ? new Date(values.entryOpensAt).toISOString() : null,
+      entryOpensAt: values.method === 'DRAW' ? fromLocalInput(values.entryOpensAt) : null,
     };
     try {
       if (release) await save.mutateAsync({ id: release.id, version: release.version, input });
@@ -313,7 +307,6 @@ function ReleaseForm({ release, colourway, onDone }: { release?: AdminRelease; c
       setFormError(message === null ? null : actionErrorMessage(t, error));
     }
   });
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
     <form noValidate onSubmit={onSubmit} className="grid gap-4">
       <FormAlert message={formError} />
@@ -336,7 +329,7 @@ function ReleaseForm({ release, colourway, onDone }: { release?: AdminRelease; c
           hint={t('admin.releases.draw.entryOpensHint')} error={e.entryOpensAt?.message} {...register('entryOpensAt')} />
       )}
       <TextField type="datetime-local" label={t(method === 'DRAW' ? 'admin.releases.draw.drawAt' : 'admin.releases.releaseAt')} required disabled={locked}
-        hint={locked ? t('admin.releases.timeLocked') : t('admin.releases.zoneHint', { zone })}
+        hint={locked ? t('admin.releases.timeLocked') : t('admin.releases.zoneHint')}
         error={e.releaseAt?.message} {...register('releaseAt')} />
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label={t('admin.releases.purchaseLimit')} hint={t('admin.releases.purchaseLimitHint')} inputMode="numeric" required

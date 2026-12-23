@@ -267,4 +267,11 @@ class ContentAdminTest {
         return jdbc.sql("SELECT body, body_fr FROM content_page WHERE slug = 'privacy'")
                 .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)}).single();
     }
+
+    @Test
+    void aHomepageButtonCannotLeaveTheStoreThroughADoubleSlash() throws Exception {
+        send(post("/api/v1/admin/content/sections"), section("BANNER", "Free delivery this weekend",
+                ",\"ctaLabel\":\"Shop\",\"ctaHref\":\"//example.com\"", null))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("ctaHref"));
+    }
 }

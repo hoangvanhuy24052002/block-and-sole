@@ -123,16 +123,28 @@ public record ProductFilter(
                 priceMax, sale, available, collection, query, sort, newPage, newPageSize);
     }
 
-    /** Stable cache key: the same filters in any order give the same key. */
+    /**
+     * Stable cache key: the same filters in any order give the same key, and different filters never do. "Not set" is
+     * {@code -}; anything typed by a visitor starts with {@code =} and has the separators escaped, so a search for
+     * "null" or "a|b" can't be taken for another list (I25).
+     */
     public String cacheKey() {
-        return String.join("|", String.valueOf(category), sorted(slugs), sorted(brands), sorted(genders), sorted(sizes),
-                sorted(widths), sorted(colours), sorted(materials), sorted(activities), String.valueOf(priceMin),
-                String.valueOf(priceMax), String.valueOf(sale), String.valueOf(available), String.valueOf(collection),
-                String.valueOf(query), sort.name(), String.valueOf(page), String.valueOf(pageSize));
+        return String.join("|", part(category), sorted(slugs), sorted(brands), sorted(genders), sorted(sizes),
+                sorted(widths), sorted(colours), sorted(materials), sorted(activities), part(priceMin),
+                part(priceMax), part(sale), part(available), part(collection),
+                part(query), sort.name(), String.valueOf(page), String.valueOf(pageSize));
+    }
+
+    private static String part(Object value) {
+        return value == null ? "-" : "=" + escape(value.toString());
+    }
+
+    private static String escape(String s) {
+        return s.replace("\\", "\\\\").replace("|", "\\p").replace(",", "\\c");
     }
 
     private static String sorted(List<String> values) {
-        return String.join(",", new TreeSet<>(values));
+        return new TreeSet<>(values).stream().map(ProductFilter::escape).collect(java.util.stream.Collectors.joining(","));
     }
 
     private static String single(MultiValueMap<String, String> params, String name) {

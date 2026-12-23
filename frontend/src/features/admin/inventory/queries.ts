@@ -113,7 +113,7 @@ export function useMovements(filters: MovementFilters, enabled = true) {
 
 export function useLocations() {
   return useQuery({
-    queryKey: locationsKey,
+    queryKey: [...locationsKey, 'list'],
     queryFn: ({ signal }) => api<LocationView[]>('/admin/inventory/locations', { signal }),
   });
 }

@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { Checkbox, SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
+import { ConfirmDelete } from '@/features/admin/ConfirmDelete';
 import { AdminPageHeader, FormAlert, FrenchFields, LoadError, Panel } from '@/features/admin/components';
 import { saveErrorMessage } from '@/features/admin/format';
 import {
@@ -95,23 +96,6 @@ function OrderedGroup<T extends { id: number; visible: boolean }>({ title, items
   );
 }
 
-function ConfirmDelete({ open, name, pending, onConfirm, onClose }: {
-  open: boolean; name: string; pending: boolean; onConfirm: () => void; onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Dialog open={open} onClose={onClose} title={t('admin.help.deleteTitle')} description={t('admin.help.deleteBody', { name })}
-      footer={
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="danger" loading={pending} onClick={onConfirm}>{t('admin.delete')}</Button>
-        </div>
-      }>
-      <p className="text-sm text-steel">{t('admin.cannotUndo')}</p>
-    </Dialog>
-  );
-}
-
 const noAngles = (v: string) => !/[<>]/.test(v);
 
 // --- FAQ -----------------------------------------------------------------------------------------
@@ -156,7 +140,7 @@ function FaqManager() {
             onDone={() => setEditing(null)} />
         )}
       </Dialog>
-      <ConfirmDelete open={deleting !== null} name={deleting?.question ?? ''} pending={remove.isPending}
+      <ConfirmDelete open={deleting !== null} body={t('admin.help.deleteBody', { name: deleting?.question ?? '' })} pending={remove.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting, {
           onSuccess: () => { toast.success(t('admin.help.deleted')); setDeleting(null); },
@@ -264,7 +248,7 @@ function FooterManager() {
             link={typeof editing === 'string' ? undefined : editing} onDone={() => setEditing(null)} />
         )}
       </Dialog>
-      <ConfirmDelete open={deleting !== null} name={deleting?.label ?? ''} pending={remove.isPending}
+      <ConfirmDelete open={deleting !== null} body={t('admin.help.deleteBody', { name: deleting?.label ?? '' })} pending={remove.isPending}
         onClose={() => setDeleting(null)}
         onConfirm={() => deleting && remove.mutate(deleting, {
           onSuccess: () => { toast.success(t('admin.help.deleted')); setDeleting(null); },

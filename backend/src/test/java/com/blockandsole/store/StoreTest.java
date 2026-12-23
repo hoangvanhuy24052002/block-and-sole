@@ -220,4 +220,20 @@ class StoreTest {
     private static List<String> slugs(JsonNode search) {
         return search.get("stores").findValuesAsString("slug");
     }
+
+    @Test
+    void frenchNamesAndMissingAccentsAreUnderstood() throws Exception {
+        Store s = store();
+        details(inventoryManager(), s, true);
+        String suffix = s.slug().substring(6);
+        jdbc.sql("UPDATE location SET city = :c, province = 'QC' WHERE id = :id").param("c", "Trois-Rivières " + suffix).param("id", s.id()).update();
+        Browser visitor = new Browser(mvc);
+        for (String q : List.of("Québec", "quebec", "trois rivieres " + suffix, "Trois-Rivières " + suffix)) {
+            assertThat(slugs(read(visitor.perform(get("/api/v1/stores").param("q", q)).andExpect(status().isOk())))).as(q).contains(s.slug());
+        }
+        jdbc.sql("UPDATE location SET province = 'BC' WHERE id = :id").param("id", s.id()).update();
+        assertThat(slugs(read(visitor.perform(get("/api/v1/stores").param("q", "colombie-britannique"))))).contains(s.slug());
+        jdbc.sql("UPDATE location SET province = 'PE' WHERE id = :id").param("id", s.id()).update();
+        assertThat(slugs(read(visitor.perform(get("/api/v1/stores").param("q", "ile du prince"))))).contains(s.slug());
+    }
 }

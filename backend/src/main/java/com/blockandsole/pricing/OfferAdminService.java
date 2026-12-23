@@ -281,7 +281,7 @@ public class OfferAdminService {
                         + "(SELECT coalesce(sum(o.promotion_discount), 0) FROM customer_order o WHERE o.promotion_id = c.id AND o.paid_at IS NOT NULL) AS given";
         List<OfferRow> rows = jdbc.sql("SELECT c.*, " + usage + " FROM " + table + " c" + filter
                         + " ORDER BY c.active DESC, c.created_at DESC, c.id DESC LIMIT :limit OFFSET :offset")
-                .params(params).param("limit", size).param("offset", (p - 1) * size)
+                .params(params).param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> new OfferRow(rs.getLong("id"), coupon ? rs.getString("code") : null,
                         coupon ? rs.getString("description") : rs.getString("name"), rs.getString("type"),
                         rs.getBigDecimal("value"), (Integer) rs.getObject("buy_quantity"),

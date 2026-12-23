@@ -8,17 +8,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '@/app/queryClient';
 import { routes } from '@/app/router';
 import { ANONYMOUS, NAVIGATION, SITE, mockApi, sentTo } from '@/test/apiMock';
+import { setLangForTests } from '@/lib/locale';
+import { PaymentForm } from './PaymentForm';
 import type { OrderView } from './types';
 
 // Stripe's own fields only load from Stripe; what matters here is what our page does around them.
 const confirmPayment = vi.hoisted(() => vi.fn());
+const elementsOptions = vi.hoisted(() => vi.fn());
 vi.mock('@stripe/react-stripe-js', () => ({
-  Elements: ({ children }: { children: ReactNode }) => <>{children}</>,
+  Elements: ({ children, options }: { children: ReactNode; options: unknown }) => {
+    elementsOptions(options);
+    return <>{children}</>;
+  },
   PaymentElement: () => <div>Card fields</div>,
   useStripe: () => ({ confirmPayment }),
   useElements: () => ({}),
 }));
-vi.mock('./stripe', () => ({ stripeFor: () => Promise.resolve(null) }));
+vi.mock('./stripe', async (original) => ({ ...await original<typeof import('./stripe')>(), stripeFor: () => Promise.resolve(null) }));
 
 const SHELL = { '/site': SITE, '/navigation': NAVIGATION, '/search/popular': { searches: [] }, '/size-chart': { rows: [] },
   '/auth/session': ANONYMOUS, '/cart': { items: [], savedForLater: [], itemCount: 0, subtotal: 0 } };
@@ -40,6 +46,24 @@ function renderConfirmation() {
     </QueryClientProvider>,
   );
 }
+
+describe('paying on a French page (I30)', () => {
+  it('shows the card fields in French and comes back to the French confirmation', async () => {
+    setLangForTests('fr');
+    try {
+      confirmPayment.mockResolvedValue({});
+      const router = createMemoryRouter([{ path: '/', element: <PaymentForm started={{ ...START, status: 'AWAITING_PAYMENT' }} onPaid={() => undefined} /> }]);
+      render(<RouterProvider router={router} />);
+      await userEvent.setup().click(await screen.findByRole('button'));
+      expect(elementsOptions).toHaveBeenCalledWith(expect.objectContaining({ clientSecret: 'secret', locale: 'fr-CA' }));
+      expect(confirmPayment.mock.calls[0]?.[0]).toMatchObject({
+        confirmParams: { return_url: `${window.location.origin}/fr/checkout/confirmation/BS-7K2M9QXA` },
+      });
+    } finally {
+      setLangForTests('en');
+    }
+  });
+});
 
 describe('a payment that failed', () => {
   it('says so and lets the customer pay the same order again', async () => {

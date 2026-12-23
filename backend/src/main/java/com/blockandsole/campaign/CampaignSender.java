@@ -78,6 +78,15 @@ public class CampaignSender {
         return due.size();
     }
 
+    /** Every marketing email must show who sent it and a mailing address (CASL, D102): without them, nothing goes out. */
+    private boolean senderMissing() {
+        if (!content.sender().isEmpty()) {
+            return false;
+        }
+        log.warn("Marketing email is waiting: the business address or support email is missing in Settings");
+        return true;
+    }
+
     record Pending(long id, long campaignId, Long subscriberId, String key) {
     }
 
@@ -85,6 +94,9 @@ public class CampaignSender {
     @Transactional
     public int sendBatch(int limit) {
         Instant now = clock.instant();
+        if (senderMissing()) {
+            return 0;
+        }
         List<Pending> batch = jdbc.sql("""
                         SELECT r.id, r.campaign_id, r.subscriber_id, r.recipient_key FROM campaign_recipient r
                         JOIN campaign c ON c.id = r.campaign_id AND c.status = 'SENDING'
@@ -181,29 +193,42 @@ public class CampaignSender {
      * it (or were last told), once a day. Each item is told once per drop; its remembered price becomes the new one.
      */
     @Transactional
-    public int sendDigests() {
+    public int sendDigests(int limit) {
         ZoneId zone = settings.text("store.time-zone").map(ZoneId::of).orElse(ZoneId.of("America/Toronto"));
         ZonedDateTime local = ZonedDateTime.ofInstant(clock.instant(), zone);
         if (local.toLocalTime().isBefore(DIGEST_FROM)) {
             return 0;
         }
-        return digests(local.toLocalDate());
+        return digests(local.toLocalDate(), limit);
     }
 
-    /** The digests for {@code today} (store date), whatever the time. */
+    /** Wishlist items (as w) of a live product (p) that now cost less than their remembered price. */
+    private static final String CHEAPER_NOW = "\n" + """
+             FROM wishlist_item w JOIN wishlist l ON l.id = w.wishlist_id
+             JOIN colourway c ON c.id = w.colourway_id JOIN product p ON p.id = c.product_id
+             JOIN brand b ON b.id = p.brand_id
+             JOIN colourway_listing cl ON cl.id = c.id
+             WHERE p.status = 'ACTIVE' AND w.seen_price IS NOT NULL
+               AND colourway_price_now(w.colourway_id) < w.seen_price\s""";
+
+    /** The digests for {@code today} (store date), whatever the time, for up to {@code limit} people. */
     @Transactional
-    int digests(LocalDate today) {
+    int digests(LocalDate today, int limit) {
         record Person(long subscriberId, long userId) {
+        }
+        if (senderMissing()) {
+            return 0;
         }
         List<Person> people = jdbc.sql("""
                         SELECT s.id, s.user_id FROM subscriber s
                         JOIN subscriber_topic st ON st.subscriber_id = s.id AND st.topic = 'PRICE_DROPS'
                         JOIN app_user u ON u.id = s.user_id
-                        WHERE (s.last_digest_on IS NULL OR s.last_digest_on < :today) AND\s""" + SubscriptionService.CAN_SEND + """
+                        WHERE (s.last_digest_on IS NULL OR s.last_digest_on < :today) AND\s""" + SubscriptionService.CAN_SEND
+                        + " AND EXISTS (SELECT 1" + CHEAPER_NOW + "AND l.user_id = s.user_id)" + """
 
-                        ORDER BY s.id FOR UPDATE OF s SKIP LOCKED
+                        ORDER BY s.id LIMIT :limit FOR UPDATE OF s SKIP LOCKED
                         """)
-                .param("today", Date.valueOf(today))
+                .param("today", Date.valueOf(today)).param("limit", limit)
                 .query((rs, n) -> new Person(rs.getLong(1), rs.getLong(2))).list();
         int sent = 0;
         for (Person p : people) {
@@ -229,14 +254,8 @@ public class CampaignSender {
     private List<Drop> drops(long userId) {
         List<Drop> all = jdbc.sql("""
                         SELECT w.id, w.colourway_id, b.name AS brand, p.name AS product, c.name AS colour, w.seen_price,
-                               colourway_price_now(w.colourway_id) AS now_price
-                        FROM wishlist_item w JOIN wishlist l ON l.id = w.wishlist_id
-                        JOIN colourway c ON c.id = w.colourway_id JOIN product p ON p.id = c.product_id
-                        JOIN brand b ON b.id = p.brand_id
-                        JOIN colourway_listing cl ON cl.id = c.id
-                        WHERE l.user_id = :u AND p.status = 'ACTIVE' AND w.seen_price IS NOT NULL
-                          AND colourway_price_now(w.colourway_id) < w.seen_price
-                        ORDER BY w.created_at DESC, w.id DESC
+                               colourway_price_now(w.colourway_id) AS now_price""" + CHEAPER_NOW + """
+                        AND l.user_id = :u ORDER BY w.created_at DESC, w.id DESC
                         """)
                 .param("u", userId)
                 .query((rs, n) -> new Drop(rs.getLong("id"), rs.getLong("colourway_id"), rs.getString("brand"),

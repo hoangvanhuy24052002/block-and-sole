@@ -57,7 +57,7 @@ class AttachmentStore {
                         "Each image must be " + properties.maxFileSize().toMegabytes() + " MB or smaller.");
             }
             try {
-                out.add(new Checked(inspector.inspect(bytes, 1)));
+                out.add(new Checked(inspector.inspectCustomerPhoto(bytes, 1)));
             } catch (ImageRejectedException e) {
                 throw new ApiException(ErrorCode.IMAGE_REJECTED, e.getMessage());
             }

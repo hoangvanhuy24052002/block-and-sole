@@ -3,6 +3,7 @@
   "navLabel": "Admin",
   "openMenu": "Open admin menu",
   "viewStore": "View store",
+  "storeTime": "Store time (Toronto)",
   "groups": {
     "overview": "Overview",
     "sales": "Sales",
@@ -106,6 +107,8 @@
     "logoUpload": "Upload logo",
     "logoSaved": "Logo saved.",
     "logoRemove": "Remove logo",
+    "logoRemoveAsk": "Remove this logo? The brand’s name shows in its place.",
+    "logoRemoveYes": "Yes, remove it",
     "logoRemoved": "Logo removed."
   },
   "categories": {
@@ -410,7 +413,7 @@
     "tagsHint": "Separate with commas. Up to 20.",
     "tagsInvalid": "Use up to 20 tags of at most 40 characters.",
     "releaseAt": "Release date",
-    "releaseHint": "Needed for \"Coming soon\". Shown on the releases page.",
+    "releaseHint": "Needed for \"Coming soon\". Shown on the releases page. Store time (Toronto).",
     "seoTitle": "Search engine title",
     "seoDescription": "Search engine description",
     "featured": "Feature on the home page",
@@ -1178,7 +1181,12 @@
     "noActivity": "No admin changes yet.",
     "disableTitle": "Disable {{name}}?",
     "disableBody": "They are signed out everywhere and cannot sign in. Their past work stays in the audit log.",
-    "disableHint": "Staff only. 3 to 300 characters."
+    "disableHint": "Staff only. 3 to 300 characters.",
+    "twoStepReset": "Reset two-step sign-in",
+    "twoStepResetDone": "{{name}} can set up two-step sign-in again.",
+    "twoStepResetTitle": "Reset two-step sign-in for {{name}}?",
+    "twoStepResetBody": "For someone who lost their phone and their recovery codes. Check that it is really them first, for example by phone or in person. They are signed out, told by email, and set up a new authenticator app at their next sign-in.",
+    "twoStepResetConfirm": "Reset"
   },
   "offers": {
     "coupons": {
@@ -1862,7 +1870,7 @@
     "noColourways": "No colourways found. Each colourway can have one release.",
     "change": "Change",
     "releaseAt": "Release time",
-    "zoneHint": "In your time zone ({{zone}}). At least one minute from now.",
+    "zoneHint": "Store time (Toronto). At least one minute from now.",
     "timeLocked": "Sales have started, so the time can no longer change.",
     "rescheduleHint": "This release is delayed. Save a new time to put it back on the calendar; customers with a reminder are told.",
     "purchaseLimit": "Pairs per customer",
@@ -2023,6 +2031,8 @@
     "holidayInvalid": "Choose a date and name the day (no < or >).",
     "holidayTimes": "Give both times, with opening before closing.",
     "holidayAdded": "Holiday hours added",
+    "holidayDelete": "Delete the hours for {{name}}? The store then keeps its normal hours that day.",
+    "photoDelete": "Delete this photo from the store’s page? To use it again you have to upload it again.",
     "holidayRemoved": "Holiday hours removed",
     "photosIntro": "Up to 4 photos, JPG, PNG or WebP, at least 600 px on the short side. The first photo shows in the store list.",
     "photosFull": "This store has 4 photos. Delete one to add another.",
@@ -2154,6 +2164,8 @@
     "people_other": "{{formatted}} people match",
     "people_one": "{{formatted}} person matches",
     "counting": "Counting…",
+    "countFailed": "We couldn’t count the people for this audience.",
+    "countAgain": "Count again",
     "content": "Content",
     "noBlocks": "Add a block to start.",
     "addBlock": "Add:",

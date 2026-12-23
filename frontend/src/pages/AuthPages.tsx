@@ -306,8 +306,8 @@ export function RegisterPage() {
     }
   });
 
+  const signInTo = params.get('next') ? `/sign-in?next=${encodeURIComponent(safeNext(params.get('next')))}` : '/sign-in';
   if (sentTo) {
-    const signInTo = params.get('next') ? `/sign-in?next=${encodeURIComponent(safeNext(params.get('next')))}` : '/sign-in';
     return (
       <AuthShell title={t('auth.register.title')}>
         <SentNotice title={t('auth.register.checkTitle')} body={t('auth.register.checkBody', { email: sentTo })}>
@@ -342,7 +342,7 @@ export function RegisterPage() {
       </form>
       <p className="mt-8 text-steel">
         {t('auth.register.haveAccount')}{' '}
-        <Link to="/sign-in" className="font-semibold text-ink underline underline-offset-4">{t('auth.signInLink')}</Link>
+        <Link to={signInTo} className="font-semibold text-ink underline underline-offset-4">{t('auth.signInLink')}</Link>
       </p>
     </AuthShell>
   );

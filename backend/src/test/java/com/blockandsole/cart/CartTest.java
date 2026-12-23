@@ -278,4 +278,18 @@ class CartTest {
         jdbc.sql("UPDATE brand SET active = TRUE WHERE id = (SELECT brand_id FROM product WHERE id = :p)").param("p", productId).update();
         assertThat(cart(guest).get("readyForCheckout").asBoolean()).isTrue();
     }
+
+    @Test
+    void aMadeUpBagCookieIsReplacedSoTheNewBagLimitCounts() throws Exception {
+        String madeUp = "A".repeat(43);
+        Browser guest = new Browser(mvc);
+        guest.perform(post("/api/v1/cart/items").cookie(new jakarta.servlet.http.Cookie(GuestCartCookie.NAME, madeUp))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"sku\":\"%s\",\"quantity\":1}".formatted(white.get(2))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.itemCount").value(1));
+        assertThat(guest.cookie(GuestCartCookie.NAME)).isNotNull();
+        assertThat(guest.cookie(GuestCartCookie.NAME).getValue()).isNotEqualTo(madeUp);
+        assertThat(cart(guest).get("itemCount").asInt()).isEqualTo(1);
+        assertThat(jdbc.sql("SELECT count(*) FROM cart WHERE guest_token_hash = :h").param("h", GuestCartCookie.hash(madeUp))
+                .query(Integer.class).single()).isZero();
+    }
 }

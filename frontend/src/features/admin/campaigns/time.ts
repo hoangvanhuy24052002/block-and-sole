@@ -8,6 +8,13 @@ function offsetMinutes(date: Date, zone: string): number {
   return (Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - date.getTime()) / 60_000;
 }
 
+/** An instant → "2027-03-01T09:30" in store time, for a datetime-local field. */
+export function isoToStoreTime(iso: string | undefined | null, zone = STORE_ZONE): string {
+  if (!iso) return '';
+  const date = new Date(iso);
+  return new Date(date.getTime() + offsetMinutes(date, zone) * 60_000).toISOString().slice(0, 16);
+}
+
 /** "2027-03-01T09:30" read as store time (D107) → an instant. */
 export function storeTimeToIso(local: string, zone = STORE_ZONE): string | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);

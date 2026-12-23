@@ -200,7 +200,8 @@ public class DrawService {
         String phase = phase(r, clock.instant());
         if (!"SCHEDULED".equals(r.state()) || !"OPEN".equals(phase)) {
             throw new ApiException(ErrorCode.RELEASE_CLOSED, "NOT_OPEN".equals(phase) && "SCHEDULED".equals(r.state())
-                    ? "Entries open " + releases.when(r.entryOpensAt()) + "."
+                    ? Lang.ofRequest().t("Entries open " + releases.when(r.entryOpensAt()) + ".",
+                            "Les inscriptions ouvrent " + releases.when(Lang.FR, r.entryOpensAt()) + ".")
                     : "Entries for this draw are closed.");
         }
         return r;
@@ -488,31 +489,53 @@ public class DrawService {
                 .param("r", releaseId).query((rs, n) -> entry(rs)).list();
         for (Entry e : open) {
             if (e.orderId() != null) {
-                continue; // paying now: the order decides
+                continue; // paying now: the order decides, see orderReleased
             }
-            stock.release(PREFIX + e.id());
-            jdbc.sql("""
-                            UPDATE draw_entry SET status = 'NOT_SELECTED', pay_by = NULL,
-                                draw_rank = COALESCE(draw_rank, 0), version = version + 1, updated_at = now() WHERE id = :id
-                            """)
-                    .param("id", e.id()).update();
-            event(releaseId, e.id(), "NOT_SELECTED", "Release cancelled", null);
-            Info info = info(e.id());
-            Lang l = info.lang();
-            boolean held = "WON".equals(e.status()) || "OFFERED".equals(e.status());
-            tell(info, new EmailContent(l.t("Draw cancelled: ", "Tirage annulé : ") + info.title(),
-                    EmailContent.hi(l, info.firstName()),
-                    List.of(l.t("The release of the " + info.title() + " was cancelled, so its draw won't go ahead."
-                                    + (held ? " The pair we held for you has been released." : ""),
-                            "Le lancement de " + info.title() + " a été annulé; le tirage n’aura donc pas lieu."
-                                    + (held ? " La paire réservée pour vous a été libérée." : ""))),
-                    viewRelease(l), mail.link(l, info.path()), null, l));
+            closeCancelled(e);
         }
         jdbc.sql("UPDATE product_release SET draw_closed_at = COALESCE(draw_closed_at, :now) WHERE id = :id AND method = 'DRAW' AND drawn_at IS NOT NULL")
                 .param("now", Timestamp.from(clock.instant())).param("id", releaseId).update();
         if (!open.isEmpty()) {
             event(releaseId, null, "CLOSED", "Release cancelled", null);
         }
+    }
+
+    /** Closes one open entry of a cancelled release: its pair is let go and the customer told. */
+    private void closeCancelled(Entry e) {
+        close(e, "Release cancelled");
+        Info info = info(e.id());
+        Lang l = info.lang();
+        boolean held = "WON".equals(e.status()) || "OFFERED".equals(e.status());
+        tell(info, new EmailContent(l.t("Draw cancelled: ", "Tirage annulé : ") + info.title(),
+                EmailContent.hi(l, info.firstName()),
+                List.of(l.t("The release of the " + info.title() + " was cancelled, so its draw won't go ahead."
+                                + (held ? " The pair we held for you has been released." : ""),
+                        "Le lancement de " + info.title() + " a été annulé; le tirage n’aura donc pas lieu."
+                                + (held ? " La paire réservée pour vous a été libérée." : ""))),
+                viewRelease(l), mail.link(l, info.path()), null, l));
+    }
+
+    private void close(Entry e, String why) {
+        stock.release(PREFIX + e.id());
+        jdbc.sql("""
+                        UPDATE draw_entry SET status = 'NOT_SELECTED', pay_by = NULL, order_id = NULL,
+                            draw_rank = COALESCE(draw_rank, 0), version = version + 1, updated_at = now() WHERE id = :id
+                        """)
+                .param("id", e.id()).update();
+        event(e.releaseId(), e.id(), "NOT_SELECTED", why, null);
+    }
+
+    /**
+     * The account is being deleted: entries not drawn yet go, waitlist places are given up and a held pair is freed
+     * for the next in line (the draw job offers it). Nobody is told: there is no address left to tell.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int forget(long userId) {
+        List<Entry> open = jdbc.sql(ENTRY + " WHERE user_id = :u AND status IN ('WAITLIST', 'WON', 'OFFERED') FOR UPDATE")
+                .param("u", userId).query((rs, n) -> entry(rs)).list();
+        open.forEach(e -> close(e, "Account deleted"));
+        return open.size() + jdbc.sql("DELETE FROM draw_entry WHERE user_id = :u AND status IN ('ENTERED', 'WITHDRAWN')")
+                .param("u", userId).update();
     }
 
     // --- orders ---------------------------------------------------------------------------------------
@@ -565,6 +588,11 @@ public class DrawService {
                 .param("o", orderId).query((rs, n) -> entry(rs)).list();
         Instant now = clock.instant();
         for (Entry e : back) {
+            if (jdbc.sql("SELECT state = 'CANCELLED' FROM product_release WHERE id = :id").param("id", e.releaseId())
+                    .query(Boolean.class).single()) {
+                closeCancelled(e); // cancelled while this customer was paying
+                continue;
+            }
             jdbc.sql("UPDATE draw_entry SET order_id = NULL, updated_at = now() WHERE id = :id").param("id", e.id()).update();
             if (e.payBy().isAfter(now) && stock.availableOnline(e.variantId()) > 0) {
                 stock.reserve(e.variantId(), 1, PREFIX + e.id(), Duration.between(now, e.payBy()).plus(MARGIN));

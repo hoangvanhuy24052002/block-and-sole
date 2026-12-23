@@ -234,6 +234,7 @@ function BrandLogoSection({ brand }: { brand: AdminBrand }) {
   const [file, setFile] = useState<File | null>(null);
   const [permission, setPermission] = useState(brand.logo?.permission ?? '');
   const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
   const permissionError = file && !permission.trim() ? t('admin.brands.logoPermissionRequired') : undefined;
 
   const upload = () => {
@@ -252,13 +253,22 @@ function BrandLogoSection({ brand }: { brand: AdminBrand }) {
       {current ? (
         <div className="flex flex-wrap items-center gap-3">
           <img src={current.url} alt={t('admin.brands.logoAlt', { name: brand.name })} className="h-16 w-auto max-w-40 rounded-control bg-offwhite object-contain p-2" />
-          <Button variant="ghost" size="sm" loading={logo.isPending && !file} onClick={() =>
-            logo.mutate({ brandId: brand.id }, {
-              onSuccess: () => { setCurrent(undefined); toast.success(t('admin.brands.logoRemoved')); },
-              onError: (e) => setError(saveErrorMessage(t, e)),
-            })}>
-            {t('admin.brands.logoRemove')}
-          </Button>
+          {asking ? (
+            <div role="group" aria-label={t('admin.brands.logoRemove')} className="flex flex-wrap items-center gap-2">
+              <p className="text-sm">{t('admin.brands.logoRemoveAsk')}</p>
+              <Button variant="danger" size="sm" autoFocus loading={logo.isPending && !file} onClick={() =>
+                logo.mutate({ brandId: brand.id }, {
+                  onSuccess: () => { setCurrent(undefined); toast.success(t('admin.brands.logoRemoved')); },
+                  onError: (e) => setError(saveErrorMessage(t, e)),
+                  onSettled: () => setAsking(false),
+                })}>
+                {t('admin.brands.logoRemoveYes')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>{t('common.cancel')}</Button>
+            </div>
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => setAsking(true)}>{t('admin.brands.logoRemove')}</Button>
+          )}
         </div>
       ) : (
         <p className="text-sm text-steel">{t('admin.brands.noLogo')}</p>

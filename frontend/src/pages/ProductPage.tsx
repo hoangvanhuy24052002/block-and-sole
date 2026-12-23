@@ -71,7 +71,8 @@ function ProductView({ slug }: { slug: string }) {
   const selectedStock = selected ? stock.get(selected.sku) : undefined;
 
   if (product.error instanceof ApiError && product.error.status === 404) return <NotFoundPage />;
-  if (product.error) {
+  // A failed recheck keeps the page the customer is reading (I29).
+  if (product.error && !product.data) {
     return (
       <div className="mx-auto max-w-[90rem] px-4 py-16 sm:px-8">
         <ErrorState title={t('errors.loadFailed')} body={product.error.message} onRetry={() => void product.refetch()} />

@@ -29,3 +29,7 @@ Thumbs.db
 
 # Local media storage (development uploads)
 backend/data/
+
+# The owner's own planning notes
+docs/PHASE_14.md
+NEXT_SESSION_PROMPT.txt

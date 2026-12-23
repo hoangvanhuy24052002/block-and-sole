@@ -55,7 +55,7 @@ export function useReturnAction(number: string) {
       client.setQueryData([...returnsKey, 'one', number], view);
       void client.invalidateQueries({ queryKey: [...returnsKey, 'list'] });
       void client.invalidateQueries({ queryKey: [...returnsKey, 'counts'] });
-      for (const key of ['orders', 'stock', 'audit', 'dashboard', 'customers']) {
+      for (const key of ['orders', 'inventory', 'audit', 'dashboard', 'customers']) {
         void client.invalidateQueries({ queryKey: ['admin', key] });
       }
     },

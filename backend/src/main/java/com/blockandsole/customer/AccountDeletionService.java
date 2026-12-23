@@ -3,6 +3,7 @@ package com.blockandsole.customer;
 import com.blockandsole.admin.AuditService;
 import com.blockandsole.admin.AuditService.Change;
 import com.blockandsole.auth.AuthService;
+import com.blockandsole.notification.OutboxService;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
@@ -24,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Deletes the signed-in customer's account at once (D113), after the password and the word DELETE.
  *
  * <ul>
- *   <li>Removed: sign-in, sessions, addresses, wishlist, bag, reminders, draw entries not yet drawn, notifications
+ *   <li>Removed: sign-in, sessions, addresses, wishlist, bag, reminders, draw entries not yet drawn, places on draw waitlists, notifications
  *       and their settings, marketing subscription, points balance and profile.</li>
  *   <li>Kept for 7 years (tax records) with name, email, phone and street address replaced: orders, invoices,
  *       refunds, returns and gift card purchases. Support tickets keep the conversation without the contact details.</li>
@@ -52,11 +53,16 @@ public class AccountDeletionService {
     private final JdbcClient jdbc;
     private final AuthService auth;
     private final AuditService audit;
+    private final OutboxService outbox;
+    private final com.blockandsole.release.DrawService draws;
 
-    AccountDeletionService(JdbcClient jdbc, AuthService auth, AuditService audit) {
+    AccountDeletionService(JdbcClient jdbc, AuthService auth, AuditService audit, OutboxService outbox,
+                           com.blockandsole.release.DrawService draws) {
         this.jdbc = jdbc;
         this.auth = auth;
         this.audit = audit;
+        this.outbox = outbox;
+        this.draws = draws;
     }
 
     /** What stands in the way of deleting the account now; empty when it can go. Shown before asking. */
@@ -104,13 +110,17 @@ public class AccountDeletionService {
                     "Votre compte pourra être supprimé une fois ces éléments terminés : ") + String.join("; ", parts) + ".");
         }
 
+        // What is found by address belongs to this person only if they proved the address is theirs.
+        String email = jdbc.sql("SELECT email FROM app_user WHERE id = :u AND email_verified_at IS NOT NULL")
+                .param("u", userId).query(String.class).optional().orElse(null);
+        String name = PLACEHOLDER_NAME + " " + PLACEHOLDER_LAST;
         Map<String, Integer> counts = new java.util.LinkedHashMap<>();
         // Gone entirely.
         counts.put("addresses", del("DELETE FROM user_address WHERE user_id = :u", userId));
         counts.put("wishlists", del("DELETE FROM wishlist WHERE user_id = :u", userId));
         counts.put("bags", del("DELETE FROM cart WHERE user_id = :u", userId));
         counts.put("reminders", del("DELETE FROM stock_alert WHERE user_id = :u", userId));
-        counts.put("drawEntries", del("DELETE FROM draw_entry WHERE user_id = :u AND status IN ('ENTERED', 'WITHDRAWN')", userId));
+        counts.put("drawEntries", draws.forget(userId));
         counts.put("notifications", del("DELETE FROM notification WHERE user_id = :u", userId));
         del("DELETE FROM notification_preference WHERE user_id = :u", userId);
         del("DELETE FROM customer_note WHERE user_id = :u", userId);
@@ -120,12 +130,16 @@ public class AccountDeletionService {
 
         // Marketing: consent history keeps a hash of the address, then the subscription goes.
         for (Map<String, Object> event : jdbc.sql("""
-                SELECT e.id, e.email FROM consent_event e JOIN subscriber s ON s.id = e.subscriber_id WHERE s.user_id = :u""")
-                .param("u", userId).query().listOfRows()) {
+                SELECT e.id, e.email FROM consent_event e LEFT JOIN subscriber s ON s.id = e.subscriber_id
+                WHERE e.email NOT LIKE 'sha256:%'
+                  AND (s.user_id = :u OR (s.user_id IS NULL AND e.email = CAST(:e AS varchar)))""")
+                .param("u", userId).param("e", email).query().listOfRows()) {
             jdbc.sql("UPDATE consent_event SET email = :hash WHERE id = :id")
                     .param("hash", "sha256:" + sha256((String) event.get("email"))).param("id", event.get("id")).update();
         }
-        counts.put("subscriptions", del("DELETE FROM subscriber WHERE user_id = :u", userId));
+        counts.put("subscriptions", jdbc.sql("""
+                DELETE FROM subscriber WHERE user_id = :u OR (user_id IS NULL AND email = CAST(:e AS varchar))""")
+                .param("u", userId).param("e", email).update());
 
         // Kept as records, without the person.
         counts.put("orders", jdbc.sql("""
@@ -138,9 +152,26 @@ public class AccountDeletionService {
                 .param("first", PLACEHOLDER_NAME).param("last", PLACEHOLDER_LAST).param("street", PLACEHOLDER_STREET)
                 .param("u", userId).update());
         jdbc.sql("""
-                UPDATE gift_card_purchase SET buyer_name = :name, buyer_email = 'deleted@deleted.invalid'
+                UPDATE gift_card SET sender_name = CASE WHEN sender_name IS NULL THEN NULL ELSE :name END, message = NULL
+                 WHERE id IN (SELECT gift_card_id FROM gift_card_purchase WHERE user_id = :u)""")
+                .param("name", name).param("u", userId).update();
+        jdbc.sql("""
+                UPDATE gift_card_purchase SET buyer_name = :name, buyer_email = :gone, message = NULL
                  WHERE user_id = :u""")
-                .param("name", PLACEHOLDER_NAME + " " + PLACEHOLDER_LAST).param("u", userId).update();
+                .param("name", name).param("gone", OutboxService.REMOVED).param("u", userId).update();
+        jdbc.sql("UPDATE return_request SET comment = NULL WHERE user_id = :u").param("u", userId).update();
+        // The audit log keeps what staff did, without the sentence that names the customer.
+        jdbc.sql("""
+                UPDATE audit_log SET summary = 'Details removed: the customer deleted their account'
+                 WHERE entity_type = 'customer' AND entity_id = :u""").param("u", Long.toString(userId)).update();
+        if (email != null) {
+            // Gift cards they received keep their money and code.
+            jdbc.sql("UPDATE gift_card SET recipient_name = :name, recipient_email = :gone, message = NULL WHERE lower(recipient_email) = :e")
+                    .param("name", name).param("gone", OutboxService.REMOVED).param("e", email).update();
+            jdbc.sql("UPDATE gift_card_purchase SET recipient_name = :name, recipient_email = :gone, message = NULL WHERE lower(recipient_email) = :e")
+                    .param("name", name).param("gone", OutboxService.REMOVED).param("e", email).update();
+            outbox.forget(email);
+        }
         counts.put("supportTickets", jdbc.sql("""
                 UPDATE support_ticket SET name = :name, email = 'deleted@deleted.invalid', updated_at = now()
                  WHERE user_id = :u""")

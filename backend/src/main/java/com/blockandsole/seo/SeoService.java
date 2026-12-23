@@ -141,7 +141,13 @@ public class SeoService {
             default -> "SELECT '/' || c.path FROM slug_redirect r JOIN category c ON c.id = r.target_id"
                     + " WHERE r.kind = 'CATEGORY' AND r.old_path = :old AND c.active";
         };
-        return jdbc.sql(sql).param("old", old).query(String.class).optional();
+        String asked = switch (kind) {
+            case "PRODUCT" -> "/products/" + old;
+            case "BRAND" -> "/brands/" + old;
+            default -> "/" + old;
+        };
+        // Renamed and renamed back: the old address is the current one, and leading to itself would never end (I26).
+        return jdbc.sql(sql).param("old", old).query(String.class).optional().filter(to -> !to.equals(asked));
     }
 
     private Head moved(Lang l, String kind, String old) {
@@ -202,10 +208,12 @@ public class SeoService {
             return Optional.empty();
         }
         Row p = found.get();
-        record Offer(String styleCode, String colour, BigDecimal price, int available, String image) {
+        record Offer(String styleCode, String colour, BigDecimal price, int available, String image, boolean released) {
         }
         List<Offer> offers = jdbc.sql("""
                         SELECT cw.style_code, cw.name, cw.price, cw.available,
+                               NOT EXISTS (SELECT 1 FROM product_release r WHERE r.colourway_id = cw.id AND r.state <> 'CANCELLED'
+                                           AND (r.state = 'DELAYED' OR r.release_at > now())) AS released,
                                i.storage_provider, i.storage_key, i.url
                         FROM colourway_listing cw
                         LEFT JOIN product_image i ON i.id = cw.primary_image_id AND i.status = 'READY'
@@ -216,7 +224,7 @@ public class SeoService {
                 .query((rs, n) -> new Offer(rs.getString("style_code"), rs.getString("name"), rs.getBigDecimal("price"),
                         rs.getInt("available"), rs.getString("storage_key") == null ? null
                                 : absolute(images.original(rs.getString("storage_provider"), rs.getString("storage_key"),
-                                        rs.getString("url")))))
+                                        rs.getString("url"))), rs.getBoolean("released")))
                 .list();
         record Rating(long count, BigDecimal average) {
         }
@@ -258,7 +266,7 @@ public class SeoService {
             offer.put("name", o.colour());
             offer.put("price", o.price().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
             offer.put("priceCurrency", "CAD");
-            offer.put("availability", comingSoon ? "https://schema.org/PreOrder"
+            offer.put("availability", comingSoon || !o.released() ? "https://schema.org/PreOrder"
                     : o.available() > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock");
             offer.put("itemCondition", "https://schema.org/NewCondition");
             offer.put("url", url + "?style=" + o.styleCode());

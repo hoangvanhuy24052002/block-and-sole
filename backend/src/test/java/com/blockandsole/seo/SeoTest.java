@@ -155,4 +155,26 @@ class SeoTest {
         assertThat(robots).contains("Disallow: /account\n").contains("Disallow: /fr/checkout\n")
                 .contains("Sitemap: " + base + "/sitemap.xml");
     }
+
+    /** I26: renamed, renamed back, then taken off sale: the address must not lead to itself. */
+    @Test
+    void anItemRenamedBackAndTurnedOffDoesNotRedirectToItself() throws Exception {
+        String other = CatalogueFixtures.unique("ridge-runner-x");
+        jdbc.sql("UPDATE product SET slug = :s WHERE id = :id").param("s", other).param("id", productId).update();
+        jdbc.sql("UPDATE product SET slug = :s WHERE id = :id").param("s", productSlug).param("id", productId).update();
+        jdbc.sql("UPDATE brand SET active = FALSE WHERE id = :id").param("id", brandId).update();
+
+        mvc.perform(get("/api/v1/seo/redirect").param("path", "/products/" + productSlug)).andExpect(status().isNotFound());
+        assertThat(head("/products/" + productSlug)).contains("Page not found").contains("noindex").doesNotContain("refresh");
+        // The other old address leads to one that is gone too: not found, without going round.
+        assertThat(head("/products/" + other)).contains("noindex");
+    }
+
+    @Test
+    void aColourThatIsNotReleasedYetIsNotInStock() throws Exception {
+        jdbc.sql("""
+                        INSERT INTO product_release (colourway_id, release_at, purchase_limit)
+                        SELECT id, now() + interval '3 days', 1 FROM colourway WHERE product_id = :p""").param("p", productId).update();
+        assertThat(head("/products/" + productSlug)).contains("https://schema.org/PreOrder").doesNotContain("https://schema.org/InStock");
+    }
 }

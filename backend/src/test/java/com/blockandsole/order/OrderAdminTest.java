@@ -479,4 +479,55 @@ class OrderAdminTest {
         assertThat(provider.refunded).containsExactly("pi_" + whole);
         assertThat(provider.partialRefunds).hasSize(1);
     }
+
+    private void sendTasks(String number, int expected) {
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() + interval '1 day' WHERE status = 'PENDING'").update();
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() - interval '1 minute' WHERE status = 'PENDING' AND kind <> 'EMAIL' AND subject = :n")
+                .param("n", number).update();
+        assertThat(outbox.sendDue()).isEqualTo(expected);
+    }
+
+    @Test
+    void cancellingWhileAPartialRefundWaitsSendsEachItsOwnAmount() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 4);
+        String number = buy(new Browser(mvc), shoe.sku(), newEmail(), 1, null);
+        Browser manager = staff("ORDER_MANAGER");
+        refund(manager, number, "20.00", "0", null, 201);
+        act(manager, number + "/cancel", "{\"reason\":\"Damaged in the warehouse\"}", 200);
+        sendTasks(number, 2);
+        // "Everything that is left" would overtake the $20.00 and make it fail for good.
+        assertThat(provider.refunded).isEmpty();
+        assertThat(provider.partialRefunds).hasSize(2)
+                .anyMatch(r -> r.startsWith("pi_" + number + " 20.00 ")).anyMatch(r -> r.startsWith("pi_" + number + " 93.00 "));
+        assertThat(jdbc.sql("""
+                        SELECT string_agg(DISTINCT r.status, ',') || '/' || max(p.status) FROM refund r JOIN customer_order o ON o.id = r.order_id
+                        JOIN payment p ON p.order_id = o.id WHERE o.order_number = :n""")
+                .param("n", number).query(String.class).single()).isEqualTo("SUCCEEDED/REFUNDED");
+    }
+
+    @Test
+    void cancellingAnOrderAlreadyRefundedInFullSaysSo() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 4);
+        String email = newEmail();
+        String number = buy(new Browser(mvc), shoe.sku(), email, 1, null);
+        Browser manager = staff("ORDER_MANAGER");
+        refund(manager, number, "113.00", "0", null, 201);
+        act(manager, number + "/cancel", "{\"reason\":\"Damaged in the warehouse\"}", 200);
+        assertThat(jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e AND subject LIKE '%cancelled'")
+                .param("e", email).query(String.class).single()).contains("already refunded").doesNotContain("Nothing was charged");
+    }
+
+    @Test
+    void storeStaffSeeOnlyTheirOwnStoreInTheStockReport() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "70.00", 6); // two more sizes are sold out everywhere
+        long mine = store(code());
+        Browser clerk = storeStaff(mine);
+        clerk.perform(get("/api/v1/admin/inventory/report")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.alerts.low").value(0)).andExpect(jsonPath("$.alerts.out").value(0))
+                .andExpect(jsonPath("$.inTransit").value(0)).andExpect(jsonPath("$.onOrder").value(0));
+        jdbc.sql("INSERT INTO inventory (variant_id, location_id, on_hand) SELECT id, :l, 1 FROM product_variant WHERE sku = :s")
+                .param("s", shoe.sku()).param("l", mine).update();
+        clerk.perform(get("/api/v1/admin/inventory/alerts")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.low").value(1)).andExpect(jsonPath("$.out").value(0));
+    }
 }

@@ -8,6 +8,7 @@ import com.blockandsole.catalog.ProductListService;
 import com.blockandsole.shared.config.CacheDefinition;
 import com.blockandsole.shared.config.CacheNames;
 import com.blockandsole.shared.i18n.Lang;
+import com.blockandsole.shared.ratelimit.RateLimiter;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,10 +36,14 @@ public class SearchService {
 
     private final JdbcClient jdbc;
     private final ProductListService lists;
+    private final RateLimiter limiter;
+    /** One visitor counts once a day per search, so nobody can push words into "popular searches" alone. */
+    private static final RateLimiter.Limit COUNTED = new RateLimiter.Limit("search-counted", 1, Duration.ofDays(1));
 
-    public SearchService(JdbcClient jdbc, ProductListService lists) {
+    public SearchService(JdbcClient jdbc, ProductListService lists, RateLimiter limiter) {
         this.jdbc = jdbc;
         this.lists = lists;
+        this.limiter = limiter;
     }
 
     public record Suggestions(String query, List<ProductCard> products, List<Link> brands, List<Link> categories,
@@ -52,12 +57,13 @@ public class SearchService {
     }
 
     /** Results page: the product list, plus hints when nothing matched. Records the search for "popular". */
-    public ProductPage search(ProductFilter filter) {
+    public ProductPage search(ProductFilter filter, String visitor) {
         ProductPage page = lists.list(filter);
         if (filter.query() == null) {
             return page;
         }
-        if (filter.page() == 1) {
+        if (filter.page() == 1 && filter.query().length() >= MIN_QUERY
+                && limiter.tryAcquire(COUNTED, visitor + ":" + filter.query())) {
             record(filter.query(), page.total());
         }
         SearchHints hints = new SearchHints(filter.query(), page.total() == 0 ? didYouMean(filter.query()) : null,
@@ -143,10 +149,7 @@ public class SearchService {
     }
 
     /** Counts a search. Failures are logged and never break the results page. */
-    void record(String query, long results) {
-        if (query.length() < MIN_QUERY) {
-            return;
-        }
+    private void record(String query, long results) {
         try {
             jdbc.sql("""
                     INSERT INTO search_query_stat (query, search_count, last_result_count, last_searched_at)
@@ -155,7 +158,7 @@ public class SearchService {
                         last_result_count = EXCLUDED.last_result_count, last_searched_at = now()
                     """).param("q", query).param("n", (int) Math.min(results, Integer.MAX_VALUE)).update();
         } catch (RuntimeException e) {
-            log.warn("Could not record search statistics: {}", e.getMessage());
+            log.warn("Could not record search statistics: {}", com.blockandsole.shared.error.LogSafe.of(e));
         }
     }
 

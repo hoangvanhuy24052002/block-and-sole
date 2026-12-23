@@ -61,7 +61,7 @@ public class MfaService {
 
     enum MfaState { NOT_REQUIRED, SETUP_REQUIRED, CODE_REQUIRED, VERIFIED }
 
-    private record Row(String secretCiphertext, String pendingSecretCiphertext, Long lastUsedStep) {
+    private record Row(String secretCiphertext, String pendingSecretCiphertext, Long lastUsedStep, Timestamp lockedUntil) {
     }
 
     private final JdbcClient jdbc;
@@ -179,7 +179,7 @@ public class MfaService {
     // ---------------------------------------------------------------- verification at sign-in
 
     /** Accepts an authenticator code or a recovery code and gives the session its staff permissions. */
-    @Transactional
+    @Transactional(noRollbackFor = ApiException.class)
     public SessionView verify(MfaVerifyRequest body, HttpServletRequest request, HttpServletResponse response) {
         AccountPrincipal principal = principal();
         requireStaff(principal.id());
@@ -187,6 +187,9 @@ public class MfaService {
         Row row = lockedRow(principal.id())
                 .filter(r -> r.secretCiphertext() != null)
                 .orElseThrow(() -> new ApiException(ErrorCode.CONFLICT, "Set up two-step sign-in first."));
+        if (row.lockedUntil() != null && row.lockedUntil().toInstant().isAfter(clock.instant())) {
+            throw new ApiException(ErrorCode.RATE_LIMITED, TOO_MANY);
+        }
         User user = users.findById(principal.id()).orElseThrow(() -> ApiException.notFound("Account"));
 
         if (body.recoveryCode() != null && !body.recoveryCode().isBlank()) {
@@ -199,6 +202,7 @@ public class MfaService {
                     .param("hash", TokenService.hash(normaliseRecoveryCode(body.recoveryCode())))
                     .update();
             if (used == 0) {
+                countWrongCode(principal.id());
                 throw wrongCode("recoveryCode");
             }
             mailer.recoveryCodeUsed(user, recoveryCodesLeft(user.id()));
@@ -207,6 +211,7 @@ public class MfaService {
             OptionalLong step = Totp.verify(cipher.decrypt(row.secretCiphertext()), body.code(), clock.instant(),
                     row.lastUsedStep());
             if (step.isEmpty()) {
+                countWrongCode(principal.id());
                 throw wrongCode("code");
             }
             jdbc.sql("UPDATE user_mfa SET last_used_step = :step, updated_at = :now WHERE user_id = :id")
@@ -216,7 +221,22 @@ public class MfaService {
                     .update();
         }
         limiter.reset(VERIFY_PER_USER, Long.toString(principal.id()));
+        jdbc.sql("UPDATE user_mfa SET failed_codes = 0, locked_until = NULL WHERE user_id = :id")
+                .param("id", principal.id()).update();
         return elevate(user, request, response);
+    }
+
+    /** The same limit as in Redis, kept in PostgreSQL: it must hold while Redis is down (D147). */
+    private void countWrongCode(long userId) {
+        jdbc.sql("""
+                        UPDATE user_mfa SET
+                            locked_until = CASE WHEN failed_codes + 1 >= :max THEN :until ELSE locked_until END,
+                            failed_codes = CASE WHEN failed_codes + 1 >= :max THEN 0 ELSE failed_codes + 1 END
+                        WHERE user_id = :id
+                        """)
+                .param("max", VERIFY_PER_USER.max())
+                .param("until", Timestamp.from(clock.instant().plus(VERIFY_PER_USER.window())))
+                .param("id", userId).update();
     }
 
     /** New recovery codes; the old ones stop working. Needs a session that passed MFA. */
@@ -277,7 +297,7 @@ public class MfaService {
     }
 
     private Optional<Row> row(long userId) {
-        return jdbc.sql("SELECT secret_ciphertext, pending_secret_ciphertext, last_used_step FROM user_mfa WHERE user_id = :id")
+        return jdbc.sql("SELECT secret_ciphertext, pending_secret_ciphertext, last_used_step, locked_until FROM user_mfa WHERE user_id = :id")
                 .param("id", userId)
                 .query(Row.class)
                 .optional();
@@ -285,7 +305,7 @@ public class MfaService {
 
     private Optional<Row> lockedRow(long userId) {
         return jdbc.sql("""
-                        SELECT secret_ciphertext, pending_secret_ciphertext, last_used_step
+                        SELECT secret_ciphertext, pending_secret_ciphertext, last_used_step, locked_until
                         FROM user_mfa WHERE user_id = :id FOR UPDATE
                         """)
                 .param("id", userId)

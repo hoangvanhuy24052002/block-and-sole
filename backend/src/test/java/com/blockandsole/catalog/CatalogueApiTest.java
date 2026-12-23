@@ -257,4 +257,26 @@ class CatalogueApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows[?(@.system == 'US_M' && @.label == '10')].eu", hasItem(44.0)));
     }
+
+    /** I25: a search for a word never shares a saved list with "no search". */
+    @Test
+    void searchingForNullIsNotTheSameSavedListAsNoSearch() {
+        var none = new org.springframework.util.LinkedMultiValueMap<String, String>();
+        none.add("sort", "newest");
+        var word = new org.springframework.util.LinkedMultiValueMap<>(none);
+        word.add("q", "null");
+        assertThat(ProductFilter.from(word).cacheKey()).isNotEqualTo(ProductFilter.from(none).cacheKey());
+    }
+
+    @Test
+    void oneVisitorSearchingAgainAndAgainCountsOnce() throws Exception {
+        String word = "zq" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        com.blockandsole.Browser visitor = new com.blockandsole.Browser(mvc);
+        for (int i = 0; i < 4; i++) {
+            visitor.perform(get("/api/v1/search").param("q", word)).andExpect(status().isOk());
+        }
+        new com.blockandsole.Browser(mvc).perform(get("/api/v1/search").param("q", word)).andExpect(status().isOk());
+        assertThat(jdbc.sql("SELECT search_count FROM search_query_stat WHERE query = :q").param("q", word)
+                .query(Long.class).single()).isEqualTo(2);
+    }
 }

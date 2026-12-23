@@ -5,7 +5,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { CheckCircle2, Clock, Gift, Lock, Mail } from 'lucide-react';
-import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@/components/ui/Button';
 import { TextAreaField, TextField } from '@/components/ui/Field';
 import { buttonClasses } from '@/components/ui/buttonStyles';
@@ -16,7 +16,8 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
 import { useSession } from '@/features/auth/queries';
 import { formatPrice } from '@/features/catalog/format';
-import { stripeFor } from '@/features/checkout/stripe';
+import { returnUrl } from '@/features/checkout/stripe';
+import { StripeElements } from '@/features/checkout/StripeElements';
 import { keyFor, useCheckBalance, useConfirmPurchase, useGiftCardOptions, useStartPurchase } from '@/features/giftcards/queries';
 import type { GiftCardOptions, PurchaseStart } from '@/features/giftcards/types';
 
@@ -183,9 +184,9 @@ function PurchaseForm({ opts }: { opts: GiftCardOptions }) {
           <section aria-labelledby="gift-payment-heading" className="flex flex-col gap-4">
             <h2 id="gift-payment-heading" className="text-xl font-bold">{t('checkout.payment')}</h2>
             <p className="flex items-center gap-2 text-sm text-steel"><Lock aria-hidden="true" className="size-4" />{t('checkout.secure')}</p>
-            <Elements stripe={stripeFor(started.publishableKey)} options={{ clientSecret: started.clientSecret }}>
+            <StripeElements publishableKey={started.publishableKey} clientSecret={started.clientSecret}>
               <GiftPaymentForm started={started} />
-            </Elements>
+            </StripeElements>
           </section>
         )}
       </div>
@@ -209,7 +210,7 @@ function GiftPaymentForm({ started }: { started: PurchaseStart }) {
     setError(null);
     const result = await stripe.confirmPayment({
       elements,
-      confirmParams: { return_url: `${window.location.origin}${confirmation}` },
+      confirmParams: { return_url: returnUrl(confirmation) },
       redirect: 'if_required',
     });
     setPaying(false);

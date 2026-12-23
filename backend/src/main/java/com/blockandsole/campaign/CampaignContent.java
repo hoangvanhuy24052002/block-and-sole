@@ -28,8 +28,23 @@ import org.springframework.web.util.HtmlUtils;
 @Component
 class CampaignContent {
 
-    /** A store page: starts with one slash, no scheme, no spaces or angle brackets. */
-    static final Pattern STORE_PATH = Pattern.compile("^/(?!/)[A-Za-z0-9\\-._~/?#\\[\\]@!$&'()*+,;=%]*$");
+    private static final Pattern STORE_PATH = Pattern.compile("^/(?!/)[A-Za-z0-9\\-._~/?#\\[\\]@!$&'()*+,;=%]*$");
+
+    /**
+     * A store page: starts with one slash, no scheme, no spaces or angle brackets, and an address a browser can open
+     * (a {@code %} must be followed by its two digits, I46).
+     */
+    static boolean isStorePath(String path) {
+        if (!STORE_PATH.matcher(path).matches()) {
+            return false;
+        }
+        try {
+            new java.net.URI(path);
+            return true;
+        } catch (java.net.URISyntaxException e) {
+            return false;
+        }
+    }
 
     private final JdbcClient jdbc;
     private final MailSettings mail;
@@ -79,7 +94,7 @@ class CampaignContent {
                     require(errors, at + "label", b.label(), 60, "Write the button text.");
                     if (b.path() == null || b.path().isBlank()) {
                         errors.add(new FieldErrorDto(at + "path", "REQUIRED", "Enter a store page, like /sale."));
-                    } else if (!STORE_PATH.matcher(b.path().strip()).matches()) {
+                    } else if (!isStorePath(b.path().strip())) {
                         errors.add(new FieldErrorDto(at + "path", "PATTERN",
                                 "Use a page of this store that starts with /, like /sale or /releases."));
                     }

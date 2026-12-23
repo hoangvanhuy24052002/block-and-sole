@@ -22,15 +22,25 @@ interface DialogProps {
 export function Dialog({ open, onClose, title, description, children, footer, variant = 'modal' }: DialogProps) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDialogElement>(null);
+  const opener = useRef<Element | null>(null);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      opener.current = document.activeElement;
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  // The browser gives focus back when a dialog closes, but not when an open one is taken off the page.
+  useEffect(() => () => {
+    const button = opener.current;
+    if (document.activeElement === document.body && button instanceof HTMLElement && button.isConnected) button.focus();
+  }, []);
 
   return (
     <dialog

@@ -573,4 +573,65 @@ class ProductAdminTest {
         send(put("/api/v1/admin/colourways/" + colour + "/stock"), "{\"locationId\":" + location()
                 + ",\"quantities\":[{\"variantId\":" + sold + ",\"onHand\":7}]}").andExpect(status().isBadRequest());
     }
+
+    private JsonNode importCsv(String text, boolean apply) throws Exception {
+        return read(admin.perform(multipart("/api/v1/admin/products/import")
+                .file(new MockMultipartFile("file", "p.csv", "text/csv", text.getBytes(StandardCharsets.UTF_8)))
+                .param("apply", String.valueOf(apply))).andExpect(status().isOk()));
+    }
+
+    @Test
+    void aCsvWithoutTheOptionalColumnsLeavesSalesBarcodesWidthsAndWeightsAlone() throws Exception {
+        String style = unique("KEEP").toUpperCase();
+        String slug = unique("keep-shoe");
+        String barcode = String.valueOf(100000000000L + java.util.concurrent.ThreadLocalRandom.current().nextLong(800000000000L));
+        importCsv("product_slug,product_name,brand_slug,gender,tax_category,style_code,colour_name,filter_colour,regular_price,sale_price,"
+                + "sale_starts_at,sale_ends_at,sku,size_system,size,width,barcode,weight_grams\n"
+                + slug + ",Keep Shoe," + brandSlug + ",MEN,FOOTWEAR_ADULT," + style + ",Black,black,100,80,2026-01-01T00:00:00Z,2036-01-01T00:00:00Z,"
+                + style + "-9,US_M,9,WIDE," + barcode + ",700\n", true);
+        String before = jdbc.sql("""
+                        SELECT concat_ws('|', c.sale_price, c.sale_starts_at, c.sale_ends_at, v.barcode, v.weight_grams, v.width)
+                        FROM product_variant v JOIN colourway c ON c.id = v.colourway_id WHERE v.sku = :s""")
+                .param("s", style + "-9").query(String.class).single();
+        assertThat(before).contains("80.00").contains(barcode).contains("700").contains("WIDE");
+
+        String required = "product_slug,product_name,brand_slug,gender,tax_category,style_code,colour_name,filter_colour,regular_price,sku,size_system,size\n"
+                + slug + ",Keep Shoe," + brandSlug + ",MEN,FOOTWEAR_ADULT," + style + ",Jet black,black,%s," + style + "-9,US_M,9\n";
+        JsonNode result = importCsv(required.formatted("110"), true);
+        assertThat(result.get("errors")).isEmpty();
+        assertThat(result.get("applied").asBoolean()).isTrue();
+        assertThat(jdbc.sql("""
+                        SELECT concat_ws('|', c.sale_price, c.sale_starts_at, c.sale_ends_at, v.barcode, v.weight_grams, v.width)
+                        FROM product_variant v JOIN colourway c ON c.id = v.colourway_id WHERE v.sku = :s""")
+                .param("s", style + "-9").query(String.class).single()).isEqualTo(before);
+        assertThat(jdbc.sql("SELECT name || regular_price FROM colourway WHERE style_code = :s").param("s", style)
+                .query(String.class).single()).isEqualTo("Jet black110.00");
+        // A regular price at or below the sale that stays is refused in the preview.
+        assertThat(importCsv(required.formatted("80"), false).at("/errors/0/column").asString()).isEqualTo("regular_price");
+    }
+
+    @Test
+    void theCsvPreviewFindsTheSameSizeTwice() throws Exception {
+        String style = unique("DUP").toUpperCase();
+        String slug = unique("dup-shoe");
+        String header = "product_slug,product_name,brand_slug,gender,tax_category,style_code,colour_name,filter_colour,regular_price,sku,size_system,size\n";
+        String row = slug + ",Dup Shoe," + brandSlug + ",MEN,FOOTWEAR_ADULT," + style + ",Black,black,100," + style + "-%s,US_M,9\n";
+        JsonNode inFile = importCsv(header + row.formatted("A") + row.formatted("B"), false);
+        assertThat(inFile.at("/errors/0/line").asInt()).isEqualTo(3);
+        assertThat(inFile.at("/errors/0/column").asString()).isEqualTo("size");
+        assertThat(importCsv(header + row.formatted("A"), true).get("applied").asBoolean()).isTrue();
+        assertThat(importCsv(header + row.formatted("B"), false).at("/errors/0/column").asString()).isEqualTo("size");
+    }
+
+    @Test
+    void aComingSoonProductKeepsItsReleaseDate() throws Exception {
+        JsonNode p = readyDraft("Soon Racer");
+        long id = p.get("id").asLong();
+        jdbc.sql("UPDATE product SET release_at = now() + interval '10 days' WHERE id = :id").param("id", id).update();
+        p = read(send(post("/api/v1/admin/products/" + id + "/status"), "{\"status\":\"COMING_SOON\",\"version\":" + p.get("version") + "}")
+                .andExpect(status().isOk()));
+        send(put("/api/v1/admin/products/" + id), productJson("Soon Racer", p.get("version").asLong()))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.errors[*].code", hasItem("release")));
+        assertThat(jdbc.sql("SELECT release_at IS NOT NULL FROM product WHERE id = :id").param("id", id).query(Boolean.class).single()).isTrue();
+    }
 }

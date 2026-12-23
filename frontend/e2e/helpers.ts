@@ -7,6 +7,8 @@ import zlib from 'node:zlib';
 /** Shared by the account specs. Emails are read from Mailpit (MAILPIT_URL, default http://localhost:8025). */
 export const SHOTS = '../docs/screenshots';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
+/** The Redis database of the shop under test: two copies of the shop can be tested side by side. */
+const REDIS_DB = Number(process.env.REDIS_DB ?? 0);
 export const PASSWORD = 'Quiet-river-stone-42';
 const WIDTHS = [
   { label: '1440', width: 1440, height: 900 },
@@ -112,13 +114,13 @@ export function totp(key: string, offset = 0): string {
  */
 export function resetRateLimits() {
   execFileSync('docker', ['compose', 'exec', '-T', 'redis', 'sh', '-c',
-    "redis-cli --scan --pattern 'bs:rl:*' | xargs -r redis-cli del"], { cwd: '..', stdio: 'pipe' });
+    `redis-cli -n ${REDIS_DB} --scan --pattern 'bs:rl:*' | xargs -r redis-cli -n ${REDIS_DB} del`], { cwd: '..', stdio: 'pipe' });
 }
 
 /** Deletes the catalogue caches (keys bs:cache:*) in the compose Redis after test-only catalogue changes. */
 export function clearCatalogueCache() {
   execFileSync('docker', ['compose', 'exec', '-T', 'redis', 'sh', '-c',
-    "redis-cli --scan --pattern 'bs:cache:*' | xargs -r redis-cli del"], { cwd: '..', stdio: 'pipe' });
+    `redis-cli -n ${REDIS_DB} --scan --pattern 'bs:cache:*' | xargs -r redis-cli -n ${REDIS_DB} del`], { cwd: '..', stdio: 'pipe' });
 }
 
 export const TEST_PRODUCT = '/products/e2e-bag-runner';
@@ -188,4 +190,10 @@ export function solidPng(width: number, height: number, rgb: [number, number, nu
   header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header),
     chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** The value of an admin date and time field `minutes` from now: these fields are in the store's time (Toronto), whatever this computer's. */
+export function storeTime(minutes: number, onTheHour = false) {
+  const text = new Date(Date.now() + minutes * 60_000).toLocaleString('sv-SE', { timeZone: 'America/Toronto' }).replace(' ', 'T').slice(0, 16);
+  return onTheHour ? `${text.slice(0, 13)}:00` : text;
 }

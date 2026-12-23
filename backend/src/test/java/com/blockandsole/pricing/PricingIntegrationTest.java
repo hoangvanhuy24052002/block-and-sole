@@ -349,4 +349,13 @@ class PricingIntegrationTest {
         assertThatThrownBy(() -> tx.executeWithoutResult(s -> coupons.claimAgain(ref)))
                 .isInstanceOf(ApiException.class).hasMessage("This code is for your first order.");
     }
+
+    @Test
+    void aNewTaxRateReplacesTheOldOneEvenWhenNobodyEndedIt() {
+        tx.executeWithoutResult(s -> {
+            jdbc.sql("INSERT INTO tax_rate (province, tax_type, rate, effective_from) VALUES ('NU', 'GST', 0.06, '2026-01-01')").update();
+            assertThat(pricing.taxes("NU")).singleElement().satisfies(t -> assertThat(t.rate()).isEqualByComparingTo("0.06"));
+            s.setRollbackOnly();
+        });
+    }
 }

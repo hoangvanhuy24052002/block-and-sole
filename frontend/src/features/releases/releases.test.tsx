@@ -85,6 +85,40 @@ describe('release calendar', () => {
 });
 
 describe('release on the product page', () => {
+  it('keeps checking until the server opens the release, and keeps the page when one check fails', async () => {
+    const soon = new Date(Date.now() + 300).toISOString();
+    let checks = 0;
+    let products = 0;
+    mockApi({
+      ...SHELL, '/auth/session': CUSTOMER,
+      '/products/test-runner': () => (++products === 2 ? problem(500, 'INTERNAL_ERROR', 'Down for a moment.') : PRODUCT),
+      '/products/test-runner/availability': AVAILABILITY,
+      // The server is a moment behind: the first check after zero still says Upcoming.
+      '/products/test-runner/release': () => (++checks < 3 ? release({ releaseAt: soon, opensAt: soon })
+        : release({ status: 'AVAILABLE', releaseAt: soon, opensAt: soon, canBuy: true, reason: undefined })),
+    });
+    renderAt('/products/test-runner');
+    expect(await screen.findByText('Upcoming')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Select size/ }, { timeout: 12_000 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Test Runner' })).toBeInTheDocument();
+  }, 20_000);
+
+  it('does not replace the page with an error when a recheck fails', async () => {
+    let fail = false;
+    mockApi({
+      ...SHELL, '/auth/session': CUSTOMER,
+      '/products/test-runner': () => (fail ? problem(400, 'BAD', 'Down for a moment.') : PRODUCT),
+      '/products/test-runner/availability': AVAILABILITY, '/products/test-runner/release': release(),
+    });
+    const client = createQueryClient();
+    render(<QueryClientProvider client={client}><RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/products/test-runner'] })} /></QueryClientProvider>);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test Runner' })).toBeInTheDocument();
+    fail = true;
+    await client.refetchQueries({ queryKey: ['product', 'test-runner'], exact: true }).catch(() => undefined);
+    await new Promise((done) => setTimeout(done, 100));
+    expect(screen.getByRole('heading', { level: 1, name: 'Test Runner' })).toBeInTheDocument();
+  });
+
   it('counts down, hides the bag button and sends visitors to sign in for a reminder', async () => {
     mockApi({
       ...SHELL, '/auth/session': ANONYMOUS, '/products/test-runner': PRODUCT,

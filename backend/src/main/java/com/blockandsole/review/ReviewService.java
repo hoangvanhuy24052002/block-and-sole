@@ -137,7 +137,7 @@ public class ReviewService {
                         FROM product_review r WHERE %s ORDER BY %s LIMIT :limit OFFSET :offset
                         """.formatted(VERIFIED, where, sort.orderBy))
                 .param("p", productId).param("stars", stars).param("viewer", viewerId)
-                .param("limit", size).param("offset", (p - 1) * size)
+                .param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> review(rs, viewerId))
                 .list();
         Map<Long, List<PhotoView>> photos = photos(items.stream().map(ReviewView::id).toList());
@@ -211,21 +211,30 @@ public class ReviewService {
         long productId = productId(slug);
         String author = jdbc.sql("SELECT first_name || ' ' || left(last_name, 1) || '.' FROM app_user WHERE id = :u")
                 .param("u", userId).query(String.class).single();
-        long id;
+        boolean hidden;
         try {
-            id = jdbc.sql("""
-                            INSERT INTO product_review (product_id, user_id, author_name, rating, title, body, fit, size_label)
-                            VALUES (:p, :u, :author, :rating, :title, :body, :fit, :size) RETURNING id
+            // A moderator's decision on this customer's earlier, deleted review moves to this one (I27).
+            hidden = jdbc.sql("""
+                            WITH earlier AS (
+                                DELETE FROM hidden_review_memory WHERE product_id = :p AND user_id = :u
+                                RETURNING hidden_reason, moderated_by, moderated_at)
+                            INSERT INTO product_review (product_id, user_id, author_name, rating, title, body, fit, size_label,
+                                                        status, hidden_reason, moderated_by, moderated_at)
+                            SELECT :p, :u, :author, :rating, :title, :body, :fit, :size,
+                                   CASE WHEN e.hidden_reason IS NULL THEN 'PUBLISHED' ELSE 'HIDDEN' END,
+                                   e.hidden_reason, e.moderated_by, e.moderated_at
+                            FROM (VALUES (1)) one LEFT JOIN earlier e ON TRUE
+                            RETURNING status = 'HIDDEN'
                             """)
                     .param("p", productId).param("u", userId).param("author", author).param("rating", in.rating())
                     .param("title", clean(in.title())).param("body", clean(in.body())).param("fit", in.fit())
                     .param("size", blankToNull(in.size()))
-                    .query(Long.class).single();
+                    .query(Boolean.class).single();
         } catch (DuplicateKeyException e) {
             throw new ApiException(ErrorCode.CONFLICT, "You have already reviewed this product. Edit your review instead.");
         }
         log.info("Account {} reviewed product {}", userId, productId);
-        if (verifiedBuyer(userId, productId)) {
+        if (!hidden && verifiedBuyer(userId, productId)) {
             // Points never depend on the rating (spec section 16); once per product, a few a month.
             String name = jdbc.sql("SELECT name FROM product WHERE id = :p").param("p", productId).query(String.class).single();
             rewards.reviewed(userId, productId, name);
@@ -246,12 +255,23 @@ public class ReviewService {
         return mine(productId, userId).orElseThrow();
     }
 
-    /** Deletes the customer's review; its photo files are removed after the rows are gone. */
+    /**
+     * Deletes the customer's review; its photo files are removed after the rows are gone. If a moderator had hidden it,
+     * the decision is kept for the next review of the same product (I27).
+     */
     public void delete(long reviewId, long userId) {
         List<String> keys = tx.execute(s -> {
             ownProduct(reviewId, userId);
             List<String> stored = jdbc.sql("SELECT storage_key FROM review_image WHERE review_id = :id")
                     .param("id", reviewId).query(String.class).list();
+            jdbc.sql("""
+                            INSERT INTO hidden_review_memory (product_id, user_id, hidden_reason, moderated_by, moderated_at)
+                            SELECT product_id, user_id, hidden_reason, moderated_by, moderated_at FROM product_review
+                            WHERE id = :id AND status = 'HIDDEN'
+                            ON CONFLICT (product_id, user_id) DO UPDATE SET hidden_reason = EXCLUDED.hidden_reason,
+                                moderated_by = EXCLUDED.moderated_by, moderated_at = EXCLUDED.moderated_at
+                            """)
+                    .param("id", reviewId).update();
             jdbc.sql("DELETE FROM product_review WHERE id = :id").param("id", reviewId).update();
             return stored;
         });
@@ -260,7 +280,7 @@ public class ReviewService {
 
     /**
      * Adds a photo after the same checks as product images (spec section 7): real JPG, PNG or WebP content,
-     * size and dimension limits, location metadata removed. At most {@value #MAX_PHOTOS} per review.
+     * size and dimension limits, location metadata removed; phone photos are turned upright. At most {@value #MAX_PHOTOS} per review.
      */
     public PhotoView addPhoto(long reviewId, long userId, byte[] bytes) {
         Integer count = tx.execute(s -> {
@@ -271,7 +291,7 @@ public class ReviewService {
         if (count != null && count >= MAX_PHOTOS) {
             throw new ApiException(ErrorCode.CONFLICT, "A review can have up to " + MAX_PHOTOS + " photos.");
         }
-        InspectedImage image = inspector.inspect(bytes);
+        InspectedImage image = inspector.inspectCustomerPhoto(bytes);
         String key = "reviews/" + reviewId + "/" + image.sha256().substring(0, 24) + "." + image.format().extension();
         StoredFile file = storage.store(key, image.bytes(), image.format());
         Long id = tx.execute(s -> {
@@ -363,7 +383,7 @@ public class ReviewService {
                         SELECT r.*, p.name AS product_name, p.slug FROM product_review r JOIN product p ON p.id = r.product_id
                         WHERE %s ORDER BY r.open_reports DESC, r.created_at DESC, r.id DESC LIMIT :limit OFFSET :offset
                         """.formatted(where))
-                .param("limit", size).param("offset", (p - 1) * size)
+                .param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> new ModerationView(rs.getLong("id"), rs.getString("product_name"), rs.getString("slug"),
                         rs.getInt("rating"), rs.getString("title"), rs.getString("body"), rs.getString("author_name"),
                         rs.getString("status"), rs.getString("hidden_reason"), rs.getInt("open_reports"),
@@ -546,6 +566,10 @@ public class ReviewService {
             return;
         }
         for (String key : keys) {
+            // The same photo added twice shares one file: it stays while the other copy needs it.
+            if (jdbc.sql("SELECT count(*) FROM review_image WHERE storage_key = :k").param("k", key).query(Integer.class).single() > 0) {
+                continue;
+            }
             try {
                 storage.delete(key);
             } catch (RuntimeException e) {

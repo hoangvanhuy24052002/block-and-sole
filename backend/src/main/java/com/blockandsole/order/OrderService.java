@@ -471,7 +471,7 @@ public class OrderService {
             try {
                 expired += Boolean.TRUE.equals(tx.execute(s -> expire(id))) ? 1 : 0;
             } catch (RuntimeException e) {
-                log.error("Order {} could not be expired; trying again next time", id, e);
+                log.error("Order {} could not be expired; trying again next time: {}", id, com.blockandsole.shared.error.LogSafe.trace(e));
             }
         }
         // CANCELLED and still PAID: the refund of a payment that came after the cancel failed halfway.
@@ -583,7 +583,10 @@ public class OrderService {
                         "La commande " + order.number() + " est annulée, comme demandé.")
                 : l.t("We're sorry: we had to cancel order " + order.number() + ". Reason: " + staffReason,
                         "Nous sommes désolés : nous avons dû annuler la commande " + order.number() + ". Motif : " + staffReason));
-        paragraphs.add(paid
+        paragraphs.add("REFUNDED".equals(order.paymentStatus())
+                ? l.t("Your payment was already refunded, so there is nothing more to give back.",
+                        "Votre paiement a déjà été remboursé; il n’y a donc rien d’autre à rembourser.")
+                : paid && back.signum() > 0
                 ? l.t("We have refunded " + l.money(back) + refundDestination(l, order.id())
                                 + ". Card refunds can take 5 to 10 business days to appear.",
                         "Nous avons remboursé " + l.money(back) + refundDestination(l, order.id())
@@ -607,16 +610,17 @@ public class OrderService {
                 .param("id", order.id()).query(String.class).optional();
         BigDecimal cardBack = ref.isEmpty() ? BigDecimal.ZERO.setScale(2) : cardLeft(order.id());
         BigDecimal amount = giftBack.add(cardBack);
+        long refundId = 0;
         if (amount.signum() > 0) {
-            jdbc.sql("""
+            refundId = jdbc.sql("""
                             INSERT INTO refund (order_id, payment_ref, amount, gift_card_amount, reason, note, status, completed_at)
-                            VALUES (:o, :ref, :amount, :gift, 'CANCELLED', :note, :status, :completed)
+                            VALUES (:o, :ref, :amount, :gift, 'CANCELLED', :note, :status, :completed) RETURNING id
                             """)
                     .param("o", order.id()).param("ref", cardBack.signum() > 0 ? ref.get() : null)
                     .param("amount", amount).param("gift", giftBack).param("note", note)
                     .param("status", cardBack.signum() > 0 ? "PENDING" : "SUCCEEDED")
                     .param("completed", cardBack.signum() > 0 ? null : Timestamp.from(clock.instant()), java.sql.Types.TIMESTAMP)
-                    .update();
+                    .query(Long.class).single();
             jdbc.sql("UPDATE customer_order SET refunded_total = refunded_total + :a WHERE id = :id")
                     .param("a", amount).param("id", order.id()).update();
         }
@@ -626,7 +630,15 @@ public class OrderService {
         if (cardBack.signum() > 0) {
             jdbc.sql("UPDATE payment SET status = 'REFUND_PENDING', updated_at = now() WHERE provider_ref = :ref")
                     .param("ref", ref.get()).update();
-            outbox.enqueueTask("PAYMENT_REFUND", ref.get(), order.number());
+            // An earlier partial refund may still wait in the outbox. "Everything left" could overtake it and take its
+            // money, so then this refund names its own amount (D148).
+            boolean first = jdbc.sql("SELECT count(*) FROM refund WHERE payment_ref = :ref AND id <> :id")
+                    .param("ref", ref.get()).param("id", refundId).query(Integer.class).single() == 0;
+            if (first) {
+                outbox.enqueueTask("PAYMENT_REFUND", ref.get(), order.number());
+            } else {
+                outbox.enqueueTask("REFUND", Long.toString(refundId), order.number());
+            }
         }
         movePayment(order, "REFUNDED", note);
         rewards.refunded(order.id());
@@ -1030,13 +1042,16 @@ public class OrderService {
         }
     }
 
-    /** The replacement's line for each original line (the exchange copied them in the same order). */
+    /** The replacement's lines, in the order of the exchange's items (one line each; two may have the same size). */
     @Transactional(readOnly = true)
-    public Map<Long, Long> lineIds(long orderId) {
-        Map<Long, Long> out = new LinkedHashMap<>();
-        jdbc.sql("SELECT id, variant_id FROM order_item WHERE order_id = :o ORDER BY id").param("o", orderId)
-                .query((rs, n) -> out.put(rs.getLong("variant_id"), rs.getLong("id"))).list();
-        return out;
+    public List<Long> lineIds(long orderId) {
+        return jdbc.sql("SELECT id FROM order_item WHERE order_id = :o ORDER BY id").param("o", orderId).query(Long.class).list();
+    }
+
+    /** Locks the order, so two refunds of it at the same moment are worked out one after the other. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void lockForRefund(long orderId) {
+        lock(orderId);
     }
 
     /** Order number of an order id. */
@@ -1080,7 +1095,7 @@ public class OrderService {
                                 ORDER BY id LIMIT 1) AS first_item
                         FROM customer_order o WHERE %s ORDER BY o.created_at DESC, o.id DESC LIMIT :limit OFFSET :offset
                         """.formatted(where))
-                .param("u", userId).param("limit", pageSize).param("offset", (page - 1) * pageSize)
+                .param("u", userId).param("limit", pageSize).param("offset", (page - 1L) * pageSize)
                 .query((rs, n) -> new OrderSummary(rs.getString("order_number"), rs.getString("status"),
                         rs.getString("payment_status"), rs.getTimestamp("created_at").toInstant(),
                         rs.getBigDecimal("total"), rs.getString("currency"), rs.getInt("item_count"),

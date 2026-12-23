@@ -136,7 +136,7 @@ public class ProductListService {
         return jdbc.sql(query)
                 .params(sql.params)
                 .param("limit", filter.pageSize())
-                .param("offset", (filter.page() - 1) * filter.pageSize())
+                .param("offset", (filter.page() - 1L) * filter.pageSize())
                 .query((rs, n) -> card(rs))
                 .list();
     }

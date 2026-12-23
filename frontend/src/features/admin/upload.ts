@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
+import { API_BASE, ApiError, languageHeader, networkError, readCookie, type ProblemDetail } from '@/lib/api';
 
 /**
  * Sends a multipart form with upload progress (fetch cannot report upload progress, so this uses XHR).
@@ -32,7 +32,7 @@ export function uploadForm<T>(path: string, form: FormData, onProgress?: (fracti
         requestId: problem.requestId ?? xhr.getResponseHeader('X-Request-Id') ?? undefined,
       }));
     };
-    xhr.onerror = () => reject(new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' }));
+    xhr.onerror = () => reject(networkError());
     xhr.onabort = () => reject(new DOMException('Aborted', 'AbortError'));
     signal?.addEventListener('abort', () => xhr.abort(), { once: true });
     xhr.send(form);

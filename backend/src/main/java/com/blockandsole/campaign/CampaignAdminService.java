@@ -402,7 +402,7 @@ public class CampaignAdminService {
                         FROM subscriber s LEFT JOIN app_user u ON u.id = s.user_id
                         """ + where + " ORDER BY s.created_at DESC, s.id DESC LIMIT :limit OFFSET :offset")
                 .param("term", term).param("like", like).param("topic", t)
-                .param("limit", pageSize).param("offset", (page - 1) * pageSize)
+                .param("limit", pageSize).param("offset", (page - 1L) * pageSize)
                 .query((rs, n) -> row(rs)).list();
         long total = jdbc.sql("SELECT count(*) FROM subscriber s LEFT JOIN app_user u ON u.id = s.user_id " + where)
                 .param("term", term).param("like", like).param("topic", t).query(Long.class).single();

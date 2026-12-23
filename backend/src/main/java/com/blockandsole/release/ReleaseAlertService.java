@@ -205,50 +205,18 @@ public class ReleaseAlertService {
         int sent = 0;
         Instant now = clock.instant();
         int early = releases.earlyMinutesSetting();
-        // Candidates: open for Elite Collectors at least; each customer's own time is checked below.
-        List<Map.Entry<Waiting, Release>> due = jdbc.sql("""
-                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
-                               c.name AS colourway_name, c.style_code, r.id, r.colourway_id, r.release_at, r.state,
-                               r.purchase_limit, r.members_only, r.early_minutes, r.note, r.method, r.entry_opens_at, r.drawn_at, r.draw_closed_at
-                        FROM stock_alert a
-                        JOIN app_user u ON u.id = a.user_id AND u.status = 'ACTIVE'
-                        JOIN product_release r ON r.colourway_id = a.colourway_id AND r.state = 'SCHEDULED'
-                        JOIN colourway c ON c.id = a.colourway_id
-                        JOIN product p ON p.id = c.product_id AND p.status IN ('ACTIVE', 'COMING_SOON')
-                        JOIN brand b ON b.id = p.brand_id
-                        WHERE a.kind = 'RELEASE' AND a.sent_at IS NULL
-                          AND CASE WHEN r.method = 'DRAW' THEN r.entry_opens_at <= :now
-                                   ELSE r.release_at - make_interval(mins => COALESCE(r.early_minutes, :early)) <= :now END
-                        ORDER BY a.id
-                        LIMIT :batch
-                        FOR UPDATE OF a SKIP LOCKED
-                        """)
-                .param("early", early).param("now", Timestamp.from(now)).param("batch", BATCH)
-                .query((rs, n) -> Map.entry(new Waiting(rs.getLong("alert_id"), rs.getLong("user_id"), rs.getString("email"),
-                        rs.getString("first_name"), rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
-                        rs.getString("colourway_name"), rs.getString("style_code"), null, Lang.of(rs.getString("locale"))),
-                        ReleaseService.release(rs, early)))
-                .list();
-        for (var e : due) {
-            Waiting w = e.getKey();
-            Release r = e.getValue();
-            if (r.draw()) {
-                // A draw: the reminder goes out when entries open (D90), once.
-                if (now.isBefore(r.releaseAt())) {
-                    remind(w, drawOpen(w, r));
+        // A page may be full of customers whose own time hasn't come, so keep reading until enough were sent (I28).
+        long after = 0;
+        List<Map.Entry<Waiting, Release>> due;
+        do {
+            due = dueReleases(now, early, after);
+            for (var e : due) {
+                after = e.getKey().alertId();
+                if (sendRelease(e.getKey(), e.getValue(), now)) {
+                    sent++;
                 }
-                markSent(w.alertId());
-                sent++;
-                continue;
             }
-            boolean early_ = now.isBefore(r.releaseAt());
-            if (early_ && !releases.buyer(w.userId()).elite()) {
-                continue; // not this customer's time yet
-            }
-            remind(w, releaseOpen(w, r, early_));
-            markSent(w.alertId());
-            sent++;
-        }
+        } while (due.size() == BATCH && sent < BATCH);
         List<Waiting> back = jdbc.sql("""
                         SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
                                c.name AS colourway_name, c.style_code, v.size_label
@@ -281,6 +249,56 @@ public class ReleaseAlertService {
             log.info("Queued {} release or restock email(s)", sent);
         }
         return sent;
+    }
+
+    /**
+     * Release reminders after {@code after}, open for Elite Collectors at least; the customer's own time is checked by
+     * {@link #sendRelease}. Before the public time, customers who never earned points can't be Elite and are left out.
+     */
+    private List<Map.Entry<Waiting, Release>> dueReleases(Instant now, int early, long after) {
+        return jdbc.sql("""
+                        SELECT a.id AS alert_id, a.user_id, u.email, u.first_name, u.locale, p.slug, p.name, b.name AS brand_name,
+                               c.name AS colourway_name, c.style_code, r.id, r.colourway_id, r.release_at, r.state,
+                               r.purchase_limit, r.members_only, r.early_minutes, r.note, r.method, r.entry_opens_at, r.drawn_at, r.draw_closed_at
+                        FROM stock_alert a
+                        JOIN app_user u ON u.id = a.user_id AND u.status = 'ACTIVE'
+                        JOIN product_release r ON r.colourway_id = a.colourway_id AND r.state = 'SCHEDULED'
+                        JOIN colourway c ON c.id = a.colourway_id
+                        JOIN product p ON p.id = c.product_id AND p.status IN ('ACTIVE', 'COMING_SOON')
+                        JOIN brand b ON b.id = p.brand_id
+                        WHERE a.kind = 'RELEASE' AND a.sent_at IS NULL
+                          AND CASE WHEN r.method = 'DRAW' THEN r.entry_opens_at <= :now
+                                   ELSE r.release_at - make_interval(mins => COALESCE(r.early_minutes, :early)) <= :now END
+                          AND (r.method = 'DRAW' OR r.release_at <= :now
+                               OR EXISTS (SELECT 1 FROM loyalty_transaction t WHERE t.user_id = a.user_id AND t.kind = 'EARN'))
+                          AND a.id > :after
+                        ORDER BY a.id
+                        LIMIT :batch
+                        FOR UPDATE OF a SKIP LOCKED
+                        """)
+                .param("early", early).param("now", Timestamp.from(now)).param("after", after).param("batch", BATCH)
+                .query((rs, n) -> Map.entry(new Waiting(rs.getLong("alert_id"), rs.getLong("user_id"), rs.getString("email"),
+                        rs.getString("first_name"), rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),
+                        rs.getString("colourway_name"), rs.getString("style_code"), null, Lang.of(rs.getString("locale"))),
+                        ReleaseService.release(rs, early)))
+                .list();
+    }
+
+    /** Sends one release reminder, unless the release isn't open for this customer yet. */
+    private boolean sendRelease(Waiting w, Release r, Instant now) {
+        boolean early = now.isBefore(r.releaseAt());
+        if (r.draw()) {
+            // A draw: the reminder goes out when entries open (D90), once.
+            if (early) {
+                remind(w, drawOpen(w, r));
+            }
+        } else if (early && !releases.buyer(w.userId()).elite()) {
+            return false; // not this customer's time yet
+        } else {
+            remind(w, releaseOpen(w, r, early));
+        }
+        markSent(w.alertId());
+        return true;
     }
 
     private void markSent(long alertId) {

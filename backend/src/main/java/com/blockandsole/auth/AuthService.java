@@ -155,7 +155,10 @@ public class AuthService {
         }
         User user = found.get();
         if (user.isLocked(now)) {
-            throw new ApiException(ErrorCode.RATE_LIMITED, TOO_MANY_SIGN_INS);
+            // The same answer, after the same work, as for an address without an account: a different one would
+            // tell a stranger that this account exists. Its owner has been told by email (D149).
+            encoder.matches(request.password(), user.passwordHash());
+            throw new ApiException(ErrorCode.INVALID_CREDENTIALS, WRONG_CREDENTIALS);
         }
         if (!encoder.matches(request.password(), user.passwordHash())) {
             if (user.recordFailedLogin(now, properties.lockoutThreshold(), properties.lockoutDuration())) {
@@ -210,8 +213,7 @@ public class AuthService {
         user.markEmailVerified(clock.instant());
         tokens.retireAll(user.id(), Purpose.VERIFY_EMAIL);
         if (first) {
-            // Rewards: the sign-up bonus, and earlier guest orders with this email join the account (D79).
-            rewards.welcome(user.id(), user.email());
+            emailFirstConfirmed(user);
         }
         log.info("Account {} verified its email", user.id());
 
@@ -262,7 +264,11 @@ public class AuthService {
         Instant now = clock.instant();
         user.changePassword(encoder.encode(newPassword), now);
         // Opening the link proves the person controls the inbox.
+        boolean first = !user.emailVerified();
         user.markEmailVerified(now);
+        if (first) {
+            emailFirstConfirmed(user);
+        }
         cancelTakeoverLinks(user);
         mailer.passwordChanged(user);
         sessions.endSessions(user.id(), null);
@@ -304,7 +310,7 @@ public class AuthService {
         // End the others first: Spring Session applies the new ID only when this request finishes,
         // so the session index still knows this session by its current ID.
         jakarta.servlet.http.HttpSession current = httpRequest.getSession(false);
-        sessions.endSessions(user.id(), current == null ? null : current.getId());
+        sessions.endSessions(user.id(), current);
         sessions.rotateSessionId(httpRequest);
         log.info("Account {} changed its password", user.id());
     }
@@ -349,11 +355,17 @@ public class AuthService {
             throw new ApiException(ErrorCode.CONFLICT, "Another account now uses this email address.");
         }
         String oldEmail = user.email();
+        boolean first = !user.emailVerified();
         try {
             user.changeEmail(newEmail, clock.instant());
             users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
             throw new ApiException(ErrorCode.CONFLICT, "Another account now uses this email address.");
+        }
+        if (first) {
+            emailFirstConfirmed(user);
+        } else {
+            subscriptions.emailConfirmed(user.id());
         }
         mailer.emailChanged(user, oldEmail);
         log.info("Account {} changed its email", user.id());
@@ -369,6 +381,16 @@ public class AuthService {
     private void cancelTakeoverLinks(User user) {
         tokens.retireAll(user.id(), Purpose.RESET_PASSWORD);
         tokens.retireAll(user.id(), Purpose.CHANGE_EMAIL);
+    }
+
+    /**
+     * However the address was confirmed (link, password reset, new address): the sign-up bonus, earlier guest orders
+     * with this email join the account (D79), and so does a newsletter sign-up made without the account (D147).
+     */
+    private void emailFirstConfirmed(User user) {
+        users.flush();
+        rewards.welcome(user.id(), user.email());
+        subscriptions.emailConfirmed(user.id());
     }
 
     static String normalise(String email) {

@@ -471,4 +471,6 @@ erDiagram
 | V26 `refund_lines_checkout_details` | `refund_item.amount`, `details_hash` on `checkout_request` and `gift_card_purchase`, `customer_order.replaced` (D143) |
 | V27 `late_payment_points` | An order's points can be spent once more when its payment arrives late (`ref` `late:<order id>`) (D144) |
 | V28 `listing_needs_active_brand` | `colourway_listing` leaves out colours whose brand is turned off, so they cannot be bought from a bag or wishlist (D145) |
+| V29 `account_safety` | `app_user.session_epoch`; `user_mfa.failed_codes` and `locked_until`; consent and support history refuse deleting; one allowed change to `audit_log` when a customer is forgotten (D147) |
+| V30 `hidden_review_memory` | Keeps a moderator's decision when a customer deletes a hidden review (D147) |
 | V8 `orders_payments` | Orders, order items, order taxes, status history, payments, processed payment events, checkout requests; outbox kinds for payment cancel and refund; `store.tax-number` setting |

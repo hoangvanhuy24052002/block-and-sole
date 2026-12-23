@@ -278,4 +278,57 @@ class SupportTest {
                         WHERE t.ticket_number = :n ORDER BY e.id""").param("n", number).query(String.class).list();
         assertThat(events).endsWith("AUTO_CLOSED");
     }
+
+    /** I34: the same limit for support photos. */
+    @Test
+    void anAttachmentThatOpensIntoAHugePictureIsRefused() throws Exception {
+        customer(newEmail()).perform(multipart("/api/v1/account/support/tickets").file(data(TICKET.formatted("OTHER")))
+                        .file(new MockMultipartFile("files", "p.png", "image/png", TestImages.pngClaiming(6000, 5000))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("megapixels")));
+    }
+
+    /** I48: phones store upright photos sideways with a flag; they are turned and saved, not refused. */
+    @Test
+    void aPhonePhotoStoredSidewaysIsTurnedUpright() throws Exception {
+        Browser alice = customer(newEmail());
+        String number = open(alice, "OTHER", new MockMultipartFile("files", "phone.jpg", "image/jpeg",
+                TestImages.jpegWithOrientation(80, 60, 6)));
+        long attachment = read(alice.perform(get("/api/v1/account/support/tickets/" + number)))
+                .get("messages").get(0).get("attachments").get(0).get("id").asLong();
+        byte[] stored = alice.perform(get("/api/v1/account/support/tickets/" + number + "/attachments/" + attachment))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
+        var image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(stored));
+        assertThat(image.getWidth()).isEqualTo(60);
+        assertThat(image.getHeight()).isEqualTo(80);
+        assertThat(new String(stored, StandardCharsets.ISO_8859_1)).doesNotContain("Exif");
+    }
+
+    /** I47: a message the staff member hasn't seen stops them closing the ticket over it. */
+    @Test
+    void aNewCustomerMessageStopsStaffClosingFromAnOldPage() throws Exception {
+        Browser alice = customer(newEmail());
+        String number = open(alice, "OTHER");
+        alice.perform(multipart("/api/v1/account/support/tickets/" + number + "/messages").file(data("{\"message\":\"First\"}")))
+                .andExpect(status().isOk());
+        Browser agent = staff("STAFF");
+        long version = read(agent.perform(get("/api/v1/admin/support/tickets/" + number))).get("version").asLong();
+        alice.perform(multipart("/api/v1/account/support/tickets/" + number + "/messages")
+                .file(data("{\"message\":\"Wait, there is more\"}"))).andExpect(status().isOk());
+        agent.perform(put("/api/v1/admin/support/tickets/" + number).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"RESOLVED\",\"version\":%d}".formatted(version)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_VERSION"));
+    }
+
+    @Test
+    void aReplyOnAClosedTicketDoesNotInviteAnAnswer() throws Exception {
+        String email = newEmail();
+        String number = open(customer(email), "OTHER");
+        jdbc.sql("UPDATE support_ticket SET status = 'CLOSED' WHERE ticket_number = :n").param("n", number).update();
+        staff("ORDER_MANAGER").perform(multipart("/api/v1/admin/support/tickets/" + number + "/messages")
+                .file(data("{\"message\":\"One last thing\",\"internal\":false}"))).andExpect(status().isOk());
+        String text = jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e AND subject LIKE 'New reply on your ticket%'")
+                .param("e", email).query(String.class).single();
+        assertThat(text).contains("One last thing", "This ticket is closed").doesNotContain("Reply from your ticket page", "View and reply");
+    }
 }

@@ -474,4 +474,54 @@ class DrawTest {
         assertThat(activeHolds(id)).isEqualTo(1);
         assertThat(onHand(shoe)).isEqualTo(1);
     }
+
+    @Test
+    void aPairInAnUnpaidOrderIsFreedWhenItsReleaseWasCancelled() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        Browser admin = admin();
+        long id = drawRelease(admin, shoe, 1);
+        openEntries(id);
+        Browser winner = member();
+        enter(winner, shoe, 200);
+        closeEntries(id);
+        assertThat(draws.run(id, null).winners()).isEqualTo(1);
+        String number = checkout(winner, 200).get("orderNumber").asString();
+        send(admin, post("/api/v1/admin/releases/" + id + "/cancel"), "{\"note\":\"Recalled by the maker\",\"version\":%d}"
+                .formatted(jdbc.sql("SELECT version FROM product_release WHERE id = :id").param("id", id).query(Integer.class).single()), 200);
+        assertThat(statuses(id)).containsExactly("WON"); // the order decides
+        send(winner, post("/api/v1/account/orders/" + number + "/cancel"), null, 200);
+        assertThat(statuses(id)).containsExactly("NOT_SELECTED");
+        assertThat(activeHolds(id)).isZero();
+    }
+
+    @Test
+    void aDeletedAccountLeavesTheWaitlistAndFreesItsPair() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "250.00", 1);
+        long id = drawRelease(admin(), shoe, 1);
+        openEntries(id);
+        List<Browser> members = List.of(member(), member(), member());
+        for (Browser m : members) {
+            enter(m, shoe, 200);
+        }
+        closeEntries(id);
+        draws.run(id, null);
+        assertThat(statuses(id)).containsExactly("WON", "WAITLIST", "WAITLIST");
+        String delete = "{\"password\":\"%s\",\"confirm\":\"DELETE\"}".formatted(AuthTestSupport.PASSWORD);
+        List<Browser> waiting = members.stream().filter(m -> !"WON".equals(entryStatus(m, shoe))).toList();
+        Browser winner = members.stream().filter(m -> "WON".equals(entryStatus(m, shoe))).findFirst().orElseThrow();
+        send(waiting.get(0), post("/api/v1/account/delete"), delete, 204);
+        assertThat(statuses(id)).containsOnlyOnce("WAITLIST").containsOnlyOnce("NOT_SELECTED").containsOnlyOnce("WON");
+        send(winner, post("/api/v1/account/delete"), delete, 204);
+        assertThat(activeHolds(id)).isZero();
+        draws.settle(id);
+        assertThat(entryStatus(waiting.get(1), shoe)).isEqualTo("OFFERED");
+    }
+
+    private String entryStatus(Browser b, Shoe shoe) {
+        try {
+            return panel(b, shoe).at("/entry/status").asString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

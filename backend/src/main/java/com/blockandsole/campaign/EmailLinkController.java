@@ -99,7 +99,9 @@ class EmailLinkController {
     /** A campaign link: counts the click and sends the browser to the store page saved with the campaign (D105). */
     @GetMapping("/api/v1/email/c/{key}/{linkId}")
     ResponseEntity<Void> click(@PathVariable String key, @PathVariable long linkId) {
-        String path = key.length() <= 60 ? sender.click(key, linkId).orElse("/") : "/";
+        // A link saved before addresses were checked (I46) leads to the homepage instead of an error page.
+        String path = (key.length() <= 60 ? sender.click(key, linkId) : java.util.Optional.<String>empty())
+                .filter(CampaignContent::isStorePath).orElse("/");
         return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(mail.link(path)))
                 .cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer").build();
     }

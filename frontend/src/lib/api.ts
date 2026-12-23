@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { lang } from './locale';
 
 /**
@@ -37,6 +38,11 @@ export class ApiError extends Error {
     this.requestId = problem.requestId;
     this.fieldErrors = problem.errors ?? [];
   }
+}
+
+/** No answer at all: offline, or the server can't be reached. In the page's language, since pages show it as it is (I31). */
+export function networkError() {
+  return new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: i18next.t('errors.network') });
 }
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -98,7 +104,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === 'AbortError') throw cause;
-    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' });
+    throw networkError();
   }
 
   if (response.status === 204) return undefined as T;
@@ -114,7 +120,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError({
       status: response.status,
       code: response.status >= 500 ? 'INTERNAL_ERROR' : 'UNKNOWN',
-      detail: response.statusText || 'Request failed',
+      detail: i18next.t('errors.loadFailed'),
       requestId: response.headers.get('X-Request-Id') ?? undefined,
     });
   }
@@ -145,7 +151,7 @@ export async function apiDownload(path: string, filename: string,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
-    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' });
+    throw networkError();
   }
   if (!response.ok) {
     const isJson = (response.headers.get('Content-Type') ?? '').includes('json');

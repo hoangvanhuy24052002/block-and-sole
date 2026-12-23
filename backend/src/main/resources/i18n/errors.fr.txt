@@ -1,0 +1,501 @@
+# French for the error messages customers can see (D147). English first, then the French on the next line.
+# {} stands for a number, name or code; the French uses the same ones in the same order.
+# FrenchMessagesTest fails when a customer message has no French here.
+
+# --- general
+Some fields are not valid.
+Certains champs ne sont pas valides.
+Someone else changed this record. Reload it and try again.
+Quelqu’un d’autre a modifié ces renseignements. Rechargez la page et réessayez.
+Something went wrong on our side. Please try again.
+Un problème est survenu de notre côté. Veuillez réessayer.
+The request body could not be read.
+La demande n’a pas pu être lue.
+The request conflicts with existing data.
+La demande entre en conflit avec des données existantes.
+You do not have permission to do this.
+Vous n’avez pas l’autorisation de faire cela.
+Sign in to continue.
+Connectez-vous pour continuer.
+An Idempotency-Key header is required.
+Rechargez la page et réessayez.
+Use plain text without < or >.
+Utilisez du texte simple, sans < ni >.
+Use plain text only (no < or >).
+Utilisez du texte simple, sans < ni >.
+Don't use < or > here.
+N’utilisez pas < ni > ici.
+Use at most {} characters.
+Utilisez au plus {} caractères.
+Use at least {} characters.
+Utilisez au moins {} caractères.
+
+# --- not found
+Account was not found.
+Ce compte est introuvable.
+Address was not found.
+Cette adresse est introuvable.
+Attachment was not found.
+Cette pièce jointe est introuvable.
+Bag item was not found.
+Cet article n’est plus dans votre sac.
+Brand was not found.
+Cette marque est introuvable.
+Category was not found.
+Cette catégorie est introuvable.
+Entry was not found.
+Cette inscription est introuvable.
+Gift card purchase was not found.
+Cet achat de carte-cadeau est introuvable.
+Link was not found.
+Ce lien est introuvable.
+Notification was not found.
+Cette notification est introuvable.
+Order was not found.
+Cette commande est introuvable.
+Page was not found.
+Cette page est introuvable.
+Photo was not found.
+Cette photo est introuvable.
+Product was not found.
+Ce produit est introuvable.
+Province was not found.
+Cette province est introuvable.
+Release was not found.
+Ce lancement est introuvable.
+Reminder was not found.
+Ce rappel est introuvable.
+Return was not found.
+Ce retour est introuvable.
+Review was not found.
+Cet avis est introuvable.
+Rewards was not found.
+Ce compte de récompenses est introuvable.
+Size was not found.
+Cette pointure est introuvable.
+Store was not found.
+Ce magasin est introuvable.
+Ticket was not found.
+Cette demande est introuvable.
+Wishlist item was not found.
+Cet article n’est plus dans votre liste de souhaits.
+
+# --- signing in and accounts
+The email or password is incorrect.
+Le courriel ou le mot de passe est incorrect.
+Too many sign-in attempts. Wait 15 minutes and try again, or reset your password.
+Trop de tentatives de connexion. Attendez 15 minutes et réessayez, ou réinitialisez votre mot de passe.
+Too many attempts. Wait 15 minutes and try again.
+Trop de tentatives. Attendez 15 minutes et réessayez.
+Too many accounts were created from this connection. Try again later.
+Trop de comptes ont été créés à partir de cette connexion. Réessayez plus tard.
+Too many email change requests. Try again in an hour.
+Trop de demandes de changement de courriel. Réessayez dans une heure.
+Too many requests from this connection. Try again in 15 minutes.
+Trop de demandes à partir de cette connexion. Réessayez dans 15 minutes.
+We already sent several emails. Check your spam folder, or try again in an hour.
+Nous avons déjà envoyé plusieurs courriels. Vérifiez vos courriels indésirables ou réessayez dans une heure.
+This account can't be used right now. Contact customer support for help.
+Ce compte ne peut pas être utilisé en ce moment. Communiquez avec le service à la clientèle.
+This link has expired or was already used. Request a new one.
+Ce lien est expiré ou a déjà été utilisé. Demandez-en un nouveau.
+Another account now uses this email address.
+Un autre compte utilise maintenant cette adresse courriel.
+This is already your email address.
+C’est déjà votre adresse courriel.
+Your current password is incorrect.
+Votre mot de passe actuel est incorrect.
+Choose a password you haven't used here.
+Choisissez un mot de passe que vous n’avez pas encore utilisé ici.
+This password is too common. Choose something harder to guess.
+Ce mot de passe est trop courant. Choisissez-en un plus difficile à deviner.
+Use more different characters.
+Utilisez plus de caractères différents.
+Don't use your email address in your password.
+N’utilisez pas votre adresse courriel dans votre mot de passe.
+Enter the 6-digit code.
+Entrez le code à 6 chiffres.
+Enter a code from your authenticator first.
+Entrez d’abord un code de votre application d’authentification.
+Enter a code from your current authenticator first.
+Entrez d’abord un code de votre application d’authentification actuelle.
+For your security, sign in again to set up two-step sign-in.
+Pour votre sécurité, reconnectez-vous avant de configurer la connexion en deux étapes.
+Set up two-step sign-in first.
+Configurez d’abord la connexion en deux étapes.
+Start the set-up again.
+Recommencez la configuration.
+That code didn't work. Check it and try again.
+Ce code n’a pas fonctionné. Vérifiez-le et réessayez.
+Too many codes were tried. Wait 15 minutes and try again.
+Trop de codes ont été essayés. Attendez 15 minutes et réessayez.
+Two-step sign-in is for staff accounts.
+La connexion en deux étapes est réservée aux comptes employés.
+Enter a phone number with 7 to 20 digits.
+Entrez un numéro de téléphone de 7 à 20 chiffres.
+Choose a province or territory.
+Choisissez une province ou un territoire.
+Enter a Canadian postal code, like A1A 1A1.
+Entrez un code postal canadien, comme A1A 1A1.
+You can save up to {} addresses. Delete one to add another.
+Vous pouvez enregistrer jusqu’à {} adresses. Supprimez-en une pour en ajouter une autre.
+Enter a real date of birth.
+Entrez une vraie date de naissance.
+
+# --- email choices
+This link has expired or was already used. Sign up again to get a new one.
+Ce lien est expiré ou a déjà été utilisé. Inscrivez-vous de nouveau pour en recevoir un autre.
+This link isn't valid. Use the link in your latest email.
+Ce lien n’est pas valide. Utilisez celui de votre dernier courriel.
+Enter your email.
+Entrez votre adresse courriel.
+Enter a valid email address.
+Entrez une adresse courriel valide.
+Too many sign-ups from here. Try again in an hour.
+Trop d’inscriptions à partir d’ici. Réessayez dans une heure.
+Too many tries. Wait a few minutes.
+Trop de tentatives. Attendez quelques minutes.
+Unknown topic.
+Ce sujet n’existe pas.
+
+# --- bag and wishlist
+Your bag is empty.
+Votre sac est vide.
+You can buy up to {} of each size.
+Vous pouvez acheter jusqu’à {} paires de chaque pointure.
+This size is sold out.
+Cette pointure est épuisée.
+Only {} left in this size.
+Il n’en reste que {} dans cette pointure.
+There is not enough stock left for this size.
+Il n’y a plus assez de stock dans cette pointure.
+Your bag is full ({} items). Remove something to add this.
+Votre sac est plein ({} articles). Retirez un article pour ajouter celui-ci.
+Too many new bags from this network. Try again later.
+Trop de nouveaux sacs à partir de ce réseau. Réessayez plus tard.
+Too many codes tried. Try again in a few minutes.
+Trop de codes essayés. Réessayez dans quelques minutes.
+This style is not released yet.
+Ce modèle n’est pas encore lancé.
+Points are for Block & Sole Rewards members.
+Les points sont réservés aux membres de Récompenses Block & Sole.
+Sign in to use your points.
+Connectez-vous pour utiliser vos points.
+You have {} points.
+Vous avez {} points.
+Check the points.
+Vérifiez les points.
+You don't have enough points for that any more.
+Vous n’avez plus assez de points pour cela.
+Choose a Canadian province or territory.
+Choisissez une province ou un territoire du Canada.
+Choose standard or express delivery.
+Choisissez la livraison standard ou express.
+Choose a size on the product page first.
+Choisissez d’abord une pointure sur la page du produit.
+Your wishlist is full ({} items). Remove something to save this.
+Votre liste de souhaits est pleine ({} articles). Retirez un article pour enregistrer celui-ci.
+
+# --- codes
+Sign in to use this code.
+Connectez-vous pour utiliser ce code.
+This code isn't active yet.
+Ce code n’est pas encore actif.
+This code has expired.
+Ce code est expiré.
+This code has been fully used.
+Ce code a atteint sa limite d’utilisation.
+You've already used this code.
+Vous avez déjà utilisé ce code.
+This code is for a higher Block & Sole Rewards level.
+Ce code est réservé à un niveau supérieur de Récompenses Block & Sole.
+This code is for your first order.
+Ce code est réservé à votre première commande.
+This code doesn't apply to the items in your bag.
+Ce code ne s’applique pas aux articles de votre sac.
+Your bag doesn't reach this code's minimum spend yet.
+Votre sac n’atteint pas encore l’achat minimal pour ce code.
+Add more eligible items to use this code.
+Ajoutez d’autres articles admissibles pour utiliser ce code.
+Add {} more eligible item(s) to use this code.
+Ajoutez encore {} article(s) admissible(s) pour utiliser ce code.
+Add something to your bag before using a code.
+Ajoutez un article à votre sac avant d’utiliser un code.
+Your bag already gets a better offer that can't be combined with this code.
+Votre sac profite déjà d’une meilleure offre qui ne peut pas être combinée à ce code.
+This code isn't valid.
+Ce code n’est pas valide.
+
+# --- checkout and gift cards
+Some items in your bag need your attention first.
+Certains articles de votre sac demandent d’abord votre attention.
+Check the delivery address.
+Vérifiez l’adresse de livraison.
+Enter a postal code like A1A 1A1.
+Entrez un code postal comme A1A 1A1.
+Enter the city.
+Entrez la ville.
+Enter the street address.
+Entrez l’adresse municipale.
+This postal code isn't in the province chosen.
+Ce code postal n’est pas dans la province choisie.
+Choose a store for pickup.
+Choisissez un magasin pour le ramassage.
+Online payment isn't available right now.
+Le paiement en ligne n’est pas offert en ce moment.
+Orders under $0.50 can't be paid by card.
+Les commandes de moins de 0,50 $ ne peuvent pas être payées par carte.
+Too many checkout attempts. Try again in a few minutes.
+Trop de tentatives de paiement. Réessayez dans quelques minutes.
+We couldn't reach our payment provider. Try again in a moment; your items are held for 15 minutes.
+Nous n’avons pas pu joindre notre fournisseur de paiement. Réessayez dans un instant; vos articles sont réservés pendant 15 minutes.
+We couldn't reach our payment provider. Try again in a moment.
+Nous n’avons pas pu joindre notre fournisseur de paiement. Réessayez dans un instant.
+Your payment for order {} went through, so that order is confirmed. We emailed you the details.
+Le paiement de votre commande {} a été accepté; elle est donc confirmée. Nous vous avons envoyé les détails par courriel.
+Your details changed. Continue to payment again.
+Vos renseignements ont changé. Passez de nouveau au paiement.
+Your gift card balance changed. Review the total and try again.
+Le solde de votre carte-cadeau a changé. Vérifiez le total et réessayez.
+This gift card can't be used. Contact us if you think that's wrong.
+Cette carte-cadeau ne peut pas être utilisée. Écrivez-nous si vous croyez que c’est une erreur.
+This gift card has no balance left.
+Le solde de cette carte-cadeau est à zéro.
+We can't find that gift card. Check the code in your email.
+Nous ne trouvons pas cette carte-cadeau. Vérifiez le code dans votre courriel.
+Too many gift card checks. Try again in 15 minutes.
+Trop de vérifications de cartes-cadeaux. Réessayez dans 15 minutes.
+Too many attempts. Try again in a few minutes.
+Trop de tentatives. Réessayez dans quelques minutes.
+Choose a whole-dollar amount from ${} to ${}.
+Choisissez un montant en dollars entiers, de {} $ à {} $.
+
+# --- orders
+We couldn't find an order with that number and email. Check both and try again.
+Nous ne trouvons pas de commande avec ce numéro et ce courriel. Vérifiez les deux et réessayez.
+Enter an order number like BS-7K2M9QXA.
+Entrez un numéro de commande comme BS-7K2M9QXA.
+Too many tries. Try again in a few minutes.
+Trop de tentatives. Réessayez dans quelques minutes.
+The invoice is ready once the order is paid.
+La facture est prête une fois la commande payée.
+This order can no longer be cancelled: it has been packed.
+Cette commande ne peut plus être annulée : elle est déjà emballée.
+This order is already cancelled.
+Cette commande est déjà annulée.
+Items can only be cancelled before the order is packed.
+Les articles peuvent être annulés seulement avant l’emballage de la commande.
+Choose at least one item to cancel.
+Choisissez au moins un article à annuler.
+Choose items and quantities that are still on this order.
+Choisissez des articles et des quantités qui font encore partie de cette commande.
+The payment for this order is being refunded already.
+Le paiement de cette commande est déjà en cours de remboursement.
+This order hasn't been paid, so there is nothing to refund.
+Cette commande n’a pas été payée; il n’y a rien à rembourser.
+This order is already refunded in full.
+Cette commande est déjà remboursée en entier.
+This order isn't paid yet: cancel the whole order instead.
+Cette commande n’est pas encore payée : annulez plutôt toute la commande.
+This order replaces an exchanged pair. Handle it from its return instead.
+Cette commande remplace une paire échangée. Traitez-la plutôt à partir du retour.
+
+# --- returns
+Pairs sent as an exchange can't be returned online. Reply to your exchange email and we'll help.
+Les paires envoyées en échange ne peuvent pas être retournées en ligne. Répondez à votre courriel d’échange et nous vous aiderons.
+You can return items once the order has been delivered or picked up.
+Vous pourrez retourner des articles une fois la commande livrée ou ramassée.
+This order has been refunded in full.
+Cette commande a été remboursée en entier.
+The {}-day return window for this order has ended.
+Le délai de retour de {} jours pour cette commande est terminé.
+Every item on this order is already in a return.
+Tous les articles de cette commande font déjà partie d’un retour.
+Check the items in your return.
+Vérifiez les articles de votre retour.
+Choose a refund or an exchange.
+Choisissez un remboursement ou un échange.
+Choose how the items come back.
+Choisissez comment les articles seront retournés.
+Choose a reason.
+Choisissez une raison.
+Choose at least one item.
+Choisissez au moins un article.
+Choose each item once.
+Choisissez chaque article une seule fois.
+Choose an exchange to pick a new size.
+Choisissez un échange pour prendre une autre pointure.
+Choose the size you want instead.
+Choisissez la pointure que vous voulez à la place.
+Choose another size of the same shoe and colour.
+Choisissez une autre pointure du même modèle et de la même couleur.
+Gift cards are final sale.
+Les cartes-cadeaux sont en vente finale.
+This item is already in a return.
+Cet article fait déjà partie d’un retour.
+This item isn't on the order.
+Cet article ne fait pas partie de la commande.
+You can return at most {} of this item.
+Vous pouvez retourner au plus {} unité(s) de cet article.
+Choose a condition.
+Choisissez un état.
+Enter 0 or more.
+Entrez 0 ou plus.
+Give the reason the customer will see.
+Donnez la raison que le client verra.
+
+# --- releases and draws
+This release was cancelled.
+Ce lancement a été annulé.
+This release was delayed. A new date is coming soon.
+Ce lancement a été reporté. Une nouvelle date sera annoncée bientôt.
+This release is for members: sign in with a confirmed email to buy it.
+Ce lancement est réservé aux membres : connectez-vous avec un courriel confirmé pour l’acheter.
+This release is sold by draw. Only winners can buy it until the draw closes.
+Ce lancement est vendu par tirage. Seuls les gagnants peuvent l’acheter jusqu’à la fin du tirage.
+This release is limited to 1 pair per customer, and you already have {}.
+Ce lancement est limité à 1 paire par client, et vous en avez déjà {}.
+This release is limited to 1 pair per customer.
+Ce lancement est limité à 1 paire par client.
+This release is limited to {} pairs per customer, and you already have {}.
+Ce lancement est limité à {} paires par client, et vous en avez déjà {}.
+This release is limited to {} pairs per customer.
+Ce lancement est limité à {} paires par client.
+This release isn't a draw.
+Ce lancement ne se fait pas par tirage.
+A delayed or cancelled release can't be drawn.
+Un lancement reporté ou annulé ne peut pas faire l’objet d’un tirage.
+Confirm your email address to enter draws.
+Confirmez votre adresse courriel pour participer aux tirages.
+Entries for this draw are closed.
+Les inscriptions à ce tirage sont terminées.
+You already have the most pairs this release allows.
+Vous avez déjà le nombre maximal de paires permis pour ce lancement.
+Too many draw changes. Try again later.
+Trop de modifications aux tirages. Réessayez plus tard.
+This colour isn't an upcoming release.
+Cette couleur n’est pas un lancement à venir.
+This size is in stock.
+Cette pointure est en stock.
+You have {} reminders. Remove one in your account to add another.
+Vous avez {} rappels. Supprimez-en un dans votre compte pour en ajouter un autre.
+Too many changes to your reminders. Try again later.
+Trop de modifications à vos rappels. Réessayez plus tard.
+
+# --- reviews and photos
+You have already reviewed this product. Edit your review instead.
+Vous avez déjà donné votre avis sur ce produit. Modifiez-le plutôt.
+You can't vote on your own review.
+Vous ne pouvez pas voter pour votre propre avis.
+You can't report your own review.
+Vous ne pouvez pas signaler votre propre avis.
+Too many reports. Try again later.
+Trop de signalements. Réessayez plus tard.
+You've written a lot of reviews in a short time. Try again later.
+Vous avez rédigé beaucoup d’avis en peu de temps. Réessayez plus tard.
+You've changed a lot of reviews in a short time. Try again later.
+Vous avez modifié beaucoup d’avis en peu de temps. Réessayez plus tard.
+Choose a rating from 1 to 5.
+Choisissez une note de 1 à 5.
+Choose a photo to upload.
+Choisissez une photo à téléverser.
+A review can have up to {} photos.
+Un avis peut contenir jusqu’à {} photos.
+Too many uploads. Try again later.
+Trop de téléversements. Réessayez plus tard.
+The file is empty.
+Le fichier est vide.
+One of the files is empty.
+Un des fichiers est vide.
+Only JPG, PNG and WebP images are accepted.
+Seules les images JPG, PNG et WebP sont acceptées.
+The image file is damaged and could not be read.
+Le fichier image est endommagé et n’a pas pu être lu.
+This image format cannot be read.
+Ce format d’image ne peut pas être lu.
+The image is larger than {} MB.
+L’image dépasse {} Mo.
+The image has too many pixels (max {} megapixels).
+L’image a trop de pixels (maximum {} mégapixels).
+The image is {} x {} px. The short side must be at least {} px.
+L’image mesure {} x {} px. Le petit côté doit faire au moins {} px.
+This photo is stored sideways with a camera rotation flag. Save it upright and upload it again.
+Cette photo est enregistrée de côté. Enregistrez-la à l’endroit et téléversez-la de nouveau.
+Many photos are being uploaded right now. Try again shortly.
+Beaucoup de photos sont téléversées en ce moment. Réessayez sous peu.
+Image storage is unavailable. Try again shortly.
+Le stockage des images n’est pas disponible. Réessayez sous peu.
+File storage is unavailable. Try again shortly.
+Le stockage des fichiers n’est pas disponible. Réessayez sous peu.
+
+# --- support
+Choose a topic.
+Choisissez un sujet.
+Add a subject.
+Ajoutez un objet.
+Write your message.
+Écrivez votre message.
+Write a message.
+Écrivez un message.
+Check the highlighted fields.
+Vérifiez les champs en surbrillance.
+Enter your name.
+Entrez votre nom.
+Enter your email so we can reply.
+Entrez votre courriel pour que nous puissions vous répondre.
+Check the order number.
+Vérifiez le numéro de commande.
+We couldn't find an order with this number and email.
+Nous ne trouvons pas de commande avec ce numéro et ce courriel.
+We couldn't find this order in your account.
+Nous ne trouvons pas cette commande dans votre compte.
+Choose a store from the list.
+Choisissez un magasin dans la liste.
+Attach at most {} images.
+Joignez au plus {} images.
+Each image must be {} MB or smaller.
+Chaque image doit faire {} Mo ou moins.
+This ticket is closed. Open a new one and mention {}.
+Cette demande est fermée. Ouvrez-en une nouvelle et mentionnez {}.
+Too many messages from here. Try again in an hour.
+Trop de messages à partir d’ici. Réessayez dans une heure.
+You've sent a lot of messages. Try again in an hour.
+Vous avez envoyé beaucoup de messages. Réessayez dans une heure.
+Unknown status.
+Cet état n’existe pas.
+Unknown priority.
+Cette priorité n’existe pas.
+
+# --- browsing
+Some filters are not valid.
+Certains filtres ne sont pas valides.
+Invalid value.
+Valeur non valide.
+Must be a whole number.
+Entrez un nombre entier.
+The lowest price must not be above the highest.
+Le prix le plus bas ne doit pas dépasser le plus élevé.
+Use a range such as 50-100, -100 or 200-.
+Utilisez une fourchette comme 50-100, -100 ou 200-.
+Unknown category.
+Cette catégorie n’existe pas.
+Unknown collection.
+Cette collection n’existe pas.
+Unknown filter.
+Ce filtre n’existe pas.
+Unknown sort.
+Ce tri n’existe pas.
+Enter something to search for.
+Entrez un mot à rechercher.
+Type at least 2 characters.
+Entrez au moins 2 caractères.
+Search with at most 80 characters.
+Faites une recherche d’au plus 80 caractères.
+
+# --- added after the first check
+Spend ${} more to use this code.
+Ajoutez {} $ d’achats pour utiliser ce code.
+Your session security token is missing or expired. Reload the page and try again.
+Votre session de sécurité est expirée. Rechargez la page et réessayez.
+Maximum upload size exceeded
+Le fichier est trop volumineux.

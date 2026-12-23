@@ -53,6 +53,18 @@ public class StoreService {
             Map.entry("NT", "Northwest Territories"), Map.entry("NU", "Nunavut"), Map.entry("ON", "Ontario"),
             Map.entry("PE", "Prince Edward Island"), Map.entry("QC", "Quebec"), Map.entry("SK", "Saskatchewan"),
             Map.entry("YT", "Yukon"));
+    /** Written as folded: without accents and hyphens. Only names that differ from the English one. */
+    private static final Map<String, String> PROVINCES_FR = Map.of("BC", "colombie britannique", "NB", "nouveau brunswick",
+            "NL", "terre neuve et labrador", "NS", "nouvelle ecosse", "NT", "territoires du nord ouest",
+            "PE", "ile du prince edouard");
+    /** The same folding as {@link #fold} for a column. */
+    private static final String FOLDED = "translate(lower(%s), 'àâäçéèêëîïôöùûüÿ-’', 'aaaceeeeiioouuuy ''')";
+
+    /** Lower case without accents, and spaces for hyphens: "Trois-Rivières" is found as "trois rivieres". */
+    static String fold(String text) {
+        return java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).replace('-', ' ').replace('’', '\'');
+    }
 
     private final JdbcClient jdbc;
     private final StorageService storage;
@@ -109,14 +121,15 @@ public class StoreService {
             List<Row> region = listed("AND left(postal_code, 1) = :region", Map.of("region", area.substring(0, 1)));
             return new StoreSearch(summaries(region), region.isEmpty() ? "NONE" : "POSTAL_REGION");
         }
-        String lower = q.toLowerCase(Locale.ROOT);
+        String text = fold(q);
         List<String> provinceCodes = PROVINCES.entrySet().stream()
-                .filter(e -> e.getKey().equalsIgnoreCase(q) || e.getValue().toLowerCase(Locale.ROOT).startsWith(lower))
+                .filter(e -> e.getKey().equalsIgnoreCase(q) || fold(e.getValue()).startsWith(text)
+                        || PROVINCES_FR.getOrDefault(e.getKey(), "").startsWith(text))
                 .map(Map.Entry::getKey).toList();
-        String like = "%" + lower.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        String like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         Map<String, Object> p = new HashMap<>();
         p.put("like", like);
-        String where = "AND (lower(city) LIKE :like OR lower(name) LIKE :like";
+        String where = "AND (" + FOLDED.formatted("city") + " LIKE :like OR " + FOLDED.formatted("name") + " LIKE :like";
         if (!provinceCodes.isEmpty()) {
             where += " OR province IN (:provinces)";
             p.put("provinces", provinceCodes);

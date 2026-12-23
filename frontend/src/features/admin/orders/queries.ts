@@ -74,6 +74,7 @@ export function useOrderAction(number: string) {
       void client.invalidateQueries({ queryKey: ['admin', 'audit'] });
       void client.invalidateQueries({ queryKey: ['admin', 'customers'] });
       void client.invalidateQueries({ queryKey: ['admin', 'returns'] });
+      void client.invalidateQueries({ queryKey: ['admin', 'inventory'] });
       void client.invalidateQueries({ queryKey: ['admin', 'settings'] });
     },
     // The step may have worked although its answer got lost, or someone else was first: show the order as it is.

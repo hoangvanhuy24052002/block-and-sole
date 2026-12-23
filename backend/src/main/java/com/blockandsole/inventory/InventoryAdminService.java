@@ -196,6 +196,38 @@ public class InventoryAdminService {
                 .query((rs, n) -> new Alerts(threshold, rs.getInt(1), rs.getInt(2))).single();
     }
 
+    /** The sizes one store keeps that are low or sold out there. Store staff see these instead of the whole chain's. */
+    @Transactional(readOnly = true)
+    public Alerts alerts(long locationId) {
+        int threshold = threshold();
+        return jdbc.sql("""
+                        SELECT count(*) FILTER (WHERE free BETWEEN 1 AND :t), count(*) FILTER (WHERE free <= 0) FROM (
+                            SELECT i.on_hand - i.reserved AS free FROM inventory i JOIN product_variant pv ON pv.id = i.variant_id
+                            JOIN colourway c ON c.id = pv.colourway_id JOIN product p ON p.id = c.product_id
+                            WHERE i.location_id = :l AND p.status IN ('ACTIVE', 'COMING_SOON') AND pv.active AND c.active) s
+                        """)
+                .param("t", threshold).param("l", locationId)
+                .query((rs, n) -> new Alerts(threshold, rs.getInt(1), rs.getInt(2))).single();
+    }
+
+    /** The report with one store's figures only: its totals, its alerts and what is on its way to it. */
+    @Transactional(readOnly = true)
+    public StockReport reportFor(StockReport all, long locationId) {
+        List<LocationTotals> mine = all.locations().stream().filter(l -> l.locationId() == locationId).toList();
+        int inTransit = jdbc.sql("""
+                        SELECT COALESCE(SUM(tl.quantity), 0) FROM stock_transfer_line tl JOIN stock_transfer t ON t.id = tl.transfer_id
+                        WHERE t.status = 'IN_TRANSIT' AND t.to_location_id = :l
+                        """).param("l", locationId).query(Integer.class).single();
+        int onOrder = jdbc.sql("""
+                        SELECT COALESCE(SUM(pl.quantity_ordered - pl.quantity_received), 0) FROM purchase_order_line pl
+                        JOIN purchase_order po ON po.id = pl.purchase_order_id
+                        WHERE po.status IN ('SENT', 'PARTLY_RECEIVED') AND po.location_id = :l
+                        """).param("l", locationId).query(Integer.class).single();
+        BigDecimal value = !all.costVisible() ? null
+                : mine.stream().map(LocationTotals::stockValue).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new StockReport(mine, alerts(locationId), inTransit, onOrder, value, all.costVisible());
+    }
+
     // --- report ---------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)

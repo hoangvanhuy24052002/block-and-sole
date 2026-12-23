@@ -200,7 +200,7 @@ public class OrderAdminService {
             select = select.param(e.getKey(), e.getValue());
             count = count.param(e.getKey(), e.getValue());
         }
-        List<OrderAdminApi.OrderRow> items = select.param("limit", size).param("offset", (page - 1) * size)
+        List<OrderAdminApi.OrderRow> items = select.param("limit", size).param("offset", (page - 1L) * size)
                 .query((rs, n) -> new OrderAdminApi.OrderRow(rs.getString("order_number"), rs.getString("status"),
                         rs.getString("payment_status"), rs.getString("delivery_method"),
                         rs.getString("first_name") + " " + rs.getString("last_name"), rs.getString("email"),
@@ -565,6 +565,10 @@ public class OrderAdminService {
     public void refundCompleted(long refundId) {
         jdbc.sql("UPDATE refund SET status = 'SUCCEEDED', completed_at = :now WHERE id = :id AND status = 'PENDING'")
                 .param("id", refundId).param("now", Timestamp.from(clock.instant())).update();
+        jdbc.sql("""
+                        UPDATE payment SET status = 'REFUNDED', updated_at = now() WHERE status = 'REFUND_PENDING'
+                          AND provider_ref = (SELECT payment_ref FROM refund WHERE id = :id AND reason = 'CANCELLED')
+                        """).param("id", refundId).update();
     }
 
     /** {@code amount}: the card part only (what the provider refunds). */

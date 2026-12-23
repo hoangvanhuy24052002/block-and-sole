@@ -32,10 +32,12 @@ public class OutboxSender {
     private final JavaMailSender mailSender;
     private final MailSettings settings;
     private final Clock clock;
+    private final MarketingGate marketing;
     private final java.util.Map<String, OutboxTaskHandler> handlers = new java.util.HashMap<>();
 
     OutboxSender(JdbcClient jdbc, JavaMailSender mailSender, MailSettings settings, Clock clock,
-                 List<OutboxTaskHandler> taskHandlers) {
+                 List<OutboxTaskHandler> taskHandlers, MarketingGate marketing) {
+        this.marketing = marketing;
         taskHandlers.forEach(h -> handlers.put(h.kind(), h));
         this.jdbc = jdbc;
         this.mailSender = mailSender;
@@ -87,6 +89,10 @@ public class OutboxSender {
         for (Claimed message : batch) {
             try {
                 if ("EMAIL".equals(message.kind())) {
+                    if (message.listUnsubscribe() != null && !marketing.stillWanted(message.listUnsubscribe())) {
+                        jdbc.sql("DELETE FROM outbox_message WHERE id = :id").param("id", message.id()).update();
+                        continue;
+                    }
                     deliver(message);
                 } else {
                     OutboxTaskHandler handler = handlers.get(message.kind());

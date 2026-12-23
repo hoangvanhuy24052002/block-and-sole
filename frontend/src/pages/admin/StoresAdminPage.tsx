@@ -10,6 +10,7 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { Checkbox, SelectField, TextAreaField, TextField } from '@/components/ui/Field';
 import { EmptyState, Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
+import { ConfirmDelete } from '@/features/admin/ConfirmDelete';
 import { AdminPageHeader, FormAlert, LoadError, Panel } from '@/features/admin/components';
 import { actionErrorMessage, PROVINCES } from '@/features/admin/inventory/options';
 import { useAdminStore, useAdminStores, useStoreAction } from '@/features/admin/stores/queries';
@@ -97,8 +98,8 @@ export function StoreEditorPage() {
                 <span className="sr-only">{t('admin.opensNewTab')}</span>
               </a>
             ) : undefined} />
-          <DetailsForm key={`d-${store.data.version}`} store={store.data} />
-          <HoursForm key={`h-${store.data.version}`} store={store.data} />
+          <DetailsForm key={`d-${id}`} store={store.data} />
+          <HoursForm key={`h-${id}`} store={store.data} />
           <Holidays store={store.data} />
           <Photos store={store.data} />
         </>
@@ -107,6 +108,15 @@ export function StoreEditorPage() {
   );
 }
 
+function detailValues(store: AdminStore) {
+  return {
+    slug: store.slug ?? '', addressLine1: store.addressLine1 ?? '', addressLine2: store.addressLine2 ?? '',
+    city: store.city ?? '', province: store.province ?? '', postalCode: store.postalCode ?? '', phone: store.phone ?? '',
+    description: store.description ?? '', timeZone: store.timeZone, offersPickup: store.offersPickup, listed: store.listed,
+  };
+}
+
+/** Follows the saved store, but keeps what is typed here when another section is saved (I49). */
 function DetailsForm({ store }: { store: AdminStore }) {
   const { t } = useTranslation();
   const action = useStoreAction(store.id);
@@ -126,22 +136,18 @@ function DetailsForm({ store }: { store: AdminStore }) {
     listed: z.boolean(),
   });
   type Values = z.infer<typeof schema>;
-  const { register, handleSubmit, formState, setError } = useForm<Values>({
-    resolver: zodResolver(schema),
-    defaultValues: {
-      slug: store.slug ?? '', addressLine1: store.addressLine1 ?? '', addressLine2: store.addressLine2 ?? '',
-      city: store.city ?? '', province: store.province ?? '', postalCode: store.postalCode ?? '', phone: store.phone ?? '',
-      description: store.description ?? '', timeZone: store.timeZone, offersPickup: store.offersPickup, listed: store.listed,
-    },
+  const { register, handleSubmit, formState, setError, reset } = useForm<Values>({
+    resolver: zodResolver(schema), values: detailValues(store), resetOptions: { keepDirtyValues: true },
   });
   const e = formState.errors;
   const onSubmit = handleSubmit(async (v) => {
     setFormError(null);
     try {
-      await action.mutateAsync({ kind: 'details', input: {
+      const saved = await action.mutateAsync({ kind: 'details', input: {
         ...v, addressLine2: v.addressLine2 || undefined, phone: v.phone || undefined, description: v.description || undefined,
         version: store.version,
       } });
+      reset(detailValues(saved));
       toast.success(t('admin.stores.saved'));
     } catch (error) {
       const message = applyServerErrors(t, error, setError, ['slug', 'addressLine1', 'addressLine2', 'city', 'province', 'postalCode', 'phone', 'description', 'timeZone', 'listed']);
@@ -186,12 +192,17 @@ function DetailsForm({ store }: { store: AdminStore }) {
 function HoursForm({ store }: { store: AdminStore }) {
   const { t } = useTranslation();
   const action = useStoreAction(store.id);
-  const [days, setDays] = useState<Required<DayInput>[]>(() => [1, 2, 3, 4, 5, 6, 7].map((day) => {
+  /** Only the days changed here; the others follow the saved store (I49). */
+  const [edits, setEdits] = useState<Record<number, Required<DayInput>>>({});
+  const days = [1, 2, 3, 4, 5, 6, 7].map((day) => {
     const d = store.week.find((w) => w.day === day);
-    return { day, opensAt: d?.opensAt ?? '', closesAt: d?.closesAt ?? '' };
-  }));
+    return edits[day] ?? { day, opensAt: d?.opensAt ?? '', closesAt: d?.closesAt ?? '' };
+  });
   const [error, setError] = useState<string | null>(null);
-  const set = (day: number, change: Partial<DayInput>) => setDays((all) => all.map((d) => (d.day === day ? { ...d, ...change } : d)));
+  const set = (day: number, change: Partial<DayInput>) => {
+    const now = days.find((d) => d.day === day);
+    if (now) setEdits((all) => ({ ...all, [day]: { ...now, ...change } }));
+  };
   return (
     <Panel className="p-5">
       <form noValidate className="grid gap-4" aria-labelledby="store-hours"
@@ -207,7 +218,7 @@ function HoursForm({ store }: { store: AdminStore }) {
           setError(null);
           action.mutate({ kind: 'hours', version: store.version,
             days: days.map((d) => ({ day: d.day, opensAt: d.opensAt || undefined, closesAt: d.closesAt || undefined })) }, {
-            onSuccess: () => toast.success(t('admin.stores.hoursSaved')),
+            onSuccess: () => { setEdits({}); toast.success(t('admin.stores.hoursSaved')); },
             onError: (err) => setError(actionErrorMessage(t, err)),
           });
         }}>
@@ -272,6 +283,7 @@ function Holidays({ store }: { store: AdminStore }) {
   const [opensAt, setOpensAt] = useState('');
   const [closesAt, setClosesAt] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<AdminStore['holidays'][number] | null>(null);
   return (
     <Panel className="grid gap-4 p-5">
       <div>
@@ -288,16 +300,22 @@ function Holidays({ store }: { store: AdminStore }) {
               <span className="flex items-center gap-3">
                 {h.opensAt && h.closesAt ? `${formatStoreTime(h.opensAt)} – ${formatStoreTime(h.closesAt)}` : t('admin.stores.closed')}
                 <IconButton label={t('admin.deleteNamed', { name: `${h.note} ${h.date}` })} disabled={action.isPending}
-                  onClick={() => action.mutate({ kind: 'removeHoliday', holidayId: h.id }, {
-                    onSuccess: () => toast.success(t('admin.stores.holidayRemoved')),
-                    onError: (err) => toast.error(actionErrorMessage(t, err)),
-                  })}>
+                  onClick={() => setRemoving(h)}>
                   <Trash2 className="size-4" aria-hidden="true" />
                 </IconButton>
               </span>
             </li>
           ))}
         </ul>
+      )}
+      {removing && (
+        <ConfirmDelete open body={t('admin.stores.holidayDelete', { name: `${removing.note} (${formatStoreDate(removing.date)})` })}
+          pending={action.isPending} onClose={() => setRemoving(null)}
+          onConfirm={() => action.mutate({ kind: 'removeHoliday', holidayId: removing.id }, {
+            onSuccess: () => toast.success(t('admin.stores.holidayRemoved')),
+            onError: (err) => toast.error(actionErrorMessage(t, err)),
+            onSettled: () => setRemoving(null),
+          })} />
       )}
       <form noValidate className="grid gap-4 rounded-card bg-offwhite p-4" aria-label={t('admin.stores.addHoliday')}
         onSubmit={(ev) => {
@@ -393,17 +411,22 @@ function PhotoRow({ storeId, image }: { storeId: number; image: AdminStore['imag
   const { t } = useTranslation();
   const action = useStoreAction(storeId);
   const [alt, setAlt] = useState(image.alt);
+  const [removing, setRemoving] = useState(false);
   return (
     <li className="grid gap-2 rounded-card border border-line p-3">
+      {removing && (
+        <ConfirmDelete open body={t('admin.stores.photoDelete')} pending={action.isPending} onClose={() => setRemoving(false)}
+          onConfirm={() => action.mutate({ kind: 'removeImage', imageId: image.id }, {
+            onSuccess: () => toast.success(t('admin.stores.photoRemoved')),
+            onError: (err) => toast.error(actionErrorMessage(t, err)),
+            onSettled: () => setRemoving(false),
+          })} />
+      )}
       <img src={image.url} srcSet={image.srcSet} sizes="320px" alt={image.alt} width={image.width} height={image.height}
         className="aspect-[16/9] w-full rounded-control bg-offwhite object-cover" />
       <TextField label={t('admin.stores.alt')} maxLength={200} value={alt} onChange={(ev) => setAlt(ev.target.value)} />
       <div className="flex justify-between gap-2">
-        <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} loading={action.isPending && action.variables.kind === 'removeImage'}
-          onClick={() => action.mutate({ kind: 'removeImage', imageId: image.id }, {
-            onSuccess: () => toast.success(t('admin.stores.photoRemoved')),
-            onError: (err) => toast.error(actionErrorMessage(t, err)),
-          })}>
+        <Button variant="ghost" size="sm" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={() => setRemoving(true)}>
           {t('admin.delete')}
         </Button>
         <Button variant="secondary" size="sm" disabled={!alt.trim() || alt === image.alt || !PLAIN.test(alt)}

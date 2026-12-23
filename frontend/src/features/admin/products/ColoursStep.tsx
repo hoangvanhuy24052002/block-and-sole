@@ -181,9 +181,9 @@ function ColourForm({ product, colour, onDone, onCancel }: {
           <TextField label={t('admin.colours.costPrice')} inputMode="decimal" hint={t('admin.colours.costHint')}
             error={e.costPrice?.message} {...register('costPrice')} />
         )}
-        <TextField label={t('admin.colours.saleStarts')} type="datetime-local" readOnly={!canPrice} className={canPrice ? undefined : LOCKED} error={e.saleStartsAt?.message}
+        <TextField label={t('admin.colours.saleStarts')} hint={t('admin.storeTime')} type="datetime-local" readOnly={!canPrice} className={canPrice ? undefined : LOCKED} error={e.saleStartsAt?.message}
           {...register('saleStartsAt')} />
-        <TextField label={t('admin.colours.saleEnds')} type="datetime-local" readOnly={!canPrice} className={canPrice ? undefined : LOCKED} error={e.saleEndsAt?.message}
+        <TextField label={t('admin.colours.saleEnds')} hint={t('admin.storeTime')} type="datetime-local" readOnly={!canPrice} className={canPrice ? undefined : LOCKED} error={e.saleEndsAt?.message}
           {...register('saleEndsAt')} />
       </div>
       <Checkbox label={t('admin.colours.activeLabel')} {...register('active')} />

@@ -91,7 +91,7 @@ class InventoryAdminController {
     @GetMapping("/inventory/alerts")
     @PreAuthorize("hasAuthority('stock.view')")
     ResponseEntity<Alerts> alerts() {
-        return noStore(stock.alerts());
+        return noStore(scope.stockLimit().map(store -> stock.alerts(store)).orElseGet(() -> stock.alerts()));
     }
 
     @GetMapping("/inventory/report")
@@ -102,8 +102,7 @@ class InventoryAdminController {
         if (only.isEmpty()) {
             return noStore(report);
         }
-        return noStore(new StockReport(report.locations().stream().filter(l -> l.locationId() == only.get()).toList(),
-                report.alerts(), report.inTransit(), report.onOrder(), report.stockValue(), report.costVisible()));
+        return noStore(stock.reportFor(report, only.get()));
     }
 
     @PostMapping("/inventory/adjustments")

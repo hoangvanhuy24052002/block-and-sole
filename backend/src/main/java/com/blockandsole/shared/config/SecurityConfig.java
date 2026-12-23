@@ -1,7 +1,9 @@
 package com.blockandsole.shared.config;
 
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.error.FrenchMessages;
 import com.blockandsole.shared.error.Problems;
+import com.blockandsole.shared.i18n.Lang;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -21,7 +23,6 @@ import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWrite
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.context.DelegatingSecurityContextRepository;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
@@ -77,9 +78,9 @@ public class SecurityConfig {
 
     /** Where the signed-in user is kept: the HTTP session (in Redis), plus the request for this call. */
     @Bean
-    SecurityContextRepository securityContextRepository() {
+    SecurityContextRepository securityContextRepository(SignInCheck signInCheck) {
         return new DelegatingSecurityContextRepository(
-                new RequestAttributeSecurityContextRepository(), new HttpSessionSecurityContextRepository());
+                new RequestAttributeSecurityContextRepository(), new CheckedSessionContextRepository(signInCheck));
     }
 
     /**
@@ -157,8 +158,8 @@ public class SecurityConfig {
                         .anyRequest().denyAll())
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, e) ->
-                                writeProblem(response, Problems.of(ErrorCode.UNAUTHENTICATED, "Sign in to continue.")))
-                        .accessDeniedHandler((request, response, e) -> writeProblem(response,
+                                writeProblem(request, response, Problems.of(ErrorCode.UNAUTHENTICATED, "Sign in to continue.")))
+                        .accessDeniedHandler((request, response, e) -> writeProblem(request, response,
                                 e instanceof CsrfException
                                         ? Problems.of(ErrorCode.CSRF_INVALID,
                                                 "Your session security token is missing or expired. Reload the page and try again.")
@@ -183,7 +184,9 @@ public class SecurityConfig {
         return source;
     }
 
-    private void writeProblem(HttpServletResponse response, ProblemDetail problem) throws IOException {
+    private void writeProblem(HttpServletRequest request, HttpServletResponse response, ProblemDetail problem)
+            throws IOException {
+        FrenchMessages.translate(problem, Lang.ofHeader(request));
         response.setStatus(problem.getStatus());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(), problem);

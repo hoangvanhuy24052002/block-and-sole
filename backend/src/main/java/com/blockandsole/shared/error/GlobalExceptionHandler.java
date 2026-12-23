@@ -80,7 +80,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception ex) {
-        log.error("Unhandled exception", ex);
+        log.error("Unhandled exception: {}", LogSafe.trace(ex));
         return respond(Problems.of(ErrorCode.INTERNAL_ERROR,
                 "Something went wrong on our side. Please try again."));
     }

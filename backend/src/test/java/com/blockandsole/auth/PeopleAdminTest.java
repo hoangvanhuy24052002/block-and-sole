@@ -228,4 +228,42 @@ class PeopleAdminTest {
         AuthTestSupport.signInStaff(manager, jdbc, newEmail(), "ORDER_MANAGER");
         manager.perform(get("/api/v1/admin/customers")).andExpect(status().isForbidden());
     }
+
+    @Test
+    void deletedCustomersCanBeFoundButNoLongerChanged() throws Exception {
+        Browser customer = new Browser(mvc);
+        long id = AuthTestSupport.signUpVerified(customer, jdbc, newEmail());
+        call(customer, post("/api/v1/account/delete"), "{\"password\":\"%s\",\"confirm\":\"DELETE\"}".formatted(PASSWORD), 204);
+        admin.perform(get("/api/v1/admin/customers").param("status", "DELETED").param("pageSize", "100"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[*].id").value(hasItem((int) id)));
+        assertThat(call(admin, get("/api/v1/admin/customers/" + id), null, 200).get("status").asString()).isEqualTo("DELETED");
+        // The normal list stays free of empty placeholders, and nobody writes notes about a person who left.
+        admin.perform(get("/api/v1/admin/customers").param("pageSize", "100"))
+                .andExpect(jsonPath("$.items[*].id").value(not(hasItem((int) id))));
+        call(admin, post("/api/v1/admin/customers/" + id + "/notes"), "{\"body\":\"Called again\"}", 409);
+        call(admin, post("/api/v1/admin/customers/" + id + "/suspend"), "{\"reason\":\"Testing\"}", 409);
+    }
+
+    @Test
+    void anAdministratorHelpsSomeoneWhoLostTheirPhoneAndCodes() throws Exception {
+        Browser person = new Browser(mvc);
+        String email = newEmail();
+        long id = AuthTestSupport.signInStaff(person, jdbc, email, "ORDER_MANAGER");
+        call(admin, post("/api/v1/admin/staff/" + id + "/two-step/reset"), "{\"reason\":\"\"}", 400);
+        call(admin, post("/api/v1/admin/staff/" + adminId + "/two-step/reset"), "{\"reason\":\"Testing\"}", 409);
+        JsonNode row = call(admin, post("/api/v1/admin/staff/" + id + "/two-step/reset"), "{\"reason\":\"Lost phone, checked in person\"}", 200);
+        assertThat(row.get("twoStep").asBoolean()).isFalse();
+        call(admin, post("/api/v1/admin/staff/" + id + "/two-step/reset"), "{\"reason\":\"Again\"}", 409);
+
+        // Signed out everywhere, told by email, and the next sign-in asks for a new authenticator.
+        person.perform(get("/api/v1/auth/session")).andExpect(jsonPath("$.authenticated").value(false));
+        assertThat(AuthTestSupport.subjects(jdbc, email)).contains("Two-step sign-in was reset");
+        assertThat(jdbc.sql("SELECT count(*) FROM user_recovery_code WHERE user_id = :u").param("u", id).query(Integer.class).single()).isZero();
+        Browser again = new Browser(mvc);
+        AuthTestSupport.login(again, email, PASSWORD, false);
+        again.perform(get("/api/v1/auth/session")).andExpect(jsonPath("$.user.mfa").value("SETUP_REQUIRED"));
+        again.perform(get("/api/v1/admin/orders")).andExpect(status().isForbidden());
+        admin.perform(get("/api/v1/admin/staff/" + adminId + "/activity"))
+                .andExpect(jsonPath("$.items[*].action").value(hasItem("staff.two-step-reset")));
+    }
 }

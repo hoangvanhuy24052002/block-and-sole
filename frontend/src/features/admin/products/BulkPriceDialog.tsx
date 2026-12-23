@@ -95,9 +95,9 @@ export function BulkPriceDialog({ open, productIds, onClose, onApplied }: {
         )}
         {setsSale && (
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label={t('admin.colours.saleStarts')} type="datetime-local" value={startsAt}
+            <TextField label={t('admin.colours.saleStarts')} hint={t('admin.storeTime')} type="datetime-local" value={startsAt}
               onChange={(e) => { setStartsAt(e.target.value); reset(); }} />
-            <TextField label={t('admin.colours.saleEnds')} type="datetime-local" value={endsAt}
+            <TextField label={t('admin.colours.saleEnds')} hint={t('admin.storeTime')} type="datetime-local" value={endsAt}
               onChange={(e) => { setEndsAt(e.target.value); reset(); }} />
           </div>
         )}

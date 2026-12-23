@@ -118,12 +118,13 @@ class StockServiceTest {
         String reference = ref();
         StockService.Reservation r = stock.reserve(variantId, 1, reference);
         assertThat(r.expiresAt()).isAfter(Instant.now().plus(StockService.RESERVATION_TTL).minusSeconds(60));
-        assertThat(stock.expireDue()).isZero(); // not due yet
+        stock.expireDue(); // also releases what other tests left behind, so only this pair counts here
+        assertThat(levels()).containsExactly(1, 1); // not due yet
 
         jdbc.sql("UPDATE stock_reservation SET expires_at = :t WHERE id = :id")
                 .param("t", Timestamp.from(Instant.now().minusSeconds(1))).param("id", r.id()).update();
         assertThat(stock.expireDue()).isGreaterThanOrEqualTo(1);
-        assertThat(stock.expireDue()).isZero();
+        stock.expireDue();
         assertThat(levels()).containsExactly(1, 0);
         assertThat(jdbc.sql("SELECT status FROM stock_reservation WHERE id = :id").param("id", r.id())
                 .query(String.class).single()).isEqualTo("EXPIRED");

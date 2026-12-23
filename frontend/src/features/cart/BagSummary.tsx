@@ -5,7 +5,7 @@ import { Button, IconButton } from '@/components/ui/Button';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { toast } from '@/components/ui/toast-store';
 import { ApiError } from '@/lib/api';
-import { formatPrice } from '@/features/catalog/format';
+import { formatPercent, formatPrice } from '@/features/catalog/format';
 import { PROVINCES } from '@/features/account/types';
 import { RewardBox } from '@/features/rewards/RewardBox';
 import { formatPoints } from '@/features/rewards/format';
@@ -25,10 +25,6 @@ function savedProvince(): string | null {
 }
 
 /** 0.09975 -> "9.975%". */
-function percent(rate: number): string {
-  return `${Number((rate * 100).toFixed(3))}%`;
-}
-
 /**
  * The bag's summary (spec section 9): subtotal, coupon, standard delivery and, once a province is chosen,
  * an estimate of tax and the total. Every amount comes from the server.
@@ -72,7 +68,7 @@ export function BagSummary({ cart }: { cart: CartView }) {
             ? (cart.reward?.freeShipping ? t('rewards.freeDelivery') : t('bag.delivery.free'))
             : formatPrice(cart.shipping)} />
         {est && est.taxes.map((tax) => (
-          <Row key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
+          <Row key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: formatPercent(tax.rate) })} value={formatPrice(tax.amount)} />
         ))}
         <div className="flex justify-between border-t border-line pt-3 text-base">
           <dt className="font-semibold">{est ? t('bag.estimatedTotal') : t('bag.totalBeforeTax')}</dt>

@@ -6,7 +6,7 @@ import { RouterProvider } from 'react-router/dom';
 import { describe, expect, it } from 'vitest';
 import { createQueryClient } from '@/app/queryClient';
 import { routes } from '@/app/router';
-import { ANONYMOUS, IMAGE, NAVIGATION, SITE, mockApi, problem, sentTo } from '@/test/apiMock';
+import { ANONYMOUS, IMAGE, NAVIGATION, SITE, mockApi, problem, sentTo, signedIn } from '@/test/apiMock';
 import type { CartView } from '@/features/cart/types';
 import type { OptionsView, OrderView, QuoteView } from './types';
 
@@ -138,5 +138,55 @@ describe('checkout', () => {
     mockApi({ ...SHELL, '/cart': BAG });
     renderAt('/bag');
     expect(await screen.findByRole('link', { name: 'Checkout' })).toHaveAttribute('href', '/checkout');
+  });
+
+  /** Fills in everything checkout asks for. */
+  async function fillIn(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(await screen.findByRole('textbox', { name: /Email/ }), 'sam@example.com');
+    await user.type(screen.getByRole('textbox', { name: /First name/ }), 'Sam');
+    await user.type(screen.getByRole('textbox', { name: /Last name/ }), 'Lee');
+    await user.type(screen.getByRole('textbox', { name: /Street address/ }), '1 King St W');
+    await user.type(screen.getByRole('textbox', { name: /City/ }), 'Toronto');
+    await user.selectOptions(screen.getByRole('combobox', { name: /Province/ }), 'ON');
+    await user.type(screen.getByRole('textbox', { name: /Postal code/ }), 'M5H 1A1');
+  }
+
+  it('starts a new order when the last try ran out of time', async () => {
+    const old = { orderNumber: 'BS-OLD', publishableKey: 'pk_test_x', total: 135.6, currency: 'CAD', expiresAt: '2026-12-15T17:15:00Z',
+      status: 'EXPIRED', amountDue: 135.6 };
+    let answers = 0;
+    mockApi({ ...SHELL, '/cart': BAG, '/checkout/options': OPTIONS, '/checkout/quote': QUOTE,
+      '/checkout': () => (answers++ === 0 ? old : problem(503, 'PAYMENTS_UNAVAILABLE', 'We couldn’t reach our payment provider.')) });
+    renderAt('/checkout');
+    const user = userEvent.setup();
+    await fillIn(user);
+    await user.click(screen.getByRole('button', { name: 'Continue to payment' }));
+    await waitFor(() => expect(sentTo('/checkout')).toHaveLength(2));
+    const [first, second] = sentTo('/checkout').map((r) => r.key);
+    expect(second).not.toBe(first);
+    // Never locked without a payment form.
+    expect(await screen.findByRole('button', { name: 'Continue to payment' })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: /Email/ })).toBeEnabled();
+  });
+
+  it('fills in a signed-in customer’s details however late the session arrives', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const late = new Promise<Response>((done) => { answer = done; });
+    mockApi({ ...SHELL, '/auth/session': () => late, '/cart': BAG, '/checkout/options': OPTIONS, '/checkout/quote': QUOTE });
+    renderAt('/checkout');
+    await new Promise((done) => setTimeout(done, 500));
+    answer(new Response(JSON.stringify(signedIn()), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect(await screen.findByRole('textbox', { name: /Email/ })).toHaveValue('avery@example.com');
+    expect(screen.getByRole('textbox', { name: /First name/ })).toHaveValue('Avery');
+  });
+
+  it('names each discount on the confirmation', async () => {
+    mockApi({ ...SHELL, '/cart': BAG, '/checkout/BS-7K2M9QXA/confirm': { ...ORDER, discount: 30, promotionName: 'Winter sale',
+      promotionDiscount: 20, rewardPoints: 1000, rewardDiscount: 10 } });
+    renderAt('/checkout/confirmation/BS-7K2M9QXA');
+    expect(await screen.findByText(/Winter sale/)).toBeInTheDocument();
+    expect(screen.getByText('−$20.00')).toBeInTheDocument();
+    expect(screen.getByText('−$10.00')).toBeInTheDocument();
+    expect(screen.queryByText(/Promo code/)).not.toBeInTheDocument();
   });
 });

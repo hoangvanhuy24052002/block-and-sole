@@ -131,3 +131,22 @@ describe('Toaster', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Added to bag.');
   });
 });
+
+describe('Dialog focus', () => {
+  it('goes back to what opened it, also when the dialog is taken off the page', async () => {
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>Open it</button>
+          {open && <Dialog open onClose={() => setOpen(false)} title="Edit"><button type="button" onClick={() => setOpen(false)}>Done</button></Dialog>}
+        </>
+      );
+    }
+    render(<Harness />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Open it' }));
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('button', { name: 'Open it' })).toHaveFocus();
+  });
+});

@@ -440,4 +440,34 @@ class RewardsTest {
         orders.cancel(orderId(number), userId);
         assertThat(balance(userId)).isEqualTo(1000);
     }
+
+    @Test
+    void goodwillPointsOnAnInactiveAccountDoNotExpireAtOnce() throws Exception {
+        long userId = AuthTestSupport.signUpVerified(new Browser(mvc), jdbc, newEmail());
+        long staffId = jdbc.sql("SELECT id FROM app_user ORDER BY id LIMIT 1").query(Long.class).single();
+        jdbc.sql("UPDATE loyalty_account SET last_activity_at = now() - interval '5 years' WHERE user_id = :u").param("u", userId).update();
+        int before = balance(userId);
+        rewards.adjust(userId, 100, "Sorry about the delay", staffId);
+        rewards.expire();
+        assertThat(balance(userId)).isEqualTo(before + 100);
+    }
+
+    @Test
+    void anOrderPaidEntirelyWithPointsGivesThemBackWhenCancelled() throws Exception {
+        Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "120.00", 5);
+        Browser customer = new Browser(mvc);
+        String email = newEmail();
+        long userId = AuthTestSupport.signUpVerified(customer, jdbc, email);
+        rewards.adjust(userId, 1000, "Test", userId);
+        int before = balance(userId);
+        String number = checkout(customer, shoe.sku(), email);
+        pay(number);
+        // Not reachable with the default settings, so the order is made free by hand.
+        rewards.redeem(userId, orderId(number), 1000, number);
+        jdbc.sql("UPDATE customer_order SET reward_points = 1000, reward_discount = 10, discount = subtotal, shipping = 0, tax = 0, total = 0 WHERE id = :o").param("o", orderId(number)).update();
+        jdbc.sql("DELETE FROM payment WHERE order_id = :o").param("o", orderId(number)).update();
+        assertThat(balance(userId)).isEqualTo(before - 1000);
+        orders.cancel(orderId(number), userId);
+        assertThat(balance(userId)).isEqualTo(before);
+    }
 }

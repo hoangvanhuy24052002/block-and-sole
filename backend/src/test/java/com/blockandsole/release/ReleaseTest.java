@@ -465,4 +465,36 @@ class ReleaseTest {
         pay(number);
         assertThat(orderState(number)).isEqualTo("CONFIRMED/PAID");
     }
+
+    /** I28: customers whose time hasn't come don't hold up the ones behind them. */
+    @Test
+    void remindersReachPeopleBehindAFullPageOfCustomersWhoMustWait() throws Exception {
+        Browser admin = admin();
+        Shoe early = OrderTestSupport.shoe(fx, jdbc, "150.00", 5);
+        long waiting = release(admin, early, 10, 1, false, 30).get("id").asLong(); // open to Elite Collectors only
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        jdbc.sql("""
+                        WITH people AS (
+                            INSERT INTO app_user (email, password_hash, first_name, last_name, status, email_verified_at)
+                            SELECT 'wait-' || :tag || '-' || n || '@example.com', 'x', 'Wait', 'Ing', 'ACTIVE', now()
+                            FROM generate_series(1, 210) n RETURNING id)
+                        INSERT INTO stock_alert (user_id, colourway_id, kind)
+                        SELECT people.id, r.colourway_id, 'RELEASE' FROM people, product_release r WHERE r.id = :r
+                        """)
+                .param("tag", tag).param("r", waiting).update();
+        try {
+            Shoe open = OrderTestSupport.shoe(fx, jdbc, "150.00", 5);
+            long id = release(admin, open, 60, 1, false, 0).get("id").asLong();
+            Browser customer = new Browser(mvc);
+            String email = newEmail();
+            AuthTestSupport.signUpVerified(customer, jdbc, email);
+            send(customer, put("/api/v1/account/reminders/releases/" + styleCode(open)), null, 204);
+            moveTo(id, Instant.now().minusSeconds(5));
+
+            alerts.sendDue();
+            assertThat(AuthTestSupport.subjects(jdbc, email)).anyMatch(s -> s.startsWith("Out now"));
+        } finally {
+            jdbc.sql("DELETE FROM app_user WHERE email LIKE 'wait-' || :tag || '-%'").param("tag", tag).update();
+        }
+    }
 }

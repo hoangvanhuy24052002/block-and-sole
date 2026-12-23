@@ -160,4 +160,36 @@ class AnalyticsTest {
         orderManager.perform(get("/api/v1/admin/dashboard")).andExpect(status().isForbidden());
         orderManager.perform(get("/api/v1/admin/analytics/sales.csv")).andExpect(status().isForbidden());
     }
+
+    /** I22: points used on an order are not the code's discount. */
+    @Test
+    void theDiscountReportKeepsPointsApartFromCodes() throws Exception {
+        String code = "PTS" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        OrderTestSupport.Shoe shoe = OrderTestSupport.shoe(fx, jdbc, "100.00", 5);
+        String order = OrderTestSupport.buy(mvc, new Browser(mvc), json, shoe.sku(),
+                "pts-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com");
+        BigDecimal before = rewardsRow(report("discounts"));
+        // A $100 order with $10 off from the code and $25 off from 2,500 points.
+        jdbc.sql("UPDATE customer_order SET coupon_code = :c, discount = 35, reward_points = 2500, reward_discount = 25, total = total - 35 WHERE order_number = :n")
+                .param("c", code).param("n", order).update();
+
+        JsonNode report = report("discounts");
+        BigDecimal given = null;
+        for (JsonNode row : report.get("rows")) {
+            if (row.get("name").asString().equals(code)) {
+                given = row.get("discount").decimalValue();
+            }
+        }
+        assertThat(given).isEqualByComparingTo("10.00");
+        assertThat(rewardsRow(report).subtract(before)).isEqualByComparingTo("25.00");
+    }
+
+    private static BigDecimal rewardsRow(JsonNode report) {
+        for (JsonNode row : report.get("rows")) {
+            if (row.get("type").asString().equals("Rewards")) {
+                return row.get("discount").decimalValue();
+            }
+        }
+        return BigDecimal.ZERO;
+    }
 }

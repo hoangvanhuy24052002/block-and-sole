@@ -128,7 +128,7 @@ public class SupportService {
                         SELECT ticket_number, subject, category, status, created_at, last_message_at FROM support_ticket
                         WHERE user_id = :u AND NOT guest ORDER BY last_message_at DESC, id DESC LIMIT :limit OFFSET :offset
                         """)
-                .param("u", userId).param("limit", pageSize).param("offset", (page - 1) * pageSize)
+                .param("u", userId).param("limit", pageSize).param("offset", (page - 1L) * pageSize)
                 .query((rs, n) -> new TicketSummary(rs.getString("ticket_number"), rs.getString("subject"),
                         rs.getString("category"), rs.getString("status"), rs.getTimestamp("created_at").toInstant(),
                         rs.getTimestamp("last_message_at").toInstant()))

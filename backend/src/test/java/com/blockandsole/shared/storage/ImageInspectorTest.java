@@ -162,4 +162,35 @@ class ImageInspectorTest {
             out.write(0);
         }
     }
+
+    /** I34: at most two photos are open at a time; the next one waits its turn. */
+    @Test
+    void onlyTwoPhotosAreOpenAtATime() throws Exception {
+        ImageInspector.OPEN_PHOTOS.acquire(2);
+        java.util.concurrent.CompletableFuture<?> third;
+        try {
+            third = java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> inspector.inspect(TestImages.png(1200, 1000, Color.WHITE)));
+            Thread.sleep(400);
+            assertThat(third.isDone()).as("waits").isFalse();
+        } finally {
+            ImageInspector.OPEN_PHOTOS.release(2);
+        }
+        third.get(20, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(ImageInspector.OPEN_PHOTOS.availablePermits()).isEqualTo(2);
+    }
+
+    /** I48: every rotation flag gives an upright photo: the dark corner always ends up at the top left. */
+    @Test
+    void turnsPhonePhotosUprightForEveryFlag() throws Exception {
+        for (int flag = 1; flag <= 8; flag++) {
+            var result = inspector.inspectCustomerPhoto(TestImages.jpegToShowUpright(flag), 1);
+            assertThat(result.width()).as("flag " + flag).isEqualTo(80);
+            assertThat(result.height()).as("flag " + flag).isEqualTo(48);
+            var shown = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(result.bytes()));
+            assertThat(new Color(shown.getRGB(4, 4)).getRed()).as("corner, flag " + flag).isLessThan(90);
+            assertThat(new Color(shown.getRGB(75, 4)).getRed()).as("right, flag " + flag).isGreaterThan(200);
+            assertThat(new Color(shown.getRGB(4, 43)).getRed()).as("bottom, flag " + flag).isGreaterThan(200);
+        }
+    }
 }

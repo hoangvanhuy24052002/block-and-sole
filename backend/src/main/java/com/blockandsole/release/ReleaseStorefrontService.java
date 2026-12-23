@@ -78,7 +78,7 @@ public class ReleaseStorefrontService {
                         ORDER BY r.release_at %s, r.id
                         LIMIT :limit OFFSET :offset
                         """.formatted(ImageUrls.columns("i", "img"), FROM, where, past ? "DESC" : "ASC"))
-                .param("now", now).param("since", since).param("limit", size).param("offset", (p - 1) * size)
+                .param("now", now).param("since", since).param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> {
                     Release r = ReleaseService.release(rs, early);
                     return new CalendarItem(rs.getString("slug"), rs.getString("name"), rs.getString("brand_name"),

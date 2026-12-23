@@ -49,7 +49,7 @@ From [CODE_REVIEW.md](CODE_REVIEW.md), which says where each problem is. Who: *S
 Each test with its steps and what counts as passed is in [testing.md](testing.md).
 
 - [ ] Part 2, backup, restore and updates (B1–B20): the tests left over from Phase 17c. Who: *Session*
-- [ ] Part 3, one new test for each fix in section 1 above. Who: *Session*
+- [x] Part 3, one new test for each fix in section 1 above. Who: *Session*
 - [ ] Part 4, payments by hand with Stripe test cards. Who: *Owner*
 - [ ] Part 5, the shop by hand on real phones and browsers. Who: *Owner*
 - [ ] Part 6, the real server (R1–R14). Who: *Owner*
@@ -95,7 +95,7 @@ Each test with its steps and what counts as passed is in [testing.md](testing.md
 | ☐ | Hero and running campaign photos without another brand's marks (D16) | Owner | The homepage has no empty blocks |
 | ☐ | The look compared with the reference pictures once photos exist | Session | Product list and product page checked on phone and computer |
 | ☐ | Staff invited, each with only the role they need | Owner | Everyone has two-step sign-in and stored their recovery codes |
-| ☐ | At least two administrators. **Staff who lose both phone and recovery codes cannot be helped yet** | Owner | Two people can open the admin |
+| ☐ | At least two administrators: only another administrator can help someone who lost both phone and recovery codes | Owner | Two people can open the admin |
 | ☐ | Free delivery, coupons, rewards and gift card settings are what you want | Owner | Read through once in the admin |
 
 ## 6. Opening day
@@ -108,7 +108,7 @@ Each test with its steps and what counts as passed is in [testing.md](testing.md
 
 ## 7. The first weeks
 
-- [ ] Session: the other review findings, accounts and privacy first (I32 to I40), then I22 to I31, I44 to I49 and the minor ones
+- [x] Session: the other review findings: I22 to I40, I44 to I49 and the minor ones (done before opening, 2026-12-22)
 - [ ] Owner, weekly: bounces and complaints in SES, failed payments in Stripe, disk space, warnings in the log
 - [ ] Owner: make DMARC stricter after a few weeks without problems
 - [ ] Owner, every three months: a practice restore (guide, section 13) and Ubuntu, Docker and library updates

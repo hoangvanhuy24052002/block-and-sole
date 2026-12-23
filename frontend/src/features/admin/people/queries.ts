@@ -82,6 +82,7 @@ export type StaffAction =
   | { kind: 'resend'; id: number }
   | { kind: 'update'; id: number; roles: string[]; storeId?: number; version: number }
   | { kind: 'disable'; id: number; reason: string }
+  | { kind: 'resetTwoStep'; id: number; reason: string }
   | { kind: 'enable'; id: number };
 
 export function useStaffAction() {
@@ -98,6 +99,8 @@ export function useStaffAction() {
             body: { roles: action.roles, storeId: action.storeId, version: action.version } });
         case 'disable':
           return api<StaffRow>(`/admin/staff/${action.id}/disable`, { method: 'POST', body: { reason: action.reason } });
+        case 'resetTwoStep':
+          return api<StaffRow>(`/admin/staff/${action.id}/two-step/reset`, { method: 'POST', body: { reason: action.reason } });
         default:
           return api<StaffRow>(`/admin/staff/${action.id}/enable`, { method: 'POST', body: {} });
       }

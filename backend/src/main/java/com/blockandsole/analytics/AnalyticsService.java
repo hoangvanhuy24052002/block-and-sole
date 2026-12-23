@@ -307,8 +307,12 @@ public class AnalyticsService {
                                sum(subtotal - discount) AS sales
                         FROM paid WHERE promotion_name IS NOT NULL GROUP BY promotion_name
                         UNION ALL
-                        SELECT 'Code', coupon_code, count(*), sum(discount - promotion_discount), sum(subtotal - discount)
+                        SELECT 'Code', coupon_code, count(*), sum(discount - promotion_discount - reward_discount),
+                               sum(subtotal - discount)
                         FROM paid WHERE coupon_code IS NOT NULL GROUP BY coupon_code
+                        UNION ALL
+                        SELECT 'Rewards', 'Points used', count(*), sum(reward_discount), sum(subtotal - discount)
+                        FROM paid WHERE reward_discount > 0 HAVING count(*) > 0
                         ORDER BY discount DESC, name
                         """)
                 .param("s", p.start()).param("e", p.end())
@@ -334,7 +338,7 @@ public class AnalyticsService {
         String rate = use.all() == 0 ? "not available" : percent(BigDecimal.valueOf(use.discounted()), BigDecimal.valueOf(use.all())) + "%";
         return report("discounts", p, null, columns, rows, totals, List.of(
                 use.discounted() + " of " + use.all() + " orders had a discount (" + rate + ").",
-                "An order with both a promotion and a code appears on both rows, each with its own discount.",
+                "An order with a promotion, a code and points appears on each of those rows, each with its own discount.",
                 "Free delivery offers lower the delivery price, so they are not in the discount amounts."));
     }
 

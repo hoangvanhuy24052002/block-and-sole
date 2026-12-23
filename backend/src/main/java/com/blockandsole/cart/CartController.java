@@ -132,7 +132,8 @@ class CartController {
         if (userId.isPresent()) {
             return CartOwner.user(userId.getAsLong());
         }
-        var existing = cookie.read(request);
+        // A made-up cookie, or one whose bag was deleted, starts a new bag like no cookie at all: the limit below counts it.
+        var existing = cookie.read(request).filter(hash -> !create || carts.guestBagExists(hash));
         if (existing.isPresent()) {
             return CartOwner.guest(existing.get());
         }

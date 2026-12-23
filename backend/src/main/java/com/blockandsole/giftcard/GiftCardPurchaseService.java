@@ -128,7 +128,7 @@ public class GiftCardPurchaseService {
             }
             return new PurchaseStart(purchase.number(), secret, provider.publishableKey(), purchase.amount(), purchase.currency());
         } catch (PaymentProviderException e) {
-            log.warn("Could not start payment for gift card purchase {}: {}", purchase.number(), e.getMessage());
+            log.warn("Could not start payment for gift card purchase {}: {}", purchase.number(), com.blockandsole.shared.error.LogSafe.of(e));
             throw new ApiException(ErrorCode.PAYMENTS_UNAVAILABLE, "We couldn't reach our payment provider. Try again in a moment.");
         }
     }
@@ -201,7 +201,7 @@ public class GiftCardPurchaseService {
             try {
                 markPaidIfProviderSaysSo(purchase);
             } catch (PaymentProviderException e) {
-                log.warn("Server-side payment check failed for gift card purchase {}: {}", purchase.number(), e.getMessage());
+                log.warn("Server-side payment check failed for gift card purchase {}: {}", purchase.number(), com.blockandsole.shared.error.LogSafe.of(e));
             }
             purchase = byId(purchase.id());
         }
@@ -248,7 +248,7 @@ public class GiftCardPurchaseService {
                     paid++;
                 }
             } catch (PaymentProviderException e) {
-                log.warn("Checking unpaid gift card purchases stopped at {}: {}", purchase.number(), e.getMessage());
+                log.warn("Checking unpaid gift card purchases stopped at {}: {}", purchase.number(), com.blockandsole.shared.error.LogSafe.of(e));
                 break; // the provider is probably down: the next run tries again
             }
         }

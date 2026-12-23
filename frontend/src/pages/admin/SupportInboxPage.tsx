@@ -17,7 +17,7 @@ import { useAdminTicket, useAdminTickets, useStaffReply, useSupportCounts, useUp
 import type { AdminTicket, SupportFilters, TicketUpdate } from '@/features/admin/support/types';
 import { AttachmentPicker, TicketStatusBadge, TicketThread } from '@/features/support/components';
 import { useContactOptions } from '@/features/support/queries';
-import { CATEGORIES, PRIORITIES, STATUSES, type Priority } from '@/features/support/types';
+import { CATEGORIES, PRIORITIES, STATUSES, type Priority, type TicketStatus } from '@/features/support/types';
 
 const TABS = ['ACTIVE', 'OPEN', 'WAITING_ON_US', 'WAITING_ON_CUSTOMER', 'RESOLVED', 'CLOSED', ''] as const;
 const PRIORITY_TONE: Record<Priority, BadgeTone> = { LOW: 'neutral', NORMAL: 'neutral', HIGH: 'accent', URGENT: 'sale' };
@@ -219,7 +219,7 @@ function TicketDetail({ ticket }: { ticket: AdminTicket }) {
               <Link to={`/admin/orders/${ticket.orderNumber}`} className="font-semibold hover:underline">{t('admin.support.order', { number: ticket.orderNumber })}</Link>
             )}
           </Panel>
-          <SettingsForm key={ticket.version} ticket={ticket} />
+          <SettingsForm key={ticket.number} ticket={ticket} />
           <Panel className="p-5">
             <h2 className="text-base font-bold">{t('admin.support.history')}</h2>
             <ol className="mt-3 grid gap-3 text-sm">
@@ -263,10 +263,11 @@ function StaffReplyForm({ ticket, maxFiles, maxMb }: { ticket: AdminTicket; maxF
           if (!text) { setError(t('support.messageRequired')); return; }
           if (/[<>]/.test(text)) { setError(t('support.plainText')); return; }
           setError(null);
-          reply.mutate({ message: text, internal, files }, {
+          // Files picked for a reply are hidden while a note is written: they stay for the reply.
+          reply.mutate({ message: text, internal, files: internal ? [] : files }, {
             onSuccess: () => {
               toast.success(internal ? t('admin.support.noteAdded') : t('admin.support.replySent'));
-              setMessage(''); setFiles([]); setInternal(false);
+              setMessage(''); if (!internal) setFiles([]); setInternal(false);
             },
             onError: (err) => setError(actionErrorMessage(t, err)),
           });
@@ -287,13 +288,18 @@ function StaffReplyForm({ ticket, maxFiles, maxMb }: { ticket: AdminTicket; maxF
   );
 }
 
+interface SettingsEdits { status?: TicketStatus; priority?: Priority; assignee?: string; store?: string }
+
+/** Keeps what was chosen here when a reply is sent first; the other fields follow the ticket (I49). */
 function SettingsForm({ ticket }: { ticket: AdminTicket }) {
   const { t } = useTranslation();
   const update = useUpdateTicket(ticket.number);
-  const [status, setStatus] = useState(ticket.status);
-  const [priority, setPriority] = useState(ticket.priority);
-  const [assignee, setAssignee] = useState(ticket.assignee ? String(ticket.assignee.id) : '');
-  const [store, setStore] = useState(ticket.store ? String(ticket.store.id) : '');
+  const [edits, setEdits] = useState<SettingsEdits>({});
+  const choose = (change: SettingsEdits) => setEdits((all) => ({ ...all, ...change }));
+  const status = edits.status ?? ticket.status;
+  const priority = edits.priority ?? ticket.priority;
+  const assignee = edits.assignee ?? (ticket.assignee ? String(ticket.assignee.id) : '');
+  const store = edits.store ?? (ticket.store ? String(ticket.store.id) : '');
   const [error, setError] = useState<string | null>(null);
   const changed = status !== ticket.status || priority !== ticket.priority
     || assignee !== (ticket.assignee ? String(ticket.assignee.id) : '') || store !== (ticket.store ? String(ticket.store.id) : '');
@@ -309,7 +315,7 @@ function SettingsForm({ ticket }: { ticket: AdminTicket }) {
           if (store !== (ticket.store ? String(ticket.store.id) : '')) body.storeId = store ? Number(store) : 0;
           setError(null);
           update.mutate(body, {
-            onSuccess: () => toast.success(t('admin.support.updated')),
+            onSuccess: () => { setEdits({}); toast.success(t('admin.support.updated')); },
             onError: (err) => setError(actionErrorMessage(t, err)),
           });
         }}>
@@ -317,13 +323,13 @@ function SettingsForm({ ticket }: { ticket: AdminTicket }) {
           <UserCheck className="size-4" aria-hidden="true" />{t('admin.support.settings')}
         </h2>
         <FormAlert message={error} />
-        <SelectField label={t('admin.status')} value={status} onChange={(ev) => setStatus(ev.target.value as typeof status)}
+        <SelectField label={t('admin.status')} value={status} onChange={(ev) => choose({ status: ev.target.value as TicketStatus })}
           options={STATUSES.map((s) => ({ value: s, label: t(`support.staffStatus.${s}`) }))} />
-        <SelectField label={t('admin.support.priority')} value={priority} onChange={(ev) => setPriority(ev.target.value as Priority)}
+        <SelectField label={t('admin.support.priority')} value={priority} onChange={(ev) => choose({ priority: ev.target.value as Priority })}
           options={PRIORITIES.map((p) => ({ value: p, label: t(`admin.support.priorities.${p}`) }))} />
-        <SelectField label={t('admin.support.assigned')} value={assignee} onChange={(ev) => setAssignee(ev.target.value)}
+        <SelectField label={t('admin.support.assigned')} value={assignee} onChange={(ev) => choose({ assignee: ev.target.value })}
           options={[{ value: '', label: t('admin.support.nobody') }, ...ticket.staff.map((s) => ({ value: String(s.id), label: s.name }))]} />
-        <SelectField label={t('admin.support.store')} value={store} onChange={(ev) => setStore(ev.target.value)}
+        <SelectField label={t('admin.support.store')} value={store} onChange={(ev) => choose({ store: ev.target.value })}
           options={[{ value: '', label: t('admin.support.noStore') }, ...ticket.stores.map((s) => ({ value: String(s.id), label: `${s.name}, ${s.city}` }))]} />
         {status === 'RESOLVED' && ticket.status !== 'RESOLVED' && <p className="text-sm text-steel">{t('admin.support.resolveNote')}</p>}
         <Button type="submit" disabled={!changed} loading={update.isPending}>{t('admin.support.saveSettings')}</Button>

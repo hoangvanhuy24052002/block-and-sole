@@ -93,7 +93,7 @@ public class InAppNotificationService {
                         WHERE user_id = :u AND created_at > :since ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset
                         """)
                 .param("u", userId).param("since", since())
-                .param("limit", pageSize).param("offset", (page - 1) * pageSize)
+                .param("limit", pageSize).param("offset", (page - 1L) * pageSize)
                 .query((rs, n) -> new NotificationView(rs.getLong("id"), rs.getString("topic"), rs.getString("title"),
                         rs.getString("body"), rs.getString("link"), rs.getTimestamp("read_at") != null,
                         rs.getTimestamp("created_at").toInstant()))

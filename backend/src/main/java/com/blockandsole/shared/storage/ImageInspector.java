@@ -1,10 +1,15 @@
 package com.blockandsole.shared.storage;
 
 import com.blockandsole.shared.storage.ImageRejectedException.Reason;
+import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.ErrorCode;
+import java.awt.Graphics2D;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.MessageDigest;
@@ -12,9 +17,16 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageOutputStream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -28,6 +40,11 @@ public class ImageInspector {
 
     /** Refuse anything that would decode to more than this many pixels (decompression bombs). */
     static final long MAX_PIXELS = 50_000_000L;
+    /** Customers' photos: enough for a phone's normal 12 or 24 megapixel photo, half the memory of a staff photo (I34). */
+    static final long MAX_CUSTOMER_PIXELS = 25_000_000L;
+    /** An open photo takes 3 to 4 bytes per pixel, whatever the file size, so only a few are open at a time. */
+    static final Semaphore OPEN_PHOTOS = new Semaphore(2, true);
+    private static final int WAIT_SECONDS = 20;
 
     private static final Set<String> PNG_KEEP = Set.of(
             "IHDR", "PLTE", "IDAT", "IEND", "tRNS", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "pHYs",
@@ -48,6 +65,23 @@ public class ImageInspector {
      * Every other rule (type from the bytes, size, full decode, metadata removal) is unchanged.
      */
     public InspectedImage inspect(byte[] bytes, int minShortSide) {
+        return inspect(bytes, minShortSide, MAX_PIXELS, false);
+    }
+
+    /** A customer's photo with the usual minimum size. */
+    public InspectedImage inspectCustomerPhoto(byte[] bytes) {
+        return inspectCustomerPhoto(bytes, limits.minShortSide());
+    }
+
+    /**
+     * The same checks for a photo sent by a customer: a lower pixel limit, and a phone photo stored sideways is turned
+     * upright and saved again instead of refused (I48).
+     */
+    public InspectedImage inspectCustomerPhoto(byte[] bytes, int minShortSide) {
+        return inspect(bytes, minShortSide, MAX_CUSTOMER_PIXELS, true);
+    }
+
+    private InspectedImage inspect(byte[] bytes, int minShortSide, long maxPixels, boolean turn) {
         if (bytes == null || bytes.length == 0) {
             throw new ImageRejectedException(Reason.EMPTY, "The file is empty.");
         }
@@ -60,12 +94,35 @@ public class ImageInspector {
             throw new ImageRejectedException(Reason.UNSUPPORTED_TYPE, "Only JPG, PNG and WebP images are accepted.");
         }
 
-        if (format == ImageFormat.JPEG && safeOrientation(bytes) != 1) {
+        int orientation = format == ImageFormat.JPEG ? safeOrientation(bytes) : 1;
+        if (orientation != 1 && !turn) {
             // Removing EXIF would also remove the rotation flag and show the photo sideways.
             throw new ImageRejectedException(Reason.NEEDS_ROTATION,
                     "This photo is stored sideways with a camera rotation flag. Save it upright and upload it again.");
         }
-        BufferedImage decoded = decode(bytes, format);
+        boolean open;
+        try {
+            open = OPEN_PHOTOS.tryAcquire(WAIT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            open = false;
+        }
+        if (!open) {
+            throw new ApiException(ErrorCode.STORAGE_UNAVAILABLE, "Many photos are being uploaded right now. Try again shortly.");
+        }
+        try {
+            BufferedImage decoded = decode(bytes, format, maxPixels);
+            if (orientation == 1) {
+                return clean(bytes, format, decoded, minShortSide);
+            }
+            BufferedImage upright = turnUpright(decoded, orientation);
+            return clean(writeJpeg(upright), format, upright, minShortSide);
+        } finally {
+            OPEN_PHOTOS.release();
+        }
+    }
+
+    private static InspectedImage clean(byte[] bytes, ImageFormat format, BufferedImage decoded, int minShortSide) {
         int width = decoded.getWidth();
         int height = decoded.getHeight();
         if (Math.min(width, height) < minShortSide) {
@@ -87,7 +144,49 @@ public class ImageInspector {
         return new InspectedImage(clean, format, width, height, sha256Hex(clean), decoded.getColorModel().hasAlpha());
     }
 
-    private static BufferedImage decode(byte[] bytes, ImageFormat format) {
+    /** Turns or mirrors the pixels the way the camera's flag (2 to 8) asks. */
+    private static BufferedImage turnUpright(BufferedImage in, int orientation) {
+        int w = in.getWidth();
+        int h = in.getHeight();
+        AffineTransform t = switch (orientation) {
+            case 2 -> new AffineTransform(-1, 0, 0, 1, w, 0);
+            case 3 -> new AffineTransform(-1, 0, 0, -1, w, h);
+            case 4 -> new AffineTransform(1, 0, 0, -1, 0, h);
+            case 5 -> new AffineTransform(0, 1, 1, 0, 0, 0);
+            case 6 -> new AffineTransform(0, 1, -1, 0, h, 0);
+            case 7 -> new AffineTransform(0, -1, -1, 0, h, w);
+            case 8 -> new AffineTransform(0, -1, 1, 0, 0, w);
+            default -> new AffineTransform();
+        };
+        boolean sideways = orientation >= 5 && orientation <= 8;
+        BufferedImage out = new BufferedImage(sideways ? h : w, sideways ? w : h, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.drawImage(in, t, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    private static byte[] writeJpeg(BufferedImage image) {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream stream = new MemoryCacheImageOutputStream(out)) {
+            writer.setOutput(stream);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(0.9f);
+            writer.write(null, new IIOImage(image, null, null), param);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+
+    private static BufferedImage decode(byte[] bytes, ImageFormat format, long maxPixels) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
             Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName(format.id());
             if (in == null || !readers.hasNext()) {
@@ -97,8 +196,9 @@ public class ImageInspector {
             try {
                 reader.setInput(in, true, true);
                 long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
-                if (pixels > MAX_PIXELS) {
-                    throw new ImageRejectedException(Reason.TOO_LARGE, "The image has too many pixels (max 50 megapixels).");
+                if (pixels > maxPixels) {
+                    throw new ImageRejectedException(Reason.TOO_LARGE,
+                            "The image has too many pixels (max " + maxPixels / 1_000_000 + " megapixels).");
                 }
                 BufferedImage image = reader.read(0);
                 if (image == null) {

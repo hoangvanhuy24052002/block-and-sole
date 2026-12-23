@@ -41,8 +41,8 @@ public class ContentAdminService {
 
     static final Set<String> CAMPAIGN = Set.of("HERO", "EDITORIAL", "BANNER");
     static final int MAX_SECTIONS = 40;
-    /** Store paths only, the same rule as the database check: homepage buttons never leave the store. */
-    private static final Pattern CTA_HREF = Pattern.compile("^/[A-Za-z0-9/_?=&.-]*$");
+    /** Store paths only, the same rule as the database check: homepage buttons never leave the store ("//site" would). */
+    private static final Pattern CTA_HREF = Pattern.compile("^/(?!/)[A-Za-z0-9/_?=&.-]*$");
 
     private final JdbcClient jdbc;
     private final AuditService audit;

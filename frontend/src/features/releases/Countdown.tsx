@@ -5,7 +5,7 @@ import { timeLeft } from './format';
 
 /**
  * Ticks toward a time, corrected by the server's clock ({@code skewMs} = server time minus this device's),
- * so a wrong phone clock never shows the wrong count. Calls {@code onDone} once when it reaches zero.
+ * so a wrong phone clock never shows the wrong count.
  */
 function useNow(skewMs: number, everyMs: number) {
   const [now, setNow] = useState(() => Date.now() + skewMs);
@@ -18,7 +18,8 @@ function useNow(skewMs: number, everyMs: number) {
 
 /**
  * The release countdown as four block-grid tiles (days, hours, minutes, seconds). The ticking numbers are
- * hidden from screen readers; the release date next to it carries the meaning.
+ * hidden from screen readers; the release date next to it carries the meaning. At zero it calls {@code onDone}, and
+ * again after 2, 4, 8… seconds (at most 30) while it stays on the page: the server may open a moment later (I29).
  */
 export function CountdownBlocks({ to, skewMs = 0, onDone, tone = 'light' }: {
   to: string;
@@ -29,13 +30,22 @@ export function CountdownBlocks({ to, skewMs = 0, onDone, tone = 'light' }: {
   const { t } = useTranslation();
   const now = useNow(skewMs, 1000);
   const left = timeLeft(to, now);
-  const fired = useRef(false);
+  const latest = useRef(onDone);
   useEffect(() => {
-    if (left.done && !fired.current) {
-      fired.current = true;
-      onDone?.();
-    }
-  }, [left.done, onDone]);
+    latest.current = onDone;
+  }, [onDone]);
+  useEffect(() => {
+    if (!left.done) return;
+    let wait = 2000;
+    let id: number;
+    const check = () => {
+      latest.current?.();
+      id = window.setTimeout(check, wait);
+      wait = Math.min(wait * 2, 30_000);
+    };
+    check();
+    return () => window.clearTimeout(id);
+  }, [left.done]);
   const units = [
     [left.days, t('releases.units.days')],
     [left.hours, t('releases.units.hours')],

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createAdmin, signInWithNewTwoStep } from './admin-helpers';
 import {
-  clearCatalogueCache, expectAccessible, liveTestProduct, PASSWORD, resetRateLimits, retireTestProduct, shoot, sql, sqlRows, TEST_PRODUCT,
+  clearCatalogueCache, expectAccessible, liveTestProduct, PASSWORD, resetRateLimits, retireTestProduct, shoot, sql, sqlRows, storeTime, TEST_PRODUCT,
 } from './helpers';
 
 test.beforeEach(resetRateLimits);
@@ -57,11 +57,7 @@ test('a members-only release: schedule, remind, open on the server clock and kee
     await dialog.getByLabel('Find a colourway').fill(STYLE);
     await dialog.getByRole('button', { name: 'Search', exact: true }).click();
     await dialog.getByRole('button', { name: /Night Black · E2E-BAG-BLK/ }).click();
-    const when = new Date(Date.now() + 2 * 86_400_000);
-    when.setMinutes(0, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    await dialog.getByLabel(/^Release time/).fill(
-      `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}T${pad(when.getHours())}:00`);
+    await dialog.getByLabel(/^Release time/).fill(storeTime(2 * 24 * 60, true));
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(admin.getByText('Release saved.')).toBeVisible();
     await expect(admin.getByRole('cell', { name: 'Testline Bag Test Runner' })).toBeVisible();
@@ -136,7 +132,7 @@ test('a members-only release: schedule, remind, open on the server clock and kee
     expect(sqlRows(`SELECT sent_at IS NOT NULL FROM stock_alert a JOIN app_user u ON u.id = a.user_id WHERE u.email = '${email}'`))
       .toEqual(['t']);
     await expectAccessible(page);
-    expect(errors.filter((e) => !/409|Failed to load resource/.test(e))).toEqual([]);
+    expect(errors.filter((e) => !/status of 409/.test(e))).toEqual([]);
   } finally {
     clearRelease();
     retireTestProduct();

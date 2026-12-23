@@ -1,3 +1,4 @@
+import { isoToStoreTime, storeTimeToIso } from '../campaigns/time';
 import { formatPrice } from '@/features/catalog/format';
 import type {
   AdminProduct,
@@ -32,18 +33,11 @@ export function isLive(status: ProductStatus) {
   return LIVE_STATUSES.includes(status);
 }
 
-/** ISO instant → value for <input type="datetime-local"> in the browser's time zone. */
-export function toLocalInput(iso: string | undefined | null): string {
-  if (!iso) return '';
-  const date = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
+/** ISO instant → value for <input type="datetime-local">, in store time like every date the admin shows (I23). */
+export const toLocalInput = (iso: string | undefined | null): string => isoToStoreTime(iso);
 
-/** <input type="datetime-local"> value → ISO instant, or null when empty. */
-export function fromLocalInput(value: string): string | null {
-  return value ? new Date(value).toISOString() : null;
-}
+/** <input type="datetime-local"> value, read as store time → ISO instant, or null when empty. */
+export const fromLocalInput = (value: string): string | null => storeTimeToIso(value);
 
 /** The product as an update request, so a step can change its own fields and keep the rest. */
 export function toInput(product: AdminProduct): ProductInput {

@@ -696,3 +696,28 @@ Store locator, support tickets, in-app notifications and notification preference
 - **Email has its own thread (I41).** The 5-second mail timeouts (17b) were not enough: all background jobs took turns on one thread, so 20 slow emails could hold up refunds and order expiry for minutes. Email now runs on `mailScheduler`; refunds and payment cancellations from the same outbox run with the other jobs. Those still take turns, so no two of them compete for the same rows.
 - **One campaign per click (I43).** The campaign editor does one step at a time and stays locked until the page of the saved campaign opens. Not enforced by the server: two people may well make two campaigns with the same name.
 - **Confirmed, with a test each:** nginx lets through every upload the API accepts (I42, 17b; also tried with 3 MB and 18.5 MB through the real nginx image), and a yes/no field left out counts as no (I50, 17a).
+
+## D147. Accounts, privacy and the other Important findings: I22 to I40 and I44 to I49 (2026-12-22)
+- **Ended sign-ins stay ended (I32).** `app_user.session_epoch` (V29) goes up whenever every sign-in of an account must end. Each session remembers the number it started with and is checked against it, so an old one stops working even if Redis could not delete it.
+- **Staff codes (I33):** wrong two-step codes are counted in PostgreSQL as well as in Redis, so the limit holds while Redis is down.
+- **Deleting an account (I35, I36)** also empties the outbox, gift card, audit and return texts that hold the person's details, and ends a newsletter sign-up made with the same address. The audit log keeps who did what and when; only the sentence with the name is replaced, which the database allows for nothing else. Old outbox rows are emptied every night.
+- **Consent and support history (I40)** can no longer be deleted or truncated, also not by SQL.
+- A newsletter sign-up made without an account joins the account only once its email is confirmed.
+- **French messages (I31).** The code keeps throwing English. `i18n/errors.fr.txt` holds the French, looked up for requests from French pages; a test fails when a customer message has none. Chosen over message codes everywhere: one list for the French reviewer, no change to 300 throw sites.
+- **Hidden reviews (I27):** a moderator's decision outlives a deleted review (`hidden_review_memory`, V30) and moves to the customer's next review of that product.
+- **Photos (I34, I48).** Customers' photos have a lower pixel limit than staff photos. A sideways phone photo is turned upright and saved again instead of refused (this extends D95).
+- **Store time (I23):** every date and time field in the admin is read and shown in the store's time zone, whatever the computer's.
+- **Signing out (I37, I38):** the browser drops everything saved for that person, and an expired session goes to sign-in.
+
+## D148. Minor order findings (2026-12-22)
+- When a whole order is cancelled while a partial refund still waits, the last refund names its own amount, so the order of the two does not matter.
+- A guest order placed moments ago goes with its visitor when they sign in, so they can finish paying and see the confirmation.
+- Tax: only the newest rate of each tax counts, also when nobody gave the one before it an end date.
+
+## D149. Minor findings on email, staff and the shop pages (2026-12-22)
+- **Marketing email is checked again just before it goes out.** If the person has left since it was queued, it is deleted and the campaign shows them as skipped.
+- **A paused account answers like a wrong password.** Its owner was told by email; a stranger learns nothing.
+- **Staff who lost their phone and recovery codes:** another person with `staff.manage` can reset their two-step sign-in with a reason. It ends their sign-ins, is audited and emails them; the next sign-in sets it up again. Nobody can reset their own.
+- **A checkout attempt that has expired** starts a new order by itself instead of locking the page. If Stripe's form cannot load, the page says so and offers another try.
+- **Removing** a holiday, store photo or brand logo asks first.
+- **Browser tests** clean up after every run, also a failed one (`e2e/teardown.ts`): their staff accounts are disabled and their products, brands, categories and code are not for sale. Customers and orders stay, because histories are append-only.

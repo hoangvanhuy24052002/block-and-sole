@@ -6,15 +6,12 @@ import { buttonClasses } from '@/components/ui/buttonStyles';
 import { ErrorState, Skeleton } from '@/components/ui/States';
 import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
-import { formatPrice } from '@/features/catalog/format';
+import { formatPercent, formatPrice } from '@/features/catalog/format';
 import { PaymentForm } from '@/features/checkout/PaymentForm';
 import { useConfirmOrder, usePayAgain } from '@/features/checkout/queries';
+import { DiscountRows, TotalRow } from '@/features/orders/OrderTotals';
 import { useSession } from '@/features/auth/queries';
 import type { OrderView } from '@/features/checkout/types';
-
-function percent(rate: number): string {
-  return `${Number((rate * 100).toFixed(3))}%`;
-}
 
 type State = 'confirmed' | 'pending' | 'failed' | 'refunded' | 'cancelled' | 'expired';
 
@@ -83,11 +80,11 @@ export function OrderConfirmationPage() {
           ))}
         </ul>
         <dl className="mt-4 flex flex-col gap-2 border-t border-line pt-4 text-sm">
-          <Row label={t('checkout.subtotal')} value={formatPrice(o.subtotal)} />
-          {o.discount > 0 && <Row label={t('bag.coupon.discount', { code: o.couponCode ?? '' })} value={`−${formatPrice(o.discount)}`} />}
-          <Row label={t('checkout.deliveryLine')} value={o.shipping === 0 ? t('bag.delivery.free') : formatPrice(o.shipping)} />
+          <TotalRow label={t('checkout.subtotal')} value={formatPrice(o.subtotal)} />
+          <DiscountRows order={o} />
+          <TotalRow label={t('checkout.deliveryLine')} value={o.shipping === 0 ? t('bag.delivery.free') : formatPrice(o.shipping)} />
           {o.taxes.map((tax) => (
-            <Row key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
+            <TotalRow key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: formatPercent(tax.rate) })} value={formatPrice(tax.amount)} />
           ))}
           <div className="flex justify-between border-t border-line pt-3 text-base">
             <dt className="font-semibold">{t('checkout.total')}</dt>
@@ -95,8 +92,8 @@ export function OrderConfirmationPage() {
           </div>
           {o.giftCardAmount > 0 && (
             <>
-              <Row label={t('checkout.giftCard.line', { last4: o.giftCardLast4 ?? '' })} value={`−${formatPrice(o.giftCardAmount)}`} />
-              <Row label={t('checkout.paidByCard')} value={formatPrice(Math.round((o.total - o.giftCardAmount) * 100) / 100)} />
+              <TotalRow label={t('checkout.giftCard.line', { last4: o.giftCardLast4 ?? '' })} value={`−${formatPrice(o.giftCardAmount)}`} />
+              <TotalRow label={t('checkout.paidByCard')} value={formatPrice(Math.round((o.total - o.giftCardAmount) * 100) / 100)} />
             </>
           )}
         </dl>
@@ -134,15 +131,6 @@ function PayAgain({ orderNumber, onDone }: { orderNumber: string; onDone: () => 
         {t('confirmation.failed.again')}
       </Button>
       {again.isError && <p role="alert" className="text-sm font-semibold text-brick">{errorMessage(t, again.error)}</p>}
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between">
-      <dt>{label}</dt>
-      <dd className="font-semibold">{value}</dd>
     </div>
   );
 }

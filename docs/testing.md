@@ -167,15 +167,15 @@ Who: *Owner*, with a *Session* if you like. Steps are in [deployment.md](deploym
 
 Who: *Session*.
 
-- [ ] **G1** Two checkout requests at truly the same moment (the current test sends them one after the other)
-- [ ] **G2** A payment whose amount does not match the order
-- [ ] **G3** Tests that depend on what other tests leave behind, such as the stock tests
-- [ ] **G4** Browser checks that can never fail, and tests that leave accounts and products behind
-- [ ] **G5** The draws test uses up one pair of stock each run
+- [x] **G1** Two checkout requests at truly the same moment (the current test sends them one after the other)
+- [x] **G2** A payment whose amount does not match the order
+- [x] **G3** Tests that depend on what other tests leave behind, such as the stock tests
+- [x] **G4** Browser checks that can never fail, and tests that leave accounts and products behind
+- [x] **G5** The draws test uses up one pair of stock each run
 - [ ] **G6** Real card payments in the browser tests with Stripe's test mode; today they use a stand-in
 - [ ] **G7** The browser tests in Safari's and Firefox's engines (needs a download)
 - [ ] **G8** The browser tests at GitHub before each release, not only by hand
-- [ ] **G9** A test for each remaining finding of the code review as it is fixed: I22 to I40, I44 to I49 and the minor ones
+- [x] **G9** A test for each remaining finding of the code review as it is fixed: I22 to I40, I44 to I49 and the minor ones
 - [ ] **G10** Backup and restore as one automatic drill, so it runs after every change to `deploy`
 
 ## 8. Tests that repeat

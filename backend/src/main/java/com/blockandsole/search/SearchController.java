@@ -24,12 +24,12 @@ class SearchController {
 
     /** Search results with every product-list filter. {@code q} is required. */
     @GetMapping
-    ProductPage search(@RequestParam MultiValueMap<String, String> params) {
+    ProductPage search(@RequestParam MultiValueMap<String, String> params, jakarta.servlet.http.HttpServletRequest request) {
         ProductFilter filter = ProductFilter.from(params);
         if (filter.query() == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Enter something to search for.");
         }
-        return search.search(filter);
+        return search.search(filter, request.getRemoteAddr());
     }
 
     /** Autocomplete as you type: products, brands, categories and matching popular searches. */

@@ -155,8 +155,12 @@ class Tickets {
                     .param("hash", f.image().sha256()).param("now", now).update();
         }
         if (!internal) {
-            jdbc.sql("UPDATE support_ticket SET last_message_at = :now, updated_at = :now WHERE id = :t")
-                    .param("now", now).param("t", ticketId).update();
+            // A customer's message raises the version, so staff can't close the ticket from a page without it (I47).
+            jdbc.sql("""
+                            UPDATE support_ticket SET last_message_at = :now, updated_at = :now, version = version + :seen
+                            WHERE id = :t
+                            """)
+                    .param("now", now).param("seen", "STAFF".equals(authorType) ? 0 : 1).param("t", ticketId).update();
         }
         return id;
     }
@@ -314,11 +318,15 @@ class Tickets {
                 paragraphs.add(p.strip());
             }
         }
-        paragraphs.add(l.t("Reply from your ticket page so the whole conversation stays together.",
-                "Répondez depuis la page de votre demande pour garder toute la conversation au même endroit."));
+        boolean closed = "CLOSED".equals(t.status());
+        paragraphs.add(closed
+                ? l.t("This ticket is closed, so it can't take replies. Need more help? Open a new ticket and mention " + t.number() + ".",
+                        "Cette demande est fermée et n’accepte plus de réponses. Besoin d’aide? Ouvrez une nouvelle demande et mentionnez " + t.number() + ".")
+                : l.t("Reply from your ticket page so the whole conversation stays together.",
+                        "Répondez depuis la page de votre demande pour garder toute la conversation au même endroit."));
         outbox.enqueueEmail(t.email(), new EmailContent(
                 l.t("New reply on your ticket " + t.number(), "Nouvelle réponse à votre demande " + t.number()),
-                EmailContent.hi(l, t.name()), paragraphs, l.t("View and reply", "Voir et répondre"), link(t), null, l));
+                EmailContent.hi(l, t.name()), paragraphs, closed ? viewTicket(l) : l.t("View and reply", "Voir et répondre"), link(t), null, l));
         notifications.notify(t.guest() ? null : t.userId(), Topic.SUPPORT,
                 l.t("New reply on " + t.number(), "Nouvelle réponse : " + t.number()),
                 l.t(staffName + " replied to \"" + t.subject() + "\".", staffName + " a répondu à « " + t.subject() + " »."),

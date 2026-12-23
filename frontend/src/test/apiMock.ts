@@ -147,7 +147,7 @@ export function mockApi(routes: Record<string, unknown | Handler>) {
         headers: { 'Content-Type': 'application/problem+json' },
       });
     }
-    const body = typeof route === 'function' ? (route as Handler)(url) : route;
+    const body = typeof route === 'function' ? await (route as Handler)(url) : route;
     if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   });

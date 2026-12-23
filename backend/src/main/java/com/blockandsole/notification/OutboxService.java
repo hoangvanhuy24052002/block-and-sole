@@ -39,8 +39,36 @@ public class OutboxService {
                 .update();
     }
 
+    /** Email addresses of deleted accounts, on orders and gift cards that must be kept (D113). */
+    public static final String REMOVED = "deleted@deleted.invalid";
+    static final java.time.Duration KEEP = java.time.Duration.ofDays(90);
+
+    /** Takes a person's address and subjects out of the outbox; what still waited is not sent (D147). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forget(String recipient) {
+        jdbc.sql("DELETE FROM outbox_message WHERE kind = 'EMAIL' AND status = 'PENDING' AND lower(recipient) = lower(:r)")
+                .param("r", recipient).update();
+        // The rows stay: campaign results count them.
+        jdbc.sql(EMPTY + " AND lower(recipient) = lower(:r)").param("removed", REMOVED).param("r", recipient).update();
+    }
+
+    /** Empties emails that were sent, or given up on, long ago. Returns how many. */
+    @Transactional
+    public int emptyOld() {
+        return jdbc.sql(EMPTY + " AND created_at < :before").param("removed", REMOVED)
+                .param("before", java.sql.Timestamp.from(clock.instant().minus(KEEP))).update();
+    }
+
+    private static final String EMPTY = """
+            UPDATE outbox_message SET recipient = :removed, subject = 'Removed', body_text = NULL, body_html = NULL,
+                   last_error = NULL, list_unsubscribe = NULL
+            WHERE kind = 'EMAIL' AND status <> 'PENDING' AND recipient <> :removed""";
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueEmail(String recipient, EmailContent content) {
+        if (REMOVED.equals(recipient)) {
+            return; // the account is deleted: there is nobody to write to
+        }
         EmailRenderer.Rendered rendered = renderer.render(content);
         Instant now = clock.instant();
         jdbc.sql("""

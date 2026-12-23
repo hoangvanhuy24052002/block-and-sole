@@ -52,7 +52,12 @@ public class ProductAdminSupport {
         if (!ProductAdminService.LIVE.contains(status)) {
             return;
         }
-        List<Item> missing = publishRule.checklist(productId, false);
+        List<Item> missing = new java.util.ArrayList<>(publishRule.checklist(productId, false));
+        // Any date will do here: one that has just passed must not block other changes.
+        if ("COMING_SOON".equals(status) && jdbc.sql("SELECT release_at IS NULL FROM product WHERE id = :id").param("id", productId)
+                .query(Boolean.class).single()) {
+            missing.add(new Item("release", "details", null, "\"Coming soon\" needs a release date."));
+        }
         if (!missing.isEmpty()) {
             throw new ApiException(ErrorCode.PUBLISH_BLOCKED,
                     "This product is live, so it must keep meeting the publish rules. Unpublish it first, or fix the list below.",

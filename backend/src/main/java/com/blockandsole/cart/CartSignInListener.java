@@ -31,7 +31,7 @@ class CartSignInListener implements SignInListener {
             cookie.clear(response);
         } catch (RuntimeException e) {
             // Keep the cookie: the guest bag is still there and the next sign-in tries again.
-            log.warn("Could not combine the guest bag for account {}: {}", userId, e.getMessage());
+            log.warn("Could not combine the guest bag for account {}: {}", userId, com.blockandsole.shared.error.LogSafe.of(e));
         }
     }
 }

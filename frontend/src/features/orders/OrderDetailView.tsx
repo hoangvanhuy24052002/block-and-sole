@@ -8,14 +8,11 @@ import { Dialog } from '@/components/ui/Dialog';
 import { toast } from '@/components/ui/toast-store';
 import { cn } from '@/lib/cn';
 import { errorMessage } from '@/features/auth/formErrors';
-import { formatPrice } from '@/features/catalog/format';
+import { formatPercent, formatPrice } from '@/features/catalog/format';
 import { formatPoints } from '@/features/rewards/format';
 import { formatDate, statusTone } from './format';
+import { DiscountRows, TotalRow } from './OrderTotals';
 import type { OrderDetail, OrderStatus } from './types';
-
-function percent(rate: number) {
-  return `${Number((rate * 100).toFixed(3))}%`;
-}
 
 const SHIP_STEPS = ['CONFIRMED', 'PACKED', 'SHIPPED', 'DELIVERED'] as const;
 const PICKUP_STEPS = ['CONFIRMED', 'PACKED', 'READY_FOR_PICKUP', 'COLLECTED'] as const;
@@ -189,20 +186,11 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraA
         <aside aria-labelledby="totals-heading" className="flex flex-col gap-4 rounded-card bg-offwhite p-6">
           <h2 id="totals-heading" className="text-lg font-bold">{t('orders.summary')}</h2>
           <dl className="flex flex-col gap-2 text-sm">
-            <Row label={t('checkout.subtotal')} value={formatPrice(order.subtotal)} />
-            {order.promotionName && (order.promotionDiscount ?? 0) > 0 && (
-              <Row label={t('bag.promotion', { name: order.promotionName })} value={`−${formatPrice(order.promotionDiscount ?? 0)}`} />
-            )}
-            {codeDiscount(order) > 0 && (
-              <Row label={order.couponCode ? t('bag.coupon.discount', { code: order.couponCode }) : t('orders.discount')}
-                value={`−${formatPrice(codeDiscount(order))}`} />
-            )}
-            {order.rewardPoints > 0 && (
-              <Row label={t('rewards.line', { points: formatPoints(order.rewardPoints) })} value={`−${formatPrice(order.rewardDiscount)}`} />
-            )}
-            <Row label={t('checkout.deliveryLine')} value={order.shipping === 0 ? t('bag.delivery.free') : formatPrice(order.shipping)} />
+            <TotalRow label={t('checkout.subtotal')} value={formatPrice(order.subtotal)} />
+            <DiscountRows order={order} />
+            <TotalRow label={t('checkout.deliveryLine')} value={order.shipping === 0 ? t('bag.delivery.free') : formatPrice(order.shipping)} />
             {order.taxes.map((tax) => (
-              <Row key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
+              <TotalRow key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: formatPercent(tax.rate) })} value={formatPrice(tax.amount)} />
             ))}
             <div className="flex justify-between border-t border-line pt-3 text-base">
               <dt className="font-semibold">{t('checkout.total')}</dt>
@@ -210,8 +198,8 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraA
             </div>
             {order.giftCardAmount > 0 && (
               <>
-                <Row label={t('checkout.giftCard.line', { last4: order.giftCardLast4 ?? '' })} value={`−${formatPrice(order.giftCardAmount)}`} />
-                <Row label={t('checkout.paidByCard')} value={formatPrice(Math.round((order.total - order.giftCardAmount) * 100) / 100)} />
+                <TotalRow label={t('checkout.giftCard.line', { last4: order.giftCardLast4 ?? '' })} value={`−${formatPrice(order.giftCardAmount)}`} />
+                <TotalRow label={t('checkout.paidByCard')} value={formatPrice(Math.round((order.total - order.giftCardAmount) * 100) / 100)} />
               </>
             )}
           </dl>
@@ -257,18 +245,4 @@ export function OrderDetailView({ order, onCancel, cancelling, onInvoice, extraA
       </Dialog>
     </div>
   );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between">
-      <dt>{label}</dt>
-      <dd className="font-semibold">{value}</dd>
-    </div>
-  );
-}
-
-/** The code's part of the discount: what is left after the promotion and the points. */
-function codeDiscount(order: OrderDetail): number {
-  return Math.round((order.discount - (order.promotionDiscount ?? 0) - (order.rewardDiscount ?? 0)) * 100) / 100;
 }

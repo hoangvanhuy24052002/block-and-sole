@@ -118,7 +118,7 @@ public enum Lang {
         return EN;
     }
 
-    static Lang ofHeader(HttpServletRequest request) {
+    public static Lang ofHeader(HttpServletRequest request) {
         String header = request.getHeader("Accept-Language");
         return header != null && header.strip().toLowerCase(Locale.ROOT).startsWith("fr") ? FR : EN;
     }

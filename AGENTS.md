@@ -59,6 +59,9 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - Every admin write calls `AuditService.record(actorId, new Change(...))` inside its own transaction, with before/after snapshots of what was edited (no secrets, addresses or review text). `audit_log` is append-only.
 - Admin edits are version-checked: the request carries the `version` it loaded; a mismatch throws `STALE_VERSION`. Deleting something still in use throws `IN_USE`.
 
+- Every sign-in of an account ends through `SessionManager`, which also raises `session_epoch` (D147); never delete sessions only in Redis.
+- A new error message customers can see needs its French in `backend/src/main/resources/i18n/errors.fr.txt` (`FrenchMessagesTest` fails without it). Log exceptions through `LogSafe`.
+
 **Frontend**
 - `src/app` (router, providers), `components/ui` (design system), `components/brand`, `features/<feature>` (API hooks + feature components), `pages`, `layouts`, `lib`, `i18n`, `styles`.
 - Server data goes through TanStack Query and `lib/api.ts` only. Zustand is only for shared UI state (toasts, later the bag drawer).
@@ -76,6 +79,8 @@ docker compose --profile app up -d --build # whole app in containers on http://l
 - In-app notifications: call `InAppNotificationService.notify` inside the same transaction as the service email (it skips guests and switched-off topics). Optional emails check `emailAllowed` first; only RELEASE emails are optional (D100). Notification links are site paths.
 - Marketing email (Phase 15) lives in `campaign`: consent only through `SubscriptionService` (`signUp` for footer and guest checkout with double opt-in, `optIn`/`update` for accounts, `leave`/`unsubscribe`), which writes `consent_event` (append-only) on every change. Check `canSend`/`CAN_SEND` again right before queueing anything marketing. Marketing email goes through `OutboxService.enqueueMarketing` (priority 1, `List-Unsubscribe`), never `enqueue`. Campaign HTML comes only from `CampaignContent.render` (escaped plain text, store paths only). Field labels on storefront pages must not start with "Email" except the main email field: the footer sign-up and the opt-in box are worded so `getByLabel`/`/^Email/` lookups stay unique.
 - Accessibility: labelled fields, `role="alert"` errors, visible focus, keyboard support, never colour alone.
+- Admin date and time fields use the store-time helpers in `features/admin/products/options.ts`. Data that belongs to a signed-in person must be covered by `features/auth/personalData.ts`, which clears it at sign-out.
+- `e2e/teardown.ts` cleans up after every browser run. A second run at the same time needs its own database and `REDIS_DB`.
 
 ### Security headers, page tags and first load (Phase 16b)
 - Site headers live in `frontend/security-headers.ts` only. After changing them, regenerate `frontend/nginx-security-headers.conf` to match (a unit test fails until they agree), and every nginx `location` that sets its own `add_header` must `include` that file.

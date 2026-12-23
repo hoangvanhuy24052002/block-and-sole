@@ -11,6 +11,7 @@ import { ErrorState, Skeleton } from '@/components/ui/States';
 import { toast } from '@/components/ui/toast-store';
 import { ApiError } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { formatDecimal } from '@/features/catalog/format';
 import { errorMessage } from '@/features/auth/formErrors';
 import { useSession } from '@/features/auth/queries';
 import { formatDate } from '@/features/orders/format';
@@ -132,7 +133,7 @@ function SummaryPanel({ summary, active, onPick }: { summary: ReviewSummary; act
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-end gap-3">
-        <span className="font-wide text-5xl leading-none">{summary.count === 0 ? '–' : summary.average.toFixed(1)}</span>
+        <span className="font-wide text-5xl leading-none">{summary.count === 0 ? '–' : formatDecimal(summary.average)}</span>
         <div className="flex flex-col gap-1">
           <Stars value={summary.average} size="lg" />
           <span className="text-sm text-steel">{t('reviews.count', { count: summary.count })}</span>

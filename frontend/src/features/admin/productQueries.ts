@@ -191,7 +191,8 @@ export function useSizeSystems() {
 
 export function useLocations() {
   return useQuery({
-    queryKey: ['admin', 'locations'],
+    // Its own key: the stock pages keep a list with other fields under ['admin', 'locations'] (I24).
+    queryKey: ['admin', 'locations', 'editor'],
     queryFn: ({ signal }) => api<StockLocation[]>('/admin/locations', { signal }),
     staleTime: 5 * 60_000,
   });

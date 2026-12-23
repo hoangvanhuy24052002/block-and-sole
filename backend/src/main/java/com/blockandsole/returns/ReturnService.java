@@ -18,6 +18,7 @@ import com.blockandsole.returns.ReturnApi.ReturnView;
 import com.blockandsole.returns.ReturnApi.SizeOption;
 import com.blockandsole.settings.SettingService;
 import com.blockandsole.shared.error.ApiException;
+import com.blockandsole.shared.error.FrenchMessages;
 import com.blockandsole.shared.i18n.Lang;
 import com.blockandsole.shared.error.ErrorCode;
 import com.blockandsole.shared.error.Problems.FieldErrorDto;
@@ -200,7 +201,7 @@ public class ReturnService {
         if (why.isEmpty() && items.stream().allMatch(i -> i.returnable() == 0)) {
             why = Optional.of("Every item on this order is already in a return.");
         }
-        return new Options(o.number(), why.isEmpty(), why.orElse(null), o.deliveredAt(),
+        return new Options(o.number(), why.isEmpty(), FrenchMessages.in(Lang.ofRequest(), why.orElse(null)), o.deliveredAt(),
                 o.deliveredAt() == null ? null : o.deliveredAt().plus(Duration.ofDays(days)), days, items,
                 summaries("r.order_id = :id", Map.<String, Object>of("id", orderId), 50, 0));
     }
@@ -318,7 +319,7 @@ public class ReturnService {
 
     @Transactional(readOnly = true)
     public ReturnPage list(long userId, int page, int pageSize) {
-        List<ReturnSummary> items = summaries("r.user_id = :u", Map.<String, Object>of("u", userId), pageSize, (page - 1) * pageSize);
+        List<ReturnSummary> items = summaries("r.user_id = :u", Map.<String, Object>of("u", userId), pageSize, (page - 1L) * pageSize);
         long total = jdbc.sql("SELECT count(*) FROM return_request WHERE user_id = :u").param("u", userId).query(Long.class).single();
         return new ReturnPage(items, page, pageSize, total);
     }
@@ -331,7 +332,7 @@ public class ReturnService {
                 .map(this::view).orElseThrow(() -> ApiException.notFound("Return"));
     }
 
-    private List<ReturnSummary> summaries(String where, Map<String, Object> params, int limit, int offset) {
+    private List<ReturnSummary> summaries(String where, Map<String, Object> params, int limit, long offset) {
         var q = jdbc.sql("""
                 SELECT r.return_number, o.order_number, r.type, r.status, r.refund_amount, r.created_at,
                        (SELECT sum(quantity) FROM return_item WHERE return_id = r.id) AS units

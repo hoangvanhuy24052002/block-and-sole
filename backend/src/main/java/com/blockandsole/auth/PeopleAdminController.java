@@ -128,6 +128,12 @@ class PeopleAdminController {
         return staff.enable(id);
     }
 
+    @PostMapping("/staff/{id}/two-step/reset")
+    @PreAuthorize("hasAuthority('staff.manage')")
+    StaffRow resetTwoStep(@PathVariable long id, @Valid @RequestBody ReasonInput body) {
+        return staff.resetTwoStep(id, body.reason());
+    }
+
     @GetMapping("/staff/{id}/activity")
     @PreAuthorize("hasAuthority('staff.manage')")
     ResponseEntity<AuditPage> activity(@PathVariable long id, @RequestParam(defaultValue = "1") int page) {

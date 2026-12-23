@@ -325,6 +325,25 @@ public class ProductCsvService {
                             rs.getString("width"), rs.getString("barcode"), (Integer) rs.getObject("weight_grams"))))
                     .list();
         }
+        // Optional columns the file leaves out keep what is saved: a file with only names and prices changes nothing else.
+        colours.replaceAll((code, c) -> keepSaved(c, savedColours.get(code), col.keySet(), errors));
+        sizes.replaceAll((sku, s) -> keepSaved(s, savedSizes.get(sku), col.keySet()));
+        // One colour has each size once, in the file and together with the sizes it has already.
+        Map<String, String> sizeOwners = new HashMap<>();
+        if (!colours.isEmpty()) {
+            jdbc.sql("""
+                            SELECT v.sku, c.style_code, v.size_system, v.size_label, v.width FROM product_variant v
+                            JOIN colourway c ON c.id = v.colourway_id WHERE c.style_code IN (:codes)""")
+                    .param("codes", colours.keySet())
+                    .query((rs, n) -> sizeOwners.put(String.join("|", rs.getString("style_code"), rs.getString("size_system"),
+                            rs.getString("size_label"), rs.getString("width")), rs.getString("sku"))).list();
+        }
+        for (SizeLine s : sizes.values()) {
+            String owner = sizeOwners.putIfAbsent(String.join("|", s.styleCode(), s.sizeSystem(), s.size(), s.width()), s.sku());
+            if (owner != null && !owner.equals(s.sku())) {
+                errors.add(new ImportError(s.line(), "size", "This colour already has this size as SKU " + owner + "."));
+            }
+        }
         Map<String, String> barcodeOwners = new HashMap<>();
         if (!barcodesInFile.isEmpty()) {
             jdbc.sql("SELECT barcode, sku FROM product_variant WHERE barcode IN (:codes)")
@@ -517,6 +536,36 @@ public class ProductCsvService {
     }
 
     // ---------------------------------------------------------------------------------------------
+
+    private static ColourLine keepSaved(ColourLine c, ExistingColour saved, Set<String> columns, List<ImportError> errors) {
+        if (saved == null) {
+            return c;
+        }
+        boolean sale = columns.contains("sale_price");
+        BigDecimal price = sale ? c.salePrice() : saved.salePrice();
+        // Dates belong to a sale: without one there is nothing to keep.
+        Instant start = columns.contains("sale_starts_at") ? c.saleStartsAt() : price == null ? null : saved.saleStartsAt();
+        Instant end = columns.contains("sale_ends_at") ? c.saleEndsAt() : price == null ? null : saved.saleEndsAt();
+        if (!sale && price != null && price.compareTo(c.regularPrice()) >= 0) {
+            errors.add(new ImportError(c.line(), "regular_price", "The saved sale price of " + price
+                    + " would not be lower. Add the column sale_price to change it."));
+        }
+        if (start != null && end != null && !end.isAfter(start)) {
+            errors.add(new ImportError(c.line(), "sale_ends_at", "The sale must end after it starts."));
+        }
+        return new ColourLine(c.line(), c.productSlug(), c.styleCode(), c.name(), c.filterColour(), c.regularPrice(), price,
+                start, end, c.costPrice());
+    }
+
+    private static SizeLine keepSaved(SizeLine s, ExistingSize saved, Set<String> columns) {
+        if (saved == null) {
+            return s;
+        }
+        return new SizeLine(s.line(), s.styleCode(), s.sku(), s.sizeSystem(), s.size(), s.sizeSort(),
+                columns.contains("width") ? s.width() : saved.width(),
+                columns.contains("barcode") ? s.barcode() : saved.barcode(),
+                columns.contains("weight_grams") ? s.weightGrams() : saved.weightGrams());
+    }
 
     private ProductLine readProduct(RowReader r, Map<String, Long> brands, Map<String, Long> categoryPaths) {
         int before = r.errorCount();

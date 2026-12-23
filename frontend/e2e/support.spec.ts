@@ -198,7 +198,10 @@ test('a guest uses the contact form and follows the ticket through the private e
 
   // Only the hash of the token is stored.
   const [stored] = sqlRows(`SELECT l.token_hash FROM support_link l JOIN support_ticket t ON t.id = l.ticket_id WHERE t.email = '${email}' LIMIT 1`);
-  expect(link).not.toContain(stored ?? 'missing');
+  const token = link.split('#token=')[1] ?? '';
+  expect(token.length).toBeGreaterThan(20);
+  expect(stored).toMatch(/^[0-9a-f]{64}$/);
+  expect(stored).not.toBe(token);
   sql(`UPDATE support_ticket SET status = 'CLOSED', closed_at = now() WHERE email = '${email}'`);
 });
 

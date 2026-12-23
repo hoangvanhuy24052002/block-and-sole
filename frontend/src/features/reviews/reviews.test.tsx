@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { createQueryClient } from '@/app/queryClient';
 import { routes } from '@/app/router';
 import { ANONYMOUS, AVAILABILITY, NAVIGATION, PRODUCT, SITE, mockApi, signedIn } from '@/test/apiMock';
+import { useDeleteReview } from './queries';
 import type { ReviewPage } from './types';
 
 const SHELL = { '/site': SITE, '/navigation': NAVIGATION, '/search/popular': { searches: [] }, '/size-chart': { rows: [] },
@@ -75,5 +76,18 @@ describe('reviews', () => {
     expect(calls.filter((c) => c.pathname.endsWith('/reviews')).length).toBe(1); // only the first GET
     await user.click(within(dialog).getByRole('radio', { name: '4 stars' }));
     expect(within(dialog).getByRole('radio', { name: '4 stars' })).toBeChecked();
+  });
+});
+
+describe('deleting a review', () => {
+  it('takes it off the customer’s own list too', async () => {
+    mockApi({ '/reviews/5': {} });
+    const client = createQueryClient();
+    client.setQueryData(['account', 'reviews'], []);
+    const { result } = renderHook(() => useDeleteReview('test-runner'), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(() => result.current.mutateAsync(5));
+    expect(client.getQueryState(['account', 'reviews'])?.isInvalidated).toBe(true);
   });
 });

@@ -352,9 +352,18 @@ Phase 17 is split in three (docs/PHASE_17.md): 17a Spring Boot, 17b production s
 ### Review fixes: quick protection ✅ (2026-12-22)
 - [x] I43 fixed; I41 was only partly fixed in Phase 17 and is now finished; I42 and I50 confirmed (docs/CODE_REVIEW.md, D146). No migration
 - [x] 3 new backend and 4 new frontend tests. Full runs: backend 398 tests, frontend typecheck, lint, 200 unit tests and build
+- [x] Browser tests: 49 pass on a copy of the dev database (one needed a second run)
+
+### Review fixes: all other findings ✅ (2026-12-22)
+- [x] I22 to I40, I44 to I49 and every Minor finding (docs/CODE_REVIEW.md, D147 to D149), with V29 and V30. No finding of the review is open
+- [x] 58 new backend and 31 new frontend tests. Full runs: backend 456 tests, frontend typecheck, lint, 231 unit tests and build
+- [x] Browser tests: 49 pass on two copies of the dev database, run side by side. The draw test failed first: it typed the computer's time into a field that is now in store time (I23). It and the releases test now type store time. All 108 phone screenshots are 360 px wide
+- [x] V26 to V30 applied to both copies
+- [ ] The French error messages (`backend/src/main/resources/i18n/errors.fr.txt`) still need a French speaker
 - [ ] Next: docs/testing.md, part 2 (B1 to B20)
 
 ## Carried forward (open items from earlier phases)
+- Browser test runs now end with a clean-up (`e2e/teardown.ts`): the staff accounts, products, brands, categories and code they made are turned off. The customers, orders and histories named below still stay in the dev database.
 - [ ] Policy pages (shipping, returns, privacy, terms, and the draw rules from 13b) are original drafts marked "needs legal review" (owner: have them reviewed, then tick "reviewed" in Settings).
 - [ ] Each Playwright inventory run leaves one archived "Stockroom Trainer" test product and one supplier "Maple Lasts …" with its purchase order in the dev database (stock movements are append-only).
 - [ ] Product images (owner): generate into `seed-images/products/`, restart the backend, then re-run `npm run e2e` and compare product grids and the product page with `docs/references/storefront.png` and `product.png`.

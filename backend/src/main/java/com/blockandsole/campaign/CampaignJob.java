@@ -26,10 +26,13 @@ class CampaignJob {
     void run() {
         try {
             sender.startDue();
-            sender.sendBatch(CampaignSender.BATCH);
-            sender.sendDigests();
+            // Campaigns and price drops share one limit a minute.
+            int left = CampaignSender.BATCH - sender.sendBatch(CampaignSender.BATCH);
+            if (left > 0) {
+                sender.sendDigests(left);
+            }
         } catch (RuntimeException e) {
-            log.warn("Campaign job did not finish: {}", e.getMessage());
+            log.warn("Campaign job did not finish: {}", com.blockandsole.shared.error.LogSafe.of(e));
         }
     }
 }

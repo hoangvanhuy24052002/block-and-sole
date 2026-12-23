@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Ban, MailPlus, RotateCcw, Search, Send, UserPlus, UsersRound } from 'lucide-react';
+import { ArrowLeft, Ban, KeyRound, MailPlus, RotateCcw, Search, Send, UserPlus, UsersRound } from 'lucide-react';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
@@ -233,7 +233,7 @@ export function StaffMemberPage() {
 function Member({ row }: { row: StaffRow }) {
   const { t } = useTranslation();
   const action = useStaffAction();
-  const [disabling, setDisabling] = useState(false);
+  const [asking, setAsking] = useState<'disable' | 'resetTwoStep' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const simple = (kind: 'resend' | 'enable', done: string) => {
@@ -253,11 +253,16 @@ function Member({ row }: { row: StaffRow }) {
               <Button variant="secondary" loading={action.isPending} icon={<MailPlus className="size-4" aria-hidden="true" />}
                 onClick={() => simple('resend', t('admin.staff.resent', { email: row.email }))}>{t('admin.staff.resend')}</Button>
             )}
+            {row.twoStep && (
+              <Button variant="ghost" icon={<KeyRound className="size-4" aria-hidden="true" />} onClick={() => setAsking('resetTwoStep')}>
+                {t('admin.staff.twoStepReset')}
+              </Button>
+            )}
             {row.status === 'DISABLED' ? (
               <Button variant="secondary" loading={action.isPending} icon={<RotateCcw className="size-4" aria-hidden="true" />}
                 onClick={() => simple('enable', t('admin.staff.enabled', { name: row.firstName }))}>{t('admin.staff.enable')}</Button>
             ) : (
-              <Button variant="ghost" icon={<Ban className="size-4" aria-hidden="true" />} onClick={() => setDisabling(true)}>
+              <Button variant="ghost" icon={<Ban className="size-4" aria-hidden="true" />} onClick={() => setAsking('disable')}>
                 {t('admin.staff.disable')}
               </Button>
             )}
@@ -284,7 +289,7 @@ function Member({ row }: { row: StaffRow }) {
         )}
         <ActivityPanel row={row} />
       </div>
-      {disabling && <DisableDialog row={row} onClose={() => setDisabling(false)} />}
+      {asking && <ReasonDialog key={asking} kind={asking} row={row} onClose={() => setAsking(null)} />}
     </>
   );
 }
@@ -360,38 +365,44 @@ function ActivityPanel({ row }: { row: StaffRow }) {
   );
 }
 
-function DisableDialog({ row, onClose }: { row: StaffRow; onClose: () => void }) {
+/** The steps that need a reason for the audit log. */
+function ReasonDialog({ kind, row, onClose }: { kind: 'disable' | 'resetTwoStep'; row: StaffRow; onClose: () => void }) {
   const { t } = useTranslation();
+  const name = `${row.firstName} ${row.lastName}`;
+  const text = kind === 'disable'
+    ? { title: t('admin.staff.disableTitle', { name }), body: t('admin.staff.disableBody'), button: t('admin.staff.disable'),
+      done: t('admin.staff.disabled', { name: row.firstName }) }
+    : { title: t('admin.staff.twoStepResetTitle', { name }), body: t('admin.staff.twoStepResetBody'), button: t('admin.staff.twoStepResetConfirm'),
+      done: t('admin.staff.twoStepResetDone', { name: row.firstName }) };
   const action = useStaffAction();
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
   const submit = () => {
-    const text = reason.trim();
-    if (text.length < 3) {
+    const why = reason.trim();
+    if (why.length < 3) {
       setError(t('admin.customers.reasonRequired'));
       return;
     }
     setError(undefined);
     setFormError(null);
-    action.mutate({ kind: 'disable', id: row.id, reason: text }, {
+    action.mutate({ kind, id: row.id, reason: why }, {
       onSuccess: () => {
-        toast.success(t('admin.staff.disabled', { name: row.firstName }));
+        toast.success(text.done);
         onClose();
       },
       onError: (e) => setFormError(orderErrorMessage(t, e)),
     });
   };
   return (
-    <Dialog open onClose={onClose} title={t('admin.staff.disableTitle', { name: `${row.firstName} ${row.lastName}` })}
-      description={t('admin.staff.disableBody')}
+    <Dialog open onClose={onClose} title={text.title} description={text.body}
       footer={
         <div className="flex flex-wrap justify-end gap-3">
           <Button variant="ghost" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" form="disable-form" loading={action.isPending}>{t('admin.staff.disable')}</Button>
+          <Button type="submit" form="reason-form" loading={action.isPending}>{text.button}</Button>
         </div>
       }>
-      <form id="disable-form" noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      <form id="reason-form" noValidate className="grid gap-4" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <FormAlert message={formError} />
         <TextAreaField label={t('admin.customers.reason')} required rows={3} maxLength={300} value={reason} error={error}
           hint={t('admin.staff.disableHint')} onChange={(e) => setReason(e.target.value)} />

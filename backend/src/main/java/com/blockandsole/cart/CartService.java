@@ -381,6 +381,14 @@ public class CartService {
                 owner.userId() == null ? 0 : rewardPoints(id)));
     }
 
+    @Transactional(readOnly = true)
+    public boolean guestBagExists(String guestHash) {
+        return find(CartOwner.guest(guestHash), false).isPresent();
+    }
+
+    /** A guest order this recent goes with its visitor when they sign in, so they can finish paying and see it (D148). */
+    private static final Duration JUST_ORDERED = Duration.ofHours(1);
+
     /**
      * Combines a guest bag into the account's bag, then deletes the guest bag. Quantities of the same
      * size add up, capped at {@link #MAX_QUANTITY} and at the stock left (never below what either bag
@@ -401,6 +409,7 @@ public class CartService {
                 .query((rs, n) -> new Line(rs.getLong("id"), rs.getLong("variant_id"), rs.getInt("quantity"),
                         rs.getBoolean("saved_for_later")))
                 .list();
+        adoptOrders(userId, guestId, guestHash);
         if (guestLines.isEmpty()) {
             jdbc.sql("DELETE FROM cart WHERE id = :id").param("id", guestId).update();
             return;
@@ -432,6 +441,24 @@ public class CartService {
                 .param("notice", capped ? "MERGE_CAPPED" : null).param("id", userCart).update();
         log.info("Guest bag combined into the bag of account {} ({} line(s){})", userId, guestLines.size(),
                 capped ? ", capped" : "");
+    }
+
+    /**
+     * The order this visitor just placed as a guest follows them into the account: the confirmation page opens and,
+     * once it is paid, its sizes leave the combined bag.
+     */
+    private void adoptOrders(long userId, long guestCart, String guestHash) {
+        List<Long> adopted = jdbc.sql("""
+                        UPDATE customer_order SET user_id = :u, cart_id = :cart, updated_at = now()
+                        WHERE cart_id = :guest AND guest_token_hash = :h AND user_id IS NULL AND created_at > :since RETURNING id
+                        """)
+                .param("u", userId).param("cart", findOrCreate(CartOwner.user(userId))).param("guest", guestCart).param("h", guestHash)
+                .param("since", Timestamp.from(clock.instant().minus(JUST_ORDERED))).query(Long.class).list();
+        if (!adopted.isEmpty()) {
+            jdbc.sql("UPDATE checkout_request SET owner_key = :key WHERE order_id IN (:ids)")
+                    .param("key", "u:" + userId).param("ids", adopted).update();
+            log.info("{} guest order(s) linked to account {} at sign-in", adopted.size(), userId);
+        }
     }
 
     /** Deletes guest bags nobody opened for {@link #GUEST_CART_LIFETIME}. Account bags are kept. */

@@ -227,4 +227,65 @@ class ReviewTest {
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].photos.length()").value(4));
     }
+
+    /** I27: deleting a hidden review and posting again doesn't put it back in the shop. */
+    @Test
+    void aHiddenReviewCannotBePutBackByPostingItAgain() throws Exception {
+        Browser author = customer();
+        long id = write(author, FIVE);
+        Browser moderator = new Browser(mvc);
+        AuthTestSupport.signInStaff(moderator, jdbc, AuthTestSupport.newEmail(), "ADMIN");
+        moderator.perform(post("/api/v1/admin/reviews/" + id + "/hide").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"Contains an advertising link\"}")).andExpect(status().isNoContent());
+
+        author.perform(delete("/api/v1/reviews/" + id)).andExpect(status().isNoContent());
+        long again = write(author, FIVE);
+        new Browser(mvc).perform(get(reviews())).andExpect(jsonPath("$.total").value(0));
+        author.perform(get("/api/v1/account/reviews")).andExpect(jsonPath("$[0].status").value("HIDDEN"))
+                .andExpect(jsonPath("$[0].hiddenReason").value("Contains an advertising link"));
+
+        // Staff can still decide the new text is fine; then the customer starts afresh.
+        moderator.perform(post("/api/v1/admin/reviews/" + again + "/restore")).andExpect(status().isNoContent());
+        new Browser(mvc).perform(get(reviews())).andExpect(jsonPath("$.total").value(1));
+        author.perform(delete("/api/v1/reviews/" + again)).andExpect(status().isNoContent());
+        write(author, ONE);
+        new Browser(mvc).perform(get(reviews())).andExpect(jsonPath("$.total").value(1));
+    }
+
+    /** I34: a small file that opens into a huge picture is refused before it is opened. */
+    @Test
+    void aReviewPhotoThatOpensIntoAHugePictureIsRefused() throws Exception {
+        Browser author = customer();
+        long id = write(author, FIVE);
+        author.perform(multipart("/api/v1/reviews/" + id + "/photos")
+                        .file(new MockMultipartFile("file", "p.png", "image/png", TestImages.pngClaiming(6000, 5000))))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("megapixels")));
+    }
+
+    @Test
+    void deletingOneOfTwoCopiesOfAPhotoLeavesTheOtherWorking() throws Exception {
+        Browser author = customer();
+        long id = write(author, FIVE);
+        String url = "/api/v1/reviews/" + id + "/photos";
+        for (int i = 0; i < 2; i++) {
+            author.perform(multipart(url).file(new MockMultipartFile("file", "p.jpg", "image/jpeg",
+                    TestImages.jpeg(1200, 1000, Color.ORANGE)))).andExpect(status().isOk());
+        }
+        var rows = jdbc.sql("SELECT id, storage_key FROM review_image WHERE review_id = :id ORDER BY id").param("id", id).query().listOfRows();
+        assertThat(rows).hasSize(2);
+        author.perform(delete(url + "/" + rows.get(0).get("id"))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/media/" + rows.get(1).get("storage_key"))).andExpect(status().isOk());
+        author.perform(delete(url + "/" + rows.get(1).get("id"))).andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/media/" + rows.get(1).get("storage_key"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aVeryLargePageNumberIsJustEmpty() throws Exception {
+        new Browser(mvc).perform(get(reviews()).param("page", "2147483647")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(0));
+        new Browser(mvc).perform(get("/api/v1/releases").param("page", "2147483647")).andExpect(status().isOk());
+        new Browser(mvc).perform(get("/api/v1/products").param("page", "2147483647"))
+                .andExpect(r -> assertThat(r.getResponse().getStatus()).isLessThan(500));
+    }
 }

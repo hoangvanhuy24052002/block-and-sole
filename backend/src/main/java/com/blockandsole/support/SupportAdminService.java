@@ -105,7 +105,7 @@ public class SupportAdminService {
             query = query.param(e.getKey(), e.getValue());
             count = count.param(e.getKey(), e.getValue());
         }
-        List<AdminRow> items = query.param("limit", pageSize).param("offset", (page - 1) * pageSize)
+        List<AdminRow> items = query.param("limit", pageSize).param("offset", (page - 1L) * pageSize)
                 .query((rs, n) -> new AdminRow(rs.getString("ticket_number"), rs.getString("subject"), rs.getString("category"),
                         rs.getString("priority"), rs.getString("status"), rs.getString("customer"), rs.getString("email"),
                         rs.getBoolean("guest"), store(rs), staff(rs), rs.getTimestamp("created_at").toInstant(),

@@ -314,12 +314,13 @@ class CampaignTest {
         postJson(b, "/api/v1/wishlist/items", "{\"styleCode\":\"" + style + "\"}").andExpect(status().isOk());
         assertThat(jdbc.sql("SELECT seen_price FROM wishlist_item WHERE colourway_id = :c").param("c", colourway)
                 .query(java.math.BigDecimal.class).single()).isEqualByComparingTo("140.00");
+        jdbc.sql("UPDATE setting SET value = '100 Queen St W, Toronto, ON M5H 2N2' WHERE setting_key = 'store.address'").update();
         LocalDate today = LocalDate.now(ZoneId.of("America/Toronto"));
 
-        sender.digests(today);
+        sender.digests(today, 1000);
         assertThat(AuthTestSupport.subjects(jdbc, email)).doesNotContain("A price dropped on your wishlist");
         jdbc.sql("UPDATE colourway SET sale_price = 119.99 WHERE id = :c").param("c", colourway).update();
-        sender.digests(today);
+        sender.digests(today, 1000);
         String text = jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e AND subject = 'A price dropped on your wishlist'")
                 .param("e", email).query(String.class).single();
         assertThat(text).contains("Mail Runner, Cloud: now $119.99 (was $140.00)", "/unsubscribe#key=");
@@ -328,9 +329,9 @@ class CampaignTest {
 
         // Once a day, and once per drop.
         jdbc.sql("UPDATE colourway SET sale_price = 99.99 WHERE id = :c").param("c", colourway).update();
-        sender.digests(today);
-        sender.digests(today.plusDays(1));
-        sender.digests(today.plusDays(2));
+        sender.digests(today, 1000);
+        sender.digests(today.plusDays(1), 1000);
+        sender.digests(today.plusDays(2), 1000);
         assertThat(AuthTestSupport.subjects(jdbc, email).stream().filter(s -> s.contains("dropped on your wishlist")).count())
                 .isEqualTo(2);
     }
@@ -362,5 +363,115 @@ class CampaignTest {
         Matcher m = TOKEN.matcher(jdbc.sql("SELECT body_text FROM outbox_message WHERE recipient = :e").param("e", email)
                 .query(String.class).single());
         assertThat(m.find()).isTrue();
+    }
+
+    /** I45: nothing marketing goes out without the mailing address the law asks for. */
+    @Test
+    void marketingWaitsWhileTheMailingAddressIsMissing() throws Exception {
+        String email = newEmail();
+        Browser b = subscriber(email, "ON", "\"PRICE_DROPS\"");
+        String style = jdbc.sql("SELECT style_code FROM colourway WHERE id = :id").param("id", colourway).query(String.class).single();
+        postJson(b, "/api/v1/wishlist/items", "{\"styleCode\":\"" + style + "\"}").andExpect(status().isOk());
+        jdbc.sql("UPDATE colourway SET sale_price = 119.99 WHERE id = :c").param("c", colourway).update();
+        LocalDate today = LocalDate.now(ZoneId.of("America/Toronto"));
+
+        jdbc.sql("UPDATE setting SET value = '' WHERE setting_key = 'store.address'").update();
+        assertThat(sender.digests(today, 1000)).isZero();
+        assertThat(AuthTestSupport.subjects(jdbc, email)).doesNotContain("A price dropped on your wishlist");
+
+        // The drop isn't lost: it goes out once the address is there.
+        jdbc.sql("UPDATE setting SET value = '100 Queen St W, Toronto, ON M5H 2N2' WHERE setting_key = 'store.address'").update();
+        sender.digests(today, 1000);
+        assertThat(AuthTestSupport.subjects(jdbc, email)).contains("A price dropped on your wishlist");
+    }
+
+    /** I46: a button address the browser can't open is refused when saving, and an old one leads to the homepage. */
+    @Test
+    void aButtonAddressWithAStrayPercentIsRefused() throws Exception {
+        String email = newEmail();
+        subscriber(email, "NT", "\"NEWS\"");
+        jdbc.sql("UPDATE setting SET value = '100 Queen St W, Toronto, ON M5H 2N2' WHERE setting_key = 'store.address'").update();
+        Browser admin = admin();
+        String audience = "{\"provinces\":[\"NT\"]}";
+        for (String bad : java.util.List.of("/sale?q=50%", "/sale?q=%zz", "/sale[1]", "/sale#a#b")) {
+            postJson(admin, "/api/v1/admin/campaigns", campaign(audience).replace("\"/sale\"", "\"" + bad + "\""))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("blocks[2].path"));
+        }
+        long id = read(postJson(admin, "/api/v1/admin/campaigns", campaign(audience).replace("\"/sale\"", "\"/sale?q=50%25\""))
+                .andExpect(status().isCreated())).get("id").asLong();
+        postJson(admin, "/api/v1/admin/campaigns/" + id + "/schedule", "{\"at\":null,\"version\":0}").andExpect(status().isOk());
+        sender.sendBatch(1000);
+        // A link saved before this rule existed.
+        jdbc.sql("UPDATE campaign_link SET path = '/sale?q=50%' WHERE campaign_id = :c AND path LIKE '/sale%'").param("c", id).update();
+        String link = jdbc.sql("""
+                        SELECT '/api/v1/email/c/' || r.recipient_key || '/' || l.id FROM campaign_recipient r
+                        JOIN campaign_link l ON l.campaign_id = r.campaign_id WHERE r.campaign_id = :c AND l.path LIKE '/sale%'
+                        """).param("c", id).query(String.class).single();
+        String to = new Browser(mvc).perform(get(link)).andExpect(status().isFound()).andReturn().getResponse().getHeader("Location");
+        assertThat(java.net.URI.create(to).getPath()).isIn("", "/");
+    }
+
+    @Autowired com.blockandsole.notification.OutboxSender outboxSender;
+
+    /** Puts one waiting email first in the queue and runs the email job once. */
+    private void sendFirst(String email, String subject) {
+        jdbc.sql("UPDATE outbox_message SET next_attempt_at = now() + interval '1 hour' WHERE recipient = :e").param("e", email).update();
+        assertThat(jdbc.sql("UPDATE outbox_message SET priority = -1, next_attempt_at = now() - interval '1 minute' WHERE recipient = :e AND subject = :s AND status = 'PENDING'")
+                .param("e", email).param("s", subject).update()).isEqualTo(1);
+        outboxSender.sendEmails();
+    }
+
+    private int waiting(String email, String subject) {
+        return jdbc.sql("SELECT count(*) FROM outbox_message WHERE recipient = :e AND subject = :s")
+                .param("e", email).param("s", subject).query(Integer.class).single();
+    }
+
+    @Test
+    void anEmailThatWaitsIsNotSentAfterSomeoneLeaves() throws Exception {
+        String email = newEmail();
+        Browser b = subscriber(email, "NU", "\"NEWS\",\"PRICE_DROPS\"");
+        Browser admin = admin();
+        jdbc.sql("UPDATE setting SET value = '100 Queen St W, Toronto, ON M5H 2N2' WHERE setting_key = 'store.address'").update();
+        long id = read(postJson(admin, "/api/v1/admin/campaigns",
+                campaign("{\"provinces\":[\"NU\"],\"levels\":[],\"neverBought\":false,\"brandIds\":[]}"))).get("id").asLong();
+        postJson(admin, "/api/v1/admin/campaigns/" + id + "/schedule", "{\"version\":0}").andExpect(status().isOk());
+        sender.sendBatch(1000);
+        String style = jdbc.sql("SELECT style_code FROM colourway WHERE id = :id").param("id", colourway).query(String.class).single();
+        postJson(b, "/api/v1/wishlist/items", "{\"styleCode\":\"" + style + "\"}").andExpect(status().isOk());
+        jdbc.sql("UPDATE colourway SET sale_price = 119.99 WHERE id = :c").param("c", colourway).update();
+        sender.digests(LocalDate.now(ZoneId.of("America/Toronto")), 1000);
+
+        // Leaves the news only: the campaign waiting in the queue stays home, the price drop still goes.
+        b.perform(put("/api/v1/account/marketing").contentType(MediaType.APPLICATION_JSON).content("{\"topics\":[\"PRICE_DROPS\"]}"))
+                .andExpect(status().isOk());
+        sendFirst(email, "New season, new pairs");
+        assertThat(waiting(email, "New season, new pairs")).isZero();
+        assertThat(jdbc.sql("""
+                        SELECT r.status FROM campaign_recipient r JOIN subscriber s ON s.id = r.subscriber_id JOIN app_user u ON u.id = s.user_id
+                        WHERE r.campaign_id = :c AND u.email = :e""").param("c", id).param("e", email).query(String.class).single()).isEqualTo("SKIPPED");
+        assertThat(waiting(email, "A price dropped on your wishlist")).isEqualTo(1);
+
+        b.perform(put("/api/v1/account/marketing").contentType(MediaType.APPLICATION_JSON).content("{\"topics\":[]}")).andExpect(status().isOk());
+        sendFirst(email, "A price dropped on your wishlist");
+        assertThat(waiting(email, "A price dropped on your wishlist")).isZero();
+    }
+
+    @Test
+    void priceDropEmailsKeepToTheLimitAndTheRestFollowInTheNextRun() throws Exception {
+        String style = jdbc.sql("SELECT style_code FROM colourway WHERE id = :id").param("id", colourway).query(String.class).single();
+        jdbc.sql("UPDATE setting SET value = '100 Queen St W, Toronto, ON M5H 2N2' WHERE setting_key = 'store.address'").update();
+        LocalDate today = LocalDate.now(ZoneId.of("America/Toronto"));
+        String[] emails = {newEmail(), newEmail()};
+        for (String email : emails) {
+            postJson(subscriber(email, "ON", "\"PRICE_DROPS\""), "/api/v1/wishlist/items", "{\"styleCode\":\"" + style + "\"}")
+                    .andExpect(status().isOk());
+        }
+        sender.digests(today, 1000);
+        jdbc.sql("UPDATE colourway SET sale_price = 119.99 WHERE id = :c").param("c", colourway).update();
+        String subject = "A price dropped on your wishlist";
+        assertThat(sender.digests(today, 1)).isEqualTo(1);
+        assertThat(waiting(emails[0], subject) + waiting(emails[1], subject)).isEqualTo(1);
+        assertThat(sender.digests(today, 1)).isEqualTo(1);
+        assertThat(waiting(emails[0], subject) + waiting(emails[1], subject)).isEqualTo(2);
     }
 }

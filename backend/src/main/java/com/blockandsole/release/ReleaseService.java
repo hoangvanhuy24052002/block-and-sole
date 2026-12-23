@@ -5,6 +5,7 @@ import com.blockandsole.rewards.RewardsService;
 import com.blockandsole.rewards.RewardsService.Level;
 import com.blockandsole.shared.error.ApiException;
 import com.blockandsole.shared.error.ErrorCode;
+import com.blockandsole.shared.i18n.Lang;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -484,7 +485,8 @@ public class ReleaseService {
             case "DELAYED" -> "This release was delayed. A new date is coming soon.";
             case "MEMBERS_ONLY" -> "This release is for members: sign in with a confirmed email to buy it.";
             case "DRAW" -> "This release is sold by draw. Only winners can buy it until the draw closes.";
-            default -> "This release opens " + when(a.opensAt()) + ".";
+            default -> Lang.ofRequest().t("This release opens " + when(a.opensAt()) + ".",
+                    "Ce lancement ouvre " + when(Lang.FR, a.opensAt()) + ".");
         };
         return new ApiException("MEMBERS_ONLY".equals(a.reason()) ? ErrorCode.MEMBERS_ONLY : ErrorCode.RELEASE_CLOSED,
                 message);
@@ -504,7 +506,7 @@ public class ReleaseService {
     }
 
     /** {@link #when(Instant)} in the reader's language: "le jeu. 4 mars à 10 h 00 HNE" in French (D110). */
-    String when(com.blockandsole.shared.i18n.Lang lang, Instant at) {
+    String when(Lang lang, Instant at) {
         if (!lang.fr()) {
             return when(at);
         }

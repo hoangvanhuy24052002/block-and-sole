@@ -40,18 +40,22 @@ class SessionManager {
     private final CsrfLogoutHandler csrfLogout;
     private final FindByIndexNameSessionRepository<?> sessions;
     private final AuthProperties properties;
+    private final SessionEpochs epochs;
     private final org.springframework.beans.factory.ObjectProvider<SignInListener> listeners;
 
     SessionManager(SecurityContextRepository contextRepository, CsrfTokenRepository csrfTokenRepository,
-                   FindByIndexNameSessionRepository<?> sessions, AuthProperties properties,
+                   FindByIndexNameSessionRepository<?> sessions, AuthProperties properties, SessionEpochs epochs,
                    org.springframework.beans.factory.ObjectProvider<SignInListener> listeners) {
         this.contextRepository = contextRepository;
         this.csrfStrategy = new CsrfAuthenticationStrategy(csrfTokenRepository);
         this.csrfLogout = new CsrfLogoutHandler(csrfTokenRepository);
         this.sessions = sessions;
         this.properties = properties;
+        this.epochs = epochs;
         this.listeners = listeners;
     }
+
+    private static final String KEEP_SIGNED_IN = "keepSignedIn";
 
     void signIn(HttpServletRequest request, HttpServletResponse response, AccountPrincipal principal,
                 List<GrantedAuthority> authorities, boolean rememberMe) {
@@ -63,11 +67,13 @@ class SessionManager {
         Duration idle = rememberMe ? properties.rememberMe() : properties.sessionIdle();
         session.setMaxInactiveInterval((int) idle.toSeconds());
         if (rememberMe) {
+            session.setAttribute(KEEP_SIGNED_IN, Boolean.TRUE);
             // Read by Spring Session's cookie serializer: the session cookie becomes persistent.
             request.setAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR, Boolean.TRUE);
         }
         // Lets a staff member set up an authenticator shortly after entering the password (MfaService).
         session.setAttribute(MfaService.PASSWORD_AT, java.time.Instant.now().getEpochSecond());
+        epochs.stamp(session, principal.id());
         Authentication authentication = saveContext(request, response, principal, authorities);
         csrfStrategy.onAuthentication(authentication, request, response);
         // Write the new token cookie now: the next request may be a POST (the staff code step) with no
@@ -93,7 +99,12 @@ class SessionManager {
 
     /** Gives the current session a new ID, keeping the user signed in. */
     void rotateSessionId(HttpServletRequest request) {
-        if (request.getSession(false) != null) {
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            if (Boolean.TRUE.equals(session.getAttribute(KEEP_SIGNED_IN))) {
+                // A new id means a new cookie: it must last as long as the one it replaces.
+                request.setAttribute(SpringSessionRememberMeServices.REMEMBER_ME_LOGIN_ATTR, Boolean.TRUE);
+            }
             request.changeSessionId();
         }
     }
@@ -108,15 +119,20 @@ class SessionManager {
         csrfLogout.logout(request, response, authentication);
     }
 
-    /** Ends every session of the user except {@code keepSessionId} (may be null to end all). */
-    void endSessions(long userId, String keepSessionId) {
+    /** Ends every session of the user except {@code keep} (null to end all). */
+    void endSessions(long userId, HttpSession keep) {
+        epochs.raise(userId);
+        String keepSessionId = keep == null ? null : keep.getId();
+        if (keep != null) {
+            epochs.stamp(keep, userId);
+        }
         try {
             sessions.findByPrincipalName(Long.toString(userId)).keySet().stream()
                     .filter(id -> !id.equals(keepSessionId))
                     .forEach(sessions::deleteById);
         } catch (RuntimeException e) {
-            // Sessions are in Redis. If it is down nobody can use a session anyway; log and continue.
-            log.warn("Could not end other sessions for user {}: {}", userId, e.getMessage());
+            // Sessions are in Redis. Those still there are refused from now on (SessionEpochs).
+            log.warn("Could not end other sessions for user {}: {}", userId, com.blockandsole.shared.error.LogSafe.of(e));
         }
     }
 

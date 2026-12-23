@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { forgetPersonalData } from './personalData';
 import type { MfaSetup, MfaStatus, RecoveryCodesResult, SessionView } from './types';
 
 export const sessionQuery = {
@@ -13,14 +14,13 @@ export function useSession() {
   return useQuery(sessionQuery);
 }
 
-/** Replaces the cached session and drops every cached account query (another user may sign in next). */
+/** Replaces the cached session and drops what was saved for the last person (another user may sign in next). */
 function useSessionUpdate() {
   const client = useQueryClient();
   return (session: SessionView) => {
     client.setQueryData(sessionQuery.queryKey, session);
-    client.removeQueries({ queryKey: ['account'] });
-    // The bag changes with the account (a guest bag is combined into it at sign-in).
-    void client.resetQueries({ queryKey: ['cart'] });
+    // Includes the bag: a guest bag is combined into the account's at sign-in.
+    forgetPersonalData(client);
   };
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowDown, ArrowLeft, ArrowUp, Eye, Image as ImageIcon, Mail, MousePointerClick, Plus, Search, Send, ShoppingBag, Trash2, Users,
@@ -136,7 +136,7 @@ export function CampaignPage() {
   }
   const c = campaign.data;
   return c.status === 'DRAFT' || c.status === 'SCHEDULED'
-    ? <CampaignEditor key={`${c.id}-${c.version}`} campaign={c} />
+    ? <CampaignEditor key={c.id} campaign={c} />
     : <CampaignResults campaign={c} />;
 }
 
@@ -156,12 +156,14 @@ function toInput(c: CampaignView): CampaignInput {
 function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  // A step that failed right after a new campaign was saved: its message and date move to the saved campaign's page (I44).
+  const carried = useLocation().state as { error?: string; when?: string } | null;
   const [form, setForm] = useState<CampaignInput>(() => (campaign ? toInput(campaign) : EMPTY));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(carried?.error ?? null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [confirmSend, setConfirmSend] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [when, setWhen] = useState('');
+  const [when, setWhen] = useState(carried?.when ?? '');
   const action = useCampaignAction();
   const preview = usePreview();
   const audienceCount = useAudienceCount(form.topic, form.audience);
@@ -178,9 +180,9 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
     setBusy(false);
   };
   /** A new campaign now has its own address. */
-  const openSaved = (saved: CampaignView) => {
+  const openSaved = (saved: CampaignView, failed?: string) => {
     if (campaign) return false;
-    navigate(`/admin/campaigns/${saved.id}`, { replace: true });
+    navigate(`/admin/campaigns/${saved.id}`, { replace: true, state: failed ? { error: failed, when } : null });
     return true;
   };
   const dirty = !campaign || JSON.stringify(toInput(campaign)) !== JSON.stringify({ ...form, version: campaign.version });
@@ -189,8 +191,13 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
     const fields: Record<string, string> = {};
     if (err instanceof ApiError) for (const f of err.fieldErrors) fields[f.field] = f.message;
     setFieldErrors(fields);
-    setError(actionErrorMessage(t, err));
+    const message = actionErrorMessage(t, err);
+    setError(message);
+    return message;
   };
+  /** The editor stays open after a save, so the next one must name the version just written. */
+  const adopt = (saved: CampaignView) =>
+    setForm((now) => (now === form ? toInput(saved) : { ...now, version: saved.version }));
   const save = async (): Promise<CampaignView | null> => {
     setError(null);
     setFieldErrors({});
@@ -198,6 +205,7 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
       const saved = campaign
         ? await action.mutateAsync({ kind: 'update', id: campaign.id, input: form })
         : await action.mutateAsync({ kind: 'create', input: form });
+      adopt(saved as CampaignView);
       return saved as CampaignView;
     } catch (err) {
       fail(err);
@@ -212,18 +220,20 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
   });
   /** Saves first when there are changes, then runs the step on the saved campaign. */
   const thenRun = (run: (saved: CampaignView) => Promise<void>) => once(async () => {
+    setError(null);
     const saved = dirty ? await save() : campaign ?? null;
     if (!saved) return false;
     try {
       await run(saved);
     } catch (err) {
-      fail(err);
+      return openSaved(saved, fail(err));
     }
     return openSaved(saved);
   });
   const setAudience = (change: Partial<Audience>) => setForm((f) => ({ ...f, audience: { ...f.audience, ...change } }));
   const setBlocks = (blocks: Block[]) => setForm((f) => ({ ...f, blocks }));
-  const people = audienceCount.data?.people;
+  // A count that failed says so: the number of the audience before it would be wrong.
+  const people = audienceCount.isError ? undefined : audienceCount.data?.people;
 
   return (
     <div className="grid gap-6 [&>*]:min-w-0">
@@ -267,8 +277,12 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
             <h2 className="text-lg font-bold">{t('admin.campaigns.sendTitle')}</h2>
             <p className="flex items-center gap-2 text-sm" aria-live="polite">
               <Users className="size-4 text-steel" aria-hidden="true" />
-              {people === undefined ? t('admin.campaigns.counting') : t('admin.campaigns.people', { count: people, formatted: count.format(people) })}
+              {audienceCount.isError ? t('admin.campaigns.countFailed') : people === undefined ? t('admin.campaigns.counting') : t('admin.campaigns.people', { count: people, formatted: count.format(people) })}
             </p>
+            {audienceCount.isError && (
+              <Button variant="secondary" size="sm" className="justify-self-start" loading={audienceCount.isFetching}
+                onClick={() => void audienceCount.refetch()}>{t('admin.campaigns.countAgain')}</Button>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" loading={action.isPending && action.variables?.kind !== 'test'} disabled={busy || (!dirty && !!campaign)}
                 onClick={() => void onSave()}>{t('admin.campaigns.saveDraft')}</Button>
@@ -283,18 +297,21 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
               <TextField label={t('admin.campaigns.scheduleAt')} type="datetime-local" value={when} hint={t('admin.campaigns.scheduleHint')}
                 error={fieldErrors.at} onChange={(e) => setWhen(e.target.value)} />
               <Button variant="secondary" disabled={!when || busy}
-                onClick={() => void thenRun(async (saved) => {
+                onClick={() => {
+                  // Before anything is saved, so a wrong date changes nothing.
                   const at = storeTimeToIso(when);
                   if (!at || new Date(at).getTime() < Date.now() + 120_000) {
                     setError(t('admin.campaigns.scheduleFuture'));
                     return;
                   }
-                  await action.mutateAsync({ kind: 'schedule', id: saved.id, version: saved.version, at });
-                  toast.success(t('admin.campaigns.scheduled'));
-                })}>{t('admin.campaigns.schedule')}</Button>
+                  void thenRun(async (saved) => {
+                    adopt(await action.mutateAsync({ kind: 'schedule', id: saved.id, version: saved.version, at }) as CampaignView);
+                    toast.success(t('admin.campaigns.scheduled'));
+                  });
+                }}>{t('admin.campaigns.schedule')}</Button>
               {campaign?.status === 'SCHEDULED' && (
                 <Button variant="ghost" disabled={busy || action.isPending} onClick={() => action.mutate({ kind: 'unschedule', id: campaign.id, version: campaign.version },
-                  { onSuccess: () => toast.success(t('admin.campaigns.unscheduled')), onError: fail })}>
+                  { onSuccess: (saved) => { adopt(saved as CampaignView); toast.success(t('admin.campaigns.unscheduled')); }, onError: fail })}>
                   {t('admin.campaigns.unschedule')}
                 </Button>
               )}
@@ -354,6 +371,17 @@ function CampaignEditor({ campaign }: { campaign?: CampaignView }) {
           <p>{t('admin.campaigns.deleteBody')}</p>
         </Dialog>
       )}
+    </div>
+  );
+}
+
+/** A search that failed is not an empty result. */
+function SearchFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="alert" className="text-sm font-semibold text-brick">{actionErrorMessage(t, error)}</p>
+      <Button size="sm" variant="secondary" onClick={onRetry}>{t('errors.tryAgain')}</Button>
     </div>
   );
 }
@@ -421,7 +449,8 @@ function AudiencePanel({ audience, onChange, people, loading, error }: {
         )}
         <TextField label={t('admin.campaigns.findBrand')} type="search" value={brandQ} maxLength={60}
           disabled={audience.neverBought} onChange={(e) => setBrandQ(e.target.value)} />
-        {brandQ.trim() && (
+        {brandQ.trim() && brands.isError && <SearchFailed error={brands.error} onRetry={() => void brands.refetch()} />}
+        {brandQ.trim() && !brands.isError && (
           <ul className="flex flex-wrap gap-2">
             {(brands.data?.items ?? []).filter((b) => !audience.brandIds.includes(b.id)).slice(0, 8).map((b) => (
               <li key={b.id}>
@@ -578,7 +607,9 @@ function ProductFields({ block, onChange, error }: { block: Block; onChange: (ch
         </form>
       )}
       {ids.length < 4 && search && (
-        results.isPending ? <Skeleton className="h-12 w-full" /> : (results.data ?? []).length === 0 ? (
+        results.isPending ? <Skeleton className="h-12 w-full" /> : results.isError ? (
+          <SearchFailed error={results.error} onRetry={() => void results.refetch()} />
+        ) : (results.data ?? []).length === 0 ? (
           <p className="text-sm text-steel">{t('admin.campaigns.noProducts')}</p>
         ) : (
           <ul className="grid gap-2">

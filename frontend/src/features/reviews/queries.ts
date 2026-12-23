@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { API_BASE, ApiError, api, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
+import { API_BASE, ApiError, networkError, api, languageHeader, readCookie, type ProblemDetail } from '@/lib/api';
 import type { MyReview, ReportReason, ReviewFilters, ReviewInput, ReviewPage, ReviewPhoto } from './types';
 
 const key = (slug: string) => ['reviews', slug] as const;
@@ -33,7 +33,7 @@ async function uploadPhoto(reviewId: number, file: File): Promise<ReviewPhoto> {
   try {
     response = await fetch(`${API_BASE}/reviews/${reviewId}/photos`, { method: 'POST', headers, body: form, credentials: 'same-origin' });
   } catch {
-    throw new ApiError({ status: 0, code: 'NETWORK_ERROR', detail: 'Could not reach the server.' });
+    throw networkError();
   }
   if (!response.ok) {
     const isJson = (response.headers.get('Content-Type') ?? '').includes('json');
@@ -73,7 +73,11 @@ export function useDeleteReview(slug: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api<undefined>(`/reviews/${id}`, { method: 'DELETE' }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: key(slug) }),
+    // The dialog closes once the lists are up to date, so a deleted review is not shown again for a moment.
+    onSuccess: () => Promise.all([
+      client.invalidateQueries({ queryKey: key(slug) }),
+      client.invalidateQueries({ queryKey: ['account', 'reviews'] }),
+    ]),
   });
 }
 

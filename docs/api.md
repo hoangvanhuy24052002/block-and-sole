@@ -562,6 +562,7 @@ Store rows come from `location` (type STORE); new stores are still added under L
 | `POST …/{id}/invitation` | A new link for an INVITED account (the old one stops working) |
 | `PUT …/{id}` | `{roles, storeId?, version}`; not yourself; the last active administrator keeps the role (409); role changes end their sessions |
 | `POST …/{id}/disable` | `{reason}` (3–300); not yourself or the last active administrator; ends sessions and any open invitation |
+| `POST …/{id}/two-step/reset` | `{reason}` (3–300); not yourself; takes the authenticator and recovery codes away, ends sessions and emails the person (D149) |
 | `POST …/{id}/enable` | ACTIVE, or INVITED if the invitation was never accepted |
 
 `POST /api/v1/auth/invitations/accept` (public): `{token, password}` sets the password and confirms the email; a used or expired link → 400 `TOKEN_INVALID`. Sign-in follows, with two-step set-up.

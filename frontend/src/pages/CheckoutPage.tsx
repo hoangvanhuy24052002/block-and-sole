@@ -14,7 +14,7 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { errorMessage } from '@/features/auth/formErrors';
 import { useSession } from '@/features/auth/queries';
 import { PROVINCES } from '@/features/account/types';
-import { formatPrice } from '@/features/catalog/format';
+import { formatPercent, formatPrice } from '@/features/catalog/format';
 import { useCart } from '@/features/cart/queries';
 import { useCheckoutOptions, useQuote, useStartCheckout } from '@/features/checkout/queries';
 import { PaymentForm } from '@/features/checkout/PaymentForm';
@@ -24,10 +24,6 @@ import type { CheckoutRequest, Delivery, OptionsView, QuoteRequest, StartView } 
 
 const POSTAL = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d$/i;
 const PHONE = /^$|^\+?[0-9 ()-]{7,20}$/;
-
-function percent(rate: number): string {
-  return `${Number((rate * 100).toFixed(3))}%`;
-}
 
 function newKey(): string {
   return crypto.randomUUID();
@@ -42,8 +38,10 @@ export function CheckoutPage() {
   usePageTitle(t('checkout.title'));
   const cart = useCart();
   const options = useCheckoutOptions();
+  // The form starts with the customer's own details, so it waits until we know who this is.
+  const session = useSession();
 
-  if (cart.isPending || options.isPending) {
+  if (cart.isPending || options.isPending || session.isPending) {
     return (
       <div aria-busy="true" className="mx-auto grid max-w-[90rem] gap-8 px-4 py-10 sm:px-8 lg:grid-cols-[1fr_24rem]">
         <Skeleton className="h-96" />
@@ -145,9 +143,15 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
     const key = attempt.details && attempt.details !== details ? newKey() : attempt.key;
     setAttempt({ key, details });
     try {
-      const view = await start.mutateAsync({ key, request });
-      if (!view.clientSecret && view.status === 'CONFIRMED') {
-        // The gift card paid everything: there is no card payment, the order is already confirmed.
+      let view = await start.mutateAsync({ key, request });
+      if (!view.clientSecret && ['EXPIRED', 'CANCELLED'].includes(view.status)) {
+        // The order of the last try ran out of time before it was paid: the same details start a new one.
+        const again = newKey();
+        setAttempt({ key: again, details });
+        view = await start.mutateAsync({ key: again, request });
+      }
+      if (!view.clientSecret) {
+        // Nothing left to pay by card, for example because the gift card paid everything.
         navigate(`/checkout/confirmation/${view.orderNumber}`);
         return;
       }
@@ -297,7 +301,7 @@ function CheckoutForm({ bag, opts }: { bag: CartView; opts: OptionsView }) {
                 <SummaryRow label={t('checkout.deliveryLine')}
                   value={quote.data.shipping === 0 ? (quote.data.shippingPerk ? t('rewards.freeDelivery') : t('bag.delivery.free')) : formatPrice(quote.data.shipping)} />
                 {quote.data.taxes.map((tax) => (
-                  <SummaryRow key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: percent(tax.rate) })} value={formatPrice(tax.amount)} />
+                  <SummaryRow key={tax.type} label={t('bag.tax.line', { type: tax.type, rate: formatPercent(tax.rate) })} value={formatPrice(tax.amount)} />
                 ))}
                 <div className="flex justify-between border-t border-line pt-3 text-base">
                   <dt className="font-semibold">{t('checkout.total')}</dt>

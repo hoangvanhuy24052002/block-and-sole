@@ -32,14 +32,14 @@ class ReleaseJob {
             try {
                 draws.run(id, null);
             } catch (RuntimeException e) {
-                log.warn("Draw for release {} did not run: {}", id, e.getMessage());
+                log.warn("Draw for release {} did not run: {}", id, com.blockandsole.shared.error.LogSafe.of(e));
             }
         }
         for (long id : draws.open()) {
             try {
                 draws.settle(id);
             } catch (RuntimeException e) {
-                log.warn("Draw for release {} not settled: {}", id, e.getMessage());
+                log.warn("Draw for release {} not settled: {}", id, com.blockandsole.shared.error.LogSafe.of(e));
             }
         }
         alerts.sendDue();

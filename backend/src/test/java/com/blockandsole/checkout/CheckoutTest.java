@@ -114,6 +114,45 @@ class CheckoutTest {
     }
 
     @Test
+    void twoClicksAtTheSameMomentMakeOneOrder() throws Exception {
+        String sku = shoe("129.99", 5);
+        Browser guest = guestWith(sku);
+        String key = UUID.randomUUID().toString();
+        CountDownLatch go = new CountDownLatch(1);
+        List<Future<JsonNode>> clicks = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(4)) {
+            for (int i = 0; i < 4; i++) {
+                clicks.add(pool.submit(() -> {
+                    go.await();
+                    return body(start(guest, key, ONTARIO).andExpect(status().isOk()));
+                }));
+            }
+            go.countDown();
+            List<String> numbers = new ArrayList<>();
+            for (Future<JsonNode> click : clicks) {
+                numbers.add(click.get().get("orderNumber").asString());
+            }
+            assertThat(numbers).hasSize(4).containsOnly(numbers.getFirst());
+        }
+        assertThat(reserved(sku)).isEqualTo(1);
+    }
+
+    @Test
+    void aPaymentOfAnotherAmountThanTheOrderIsNotAccepted() throws Exception {
+        String sku = shoe("129.99", 5);
+        Browser guest = guestWith(sku);
+        String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isOk())).get("orderNumber").asString();
+        provider.states.put("pi_" + number, new PaymentProvider.Status("SUCCEEDED", new BigDecimal("1.00")));
+
+        guest.perform(post("/api/v1/checkout/" + number + "/confirm")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentStatus").value("PENDING"));
+
+        assertThat(one("SELECT status || '/' || payment_status FROM customer_order WHERE order_number = :n", number))
+                .isEqualTo("AWAITING_PAYMENT/PENDING");
+        assertThat(onHand(sku)).isEqualTo(5);
+    }
+
+    @Test
     void aDoubleClickedCheckoutCreatesOneOrderAndOnePaymentWithTheSpecTotals() throws Exception {
         String sku = shoe("129.99", 5);
         Browser guest = guestWith(sku);
@@ -593,5 +632,21 @@ class CheckoutTest {
         }
         assertThat(state(a)).isEqualTo("EXPIRED/PENDING");
         assertThat(state(b)).isEqualTo("EXPIRED/PENDING");
+    }
+
+    @Test
+    void aGuestWhoSignsInWhilePayingKeepsTheOrderAndAnEmptyBag() throws Exception {
+        for (boolean paidFirst : new boolean[] {true, false}) {
+            Browser guest = guestWith(shoe("80.00", 5));
+            String number = body(start(guest, UUID.randomUUID().toString(), ONTARIO).andExpect(status().isOk())).get("orderNumber").asString();
+            if (paidFirst) {
+                webhook("evt_in_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE);
+            }
+            com.blockandsole.auth.AuthTestSupport.signUp(guest, jdbc, com.blockandsole.auth.AuthTestSupport.newEmail());
+            webhook("evt_in_" + number, "payment_intent.succeeded", "pi_" + number, FakePaymentProvider.SIGNATURE);
+            guest.perform(post("/api/v1/checkout/" + number + "/confirm")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CONFIRMED"));
+            guest.perform(get("/api/v1/cart")).andExpect(jsonPath("$.itemCount").value(0));
+        }
     }
 }

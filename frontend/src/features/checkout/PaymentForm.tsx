@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { Button } from '@/components/ui/Button';
 import { buttonClasses } from '@/components/ui/buttonStyles';
 import { cn } from '@/lib/cn';
 import { formatPrice } from '@/features/catalog/format';
-import { stripeFor } from './stripe';
+import { returnUrl } from './stripe';
+import { StripeElements } from './StripeElements';
 import type { StartView } from './types';
 
 interface Props {
@@ -19,9 +20,9 @@ interface Props {
 export function PaymentForm({ started, onPaid }: Props) {
   if (!started.clientSecret) return null;
   return (
-    <Elements stripe={stripeFor(started.publishableKey)} options={{ clientSecret: started.clientSecret }}>
+    <StripeElements publishableKey={started.publishableKey} clientSecret={started.clientSecret}>
       <CardFields started={started} onPaid={onPaid} />
-    </Elements>
+    </StripeElements>
   );
 }
 
@@ -38,7 +39,7 @@ function CardFields({ started, onPaid }: Props) {
     setError(null);
     const result = await stripe.confirmPayment({
       elements,
-      confirmParams: { return_url: `${window.location.origin}/checkout/confirmation/${started.orderNumber}` },
+      confirmParams: { return_url: returnUrl(`/checkout/confirmation/${started.orderNumber}`) },
       redirect: 'if_required',
     });
     setPaying(false);

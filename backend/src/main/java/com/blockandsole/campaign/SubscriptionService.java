@@ -292,7 +292,54 @@ public class SubscriptionService {
         return jdbc.sql("SELECT id FROM subscriber WHERE user_id = :u").param("u", userId).query(Long.class).optional();
     }
 
-    /** The account's subscriber row: its own, or a footer sign-up with the same address (linked now), or a new one. */
+    /**
+     * The account's email was confirmed: a sign-up made with that address outside the account now belongs to it, so the
+     * account page shows it and deleting the account ends it (D147). Its row is the one kept: links in emails already
+     * sent point to it. An account row that has itself been mailed stays as it is.
+     */
+    @Transactional
+    public void emailConfirmed(long userId) {
+        Timestamp now = Timestamp.from(clock.instant());
+        Optional<Long> guest = jdbc.sql("""
+                        SELECT s.id FROM subscriber s JOIN app_user u ON u.email = s.email
+                        WHERE u.id = :u AND u.email_verified_at IS NOT NULL AND s.user_id IS NULL FOR UPDATE OF s
+                        """)
+                .param("u", userId).query(Long.class).optional();
+        if (guest.isEmpty()) {
+            return;
+        }
+        Optional<Long> own = accountSubscriber(userId);
+        if (own.isPresent()) {
+            boolean mailed = jdbc.sql("SELECT EXISTS (SELECT 1 FROM campaign_recipient WHERE subscriber_id = :s)")
+                    .param("s", own.get()).query(Boolean.class).single();
+            if (mailed) {
+                return;
+            }
+            record Chosen(Topic topic, Source source) {
+            }
+            List<Chosen> chosen = jdbc.sql("""
+                            INSERT INTO subscriber_topic (subscriber_id, topic, source, subscribed_at, confirmed_at)
+                            SELECT :g, topic, source, subscribed_at, confirmed_at FROM subscriber_topic WHERE subscriber_id = :s
+                            ON CONFLICT (subscriber_id, topic) DO UPDATE
+                                SET confirmed_at = COALESCE(subscriber_topic.confirmed_at, EXCLUDED.confirmed_at)
+                            RETURNING topic, source
+                            """)
+                    .param("g", guest.get()).param("s", own.get())
+                    .query((rs, n) -> new Chosen(Topic.valueOf(rs.getString(1)), Source.valueOf(rs.getString(2)))).list();
+            jdbc.sql("DELETE FROM subscriber WHERE id = :s").param("s", own.get()).update();
+            jdbc.sql("UPDATE subscriber SET user_id = :u, updated_at = :now WHERE id = :g")
+                    .param("u", userId).param("g", guest.get()).param("now", now).update();
+            chosen.forEach(c -> event(guest.get(), c.topic(), "GRANTED", c.source(), null));
+            return;
+        }
+        jdbc.sql("UPDATE subscriber SET user_id = :u, updated_at = :now WHERE id = :g")
+                .param("u", userId).param("g", guest.get()).param("now", now).update();
+    }
+
+    /**
+     * The account's subscriber row: its own, or a footer sign-up with the same address (linked now, once the account
+     * has proved the address is its own), or a new one.
+     */
     private long forAccount(long userId) {
         Optional<Long> own = accountSubscriber(userId);
         if (own.isPresent()) {
@@ -300,7 +347,10 @@ public class SubscriptionService {
         }
         String email = jdbc.sql("SELECT email FROM app_user WHERE id = :u").param("u", userId).query(String.class).single();
         Timestamp now = Timestamp.from(clock.instant());
-        int linked = jdbc.sql("UPDATE subscriber SET user_id = :u, updated_at = :now WHERE email = :e AND user_id IS NULL")
+        int linked = jdbc.sql("""
+                        UPDATE subscriber SET user_id = :u, updated_at = :now WHERE email = :e AND user_id IS NULL
+                          AND EXISTS (SELECT 1 FROM app_user WHERE id = :u AND email_verified_at IS NOT NULL)
+                        """)
                 .param("u", userId).param("e", email).param("now", now).update();
         if (linked == 0) {
             jdbc.sql("""
@@ -323,6 +373,7 @@ public class SubscriptionService {
                         INSERT INTO subscriber (email, user_id, unsubscribe_key, locale, created_at, updated_at)
                         VALUES (:e, NULL, :k, :locale, :now, :now)
                         ON CONFLICT (email) WHERE user_id IS NULL DO UPDATE SET locale = EXCLUDED.locale
+                            WHERE subscriber.confirmed_at IS NULL
                         """)
                 // Marketing email goes out in the language of the page they signed up on (D110).
                 .param("e", email).param("k", randomKey()).param("locale", com.blockandsole.shared.i18n.Lang.ofRequest().code()).param("now", Timestamp.from(clock.instant())).update();

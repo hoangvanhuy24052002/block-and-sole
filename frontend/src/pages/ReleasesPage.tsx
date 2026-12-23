@@ -192,7 +192,7 @@ function ReleaseRow({ item }: { item: CalendarItem }) {
             <span className="font-wide text-2xl leading-none sm:text-3xl">{parts.day}</span>
             <span className="text-[0.65rem] font-semibold uppercase">{parts.weekday}</span>
           </>
-        ) : <span className="font-wide text-lg">TBA</span>}
+        ) : <span className="text-center font-wide text-lg leading-tight">{t('releases.tba')}</span>}
       </div>
       <div className="aspect-square overflow-hidden bg-offwhite">
         <ProductImage image={item.image} sizes="8rem" />

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createAdmin, signInWithNewTwoStep } from './admin-helpers';
 import {
-  clearCatalogueCache, expectAccessible, liveTestProduct, PASSWORD, resetRateLimits, retireTestProduct, shoot, sql, sqlRows, TEST_PRODUCT,
+  clearCatalogueCache, expectAccessible, liveTestProduct, PASSWORD, resetRateLimits, retireTestProduct, shoot, sql, sqlRows, storeTime, TEST_PRODUCT,
 } from './helpers';
 
 test.beforeEach(resetRateLimits);
@@ -27,24 +27,21 @@ async function shootClean(page: Page, name: string) {
 /** Removes the test colourway's release with its draw entries, held pairs, reminders and release counts. */
 function clearRelease() {
   sql(`
-    UPDATE stock_reservation SET status = 'RELEASED' WHERE status = 'ACTIVE' AND reference IN
-      (SELECT 'DRAW-' || id FROM draw_entry WHERE release_id IN ${RELEASE});
+    WITH freed AS (
+      UPDATE stock_reservation SET status = 'RELEASED', updated_at = now() WHERE status = 'ACTIVE' AND reference IN
+        (SELECT 'DRAW-' || id FROM draw_entry WHERE release_id IN ${RELEASE})
+      RETURNING variant_id, location_id, quantity, reference),
+    back AS (
+      UPDATE inventory i SET reserved = i.reserved - f.quantity FROM freed f
+      WHERE i.variant_id = f.variant_id AND i.location_id = f.location_id)
+    INSERT INTO stock_movement (variant_id, location_id, reserved_change, reason, reference)
+    SELECT variant_id, location_id, -quantity, 'RELEASED', reference FROM freed;
     DELETE FROM draw_event WHERE release_id IN ${RELEASE};
     DELETE FROM draw_entry WHERE release_id IN ${RELEASE};
     DELETE FROM release_purchase WHERE release_id IN ${RELEASE};
     DELETE FROM stock_alert WHERE colourway_id = (SELECT id FROM colourway WHERE style_code = '${STYLE}');
     DELETE FROM product_release WHERE colourway_id = (SELECT id FROM colourway WHERE style_code = '${STYLE}');`);
   clearCatalogueCache();
-}
-
-/** A datetime-local value {@code minutes} from now, in the browser's own time zone (it may differ from Node's). */
-function local(page: Page, minutes: number, onTheHour = false) {
-  return page.evaluate(([m, hour]) => {
-    const d = new Date(Date.now() + m * 60_000);
-    if (hour) d.setMinutes(0, 0, 0);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  }, [minutes, onTheHour] as const);
 }
 
 test('a release draw: enter with a size, draw on the server clock, the winner pays from the bag', async ({ page, browser }) => {
@@ -59,6 +56,8 @@ test('a release draw: enter with a size, draw on the server clock, the winner pa
 
   liveTestProduct();
   clearRelease();
+  const held = () => sqlRows(`SELECT i.reserved FROM inventory i JOIN product_variant v ON v.id = i.variant_id WHERE v.sku = '${STYLE}-10'`);
+  const heldBefore = held();
   try {
     // An administrator schedules the black colourway as a draw: entries open shortly, the draw in two days.
     const staffContext = await browser.newContext({ baseURL: test.info().project.use.baseURL });
@@ -72,8 +71,8 @@ test('a release draw: enter with a size, draw on the server clock, the winner pa
     await dialog.getByRole('button', { name: 'Search', exact: true }).click();
     await dialog.getByRole('button', { name: /Night Black · E2E-BAG-BLK/ }).click();
     await dialog.getByRole('radio', { name: /^Draw/ }).check();
-    await dialog.getByLabel(/^Entries close and the draw runs/).fill(await local(admin, 2 * 24 * 60, true));
-    await dialog.getByLabel(/^Entries open/).fill(await local(admin, 5));
+    await dialog.getByLabel(/^Entries close and the draw runs/).fill(storeTime(2 * 24 * 60, true));
+    await dialog.getByLabel(/^Entries open/).fill(storeTime(5));
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(admin.getByText('Release saved.')).toBeVisible();
     await expect(admin.getByText('Entries not open yet')).toBeVisible();
@@ -151,8 +150,13 @@ test('a release draw: enter with a size, draw on the server clock, the winner pa
     await expect(page.getByText(/needs legal review/i)).toBeVisible();
     await shootClean(page, 'help-draw-rules');
 
+    // The console also reports refused requests: only the 409 asked for above is expected.
     expect(sqlRows(`SELECT status FROM draw_entry WHERE release_id IN ${RELEASE}`)).toEqual(['WON']);
-    expect(errors.filter((e) => !/409|Failed to load resource/.test(e))).toEqual([]);
+    expect(errors.filter((e) => !/status of 409/.test(e))).toEqual([]);
+
+    // A run does not use up the test product: the held pair is free again.
+    clearRelease();
+    expect(held()).toEqual(heldBefore);
   } finally {
     clearRelease();
     retireTestProduct();

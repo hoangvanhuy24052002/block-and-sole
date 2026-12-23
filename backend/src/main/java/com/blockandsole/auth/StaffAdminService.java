@@ -113,7 +113,7 @@ public class StaffAdminService {
         long total = jdbc.sql("SELECT count(*) FROM (" + ROW_SQL + where + ") x").params(params).query(Long.class).single();
         List<StaffRow> rows = jdbc.sql(ROW_SQL + where + " ORDER BY u.status = 'DISABLED', lower(u.last_name), lower(u.first_name), u.id"
                         + " LIMIT :limit OFFSET :offset")
-                .params(params).param("limit", size).param("offset", (p - 1) * size)
+                .params(params).param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> row(rs, self)).list();
         return new Page<>(rows, p, size, total);
     }
@@ -299,6 +299,33 @@ public class StaffAdminService {
         users.flush();
         audit.record(actorId, new Change("staff.enable", "staff", id, "Enabled " + user.firstName() + " " + user.lastName(),
                 Map.of("status", "DISABLED"), Map.of("status", next.name())));
+        return get(id);
+    }
+
+    /**
+     * For someone who lost their phone and recovery codes (D149): takes the authenticator away, so their next
+     * sign-in asks them to set up a new one. The password stays; sessions end, and the person is told by email.
+     */
+    @Transactional
+    public StaffRow resetTwoStep(long id, String reason) {
+        long actorId = CurrentUser.id();
+        notSelf(id, actorId);
+        User user = staff(id);
+        List<String> theirs = jdbc.sql("SELECT DISTINCT permission_code FROM role_permission WHERE role_code IN (:roles)")
+                .param("roles", user.roles()).query(String.class).list();
+        if (!CurrentUser.permissions().containsAll(theirs)) {
+            throw new ApiException(ErrorCode.ACCESS_DENIED, "This person has permissions you don't have. Ask an administrator.");
+        }
+        int removed = jdbc.sql("DELETE FROM user_mfa WHERE user_id = :u").param("u", id).update();
+        if (removed == 0) {
+            throw new ApiException(ErrorCode.CONFLICT, "This person hasn't set up two-step sign-in.");
+        }
+        jdbc.sql("DELETE FROM user_recovery_code WHERE user_id = :u").param("u", id).update();
+        sessions.endSessions(id, null);
+        mailer.mfaReset(user);
+        audit.record(actorId, new Change("staff.two-step-reset", "staff", id, "Reset two-step sign-in of "
+                + user.firstName() + " " + user.lastName() + ": " + reason.trim(), null, null));
+        log.info("Two-step sign-in of staff account {} reset by {}", id, actorId);
         return get(id);
     }
 

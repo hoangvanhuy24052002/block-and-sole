@@ -36,6 +36,7 @@ class ReturnTest {
     @Autowired CatalogueFixtures fx;
     @Autowired ObjectMapper json;
     @Autowired FakePaymentProvider provider;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
 
     @BeforeEach
     void setUp() {
@@ -447,5 +448,94 @@ class ReturnTest {
                 "{\"items\":[{\"returnItemId\":%d,\"amount\":93.00}]}".formatted(returnItem), 200);
         assertThat(done.get("refundAmount").decimalValue()).isEqualByComparingTo("93.00");
         assertThat(done.at("/items/0/maxRefund").decimalValue()).isEqualByComparingTo("93.00");
+    }
+
+    private long itemId(String number, String sku) {
+        return jdbc.sql("SELECT oi.id FROM order_item oi JOIN customer_order o ON o.id = oi.order_id WHERE o.order_number = :n AND oi.sku = :s")
+                .param("n", number).param("s", sku).query(Long.class).single();
+    }
+
+    @Test
+    void twoDamagedReturnsRefundedAtTheSameMomentGiveTheDeliveryBackOnce() throws Exception {
+        List<String> skus = shoe("30.00", 0, 0, 3); // the third pair is kept, so the order still has money left
+        Browser customer = new Browser(mvc);
+        String email = newEmail();
+        AuthTestSupport.signUp(customer, jdbc, email);
+        String number = buy(customer, skus.get(2), email, 3);
+        deliver(number, 1);
+        Browser manager = staff("ORDER_MANAGER");
+        List<String> returns = new java.util.ArrayList<>();
+        List<String> bodies = new java.util.ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            String rn = send(customer, "/api/v1/account/orders/" + number + "/returns",
+                    request("RETURN", "MAIL", "DAMAGED", itemId(number), 1, null), 201).get("returnNumber").asString();
+            long item = send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200).get("items").get(0).get("id").asLong();
+            JsonNode received = send(manager, "/api/v1/admin/returns/" + rn + "/receive", """
+                    {"locationId":%d,"items":[{"returnItemId":%d,"condition":"NOT_SELLABLE"}]}""".formatted(warehouse(), item), 200);
+            returns.add(rn);
+            bodies.add("{\"items\":[{\"returnItemId\":%d,\"amount\":%s}]}".formatted(item,
+                    received.get("items").get(0).get("maxRefund").decimalValue().toPlainString()));
+        }
+        Browser second = staff("ORDER_MANAGER");
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var running = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            // Both refunds arrive while the order is locked, so both have started before either can finish.
+            tx.executeWithoutResult(t -> {
+                jdbc.sql("SELECT id FROM customer_order WHERE order_number = :n FOR UPDATE").param("n", number).query(Long.class).single();
+                for (int i = 0; i < 2; i++) {
+                    Browser who = i == 0 ? manager : second;
+                    String path = "/api/v1/admin/returns/" + returns.get(i) + "/refund";
+                    String body = bodies.get(i);
+                    running.add(pool.submit(() -> who.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).andReturn()));
+                }
+                try {
+                    Thread.sleep(1500);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            for (var f : running) {
+                f.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        }
+        assertThat(jdbc.sql("""
+                        SELECT count(*) FROM return_request r JOIN customer_order o ON o.id = r.order_id
+                        WHERE o.order_number = :n AND r.delivery_refunded""").param("n", number).query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void anExchangeOfTwoSizesForTheSameNewSizeCanBeReceivedWhenOneIsRefused() throws Exception {
+        List<String> skus = shoe("120.00", 2, 1, 3);
+        Browser customer = new Browser(mvc);
+        String email = newEmail();
+        AuthTestSupport.signUp(customer, jdbc, email);
+        customer.perform(post("/api/v1/cart/items").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"sku\":\"%s\",\"quantity\":2}".formatted(skus.get(0)))).andExpect(status().isOk());
+        String number = buy(customer, skus.get(1), email, 1);
+        deliver(number, 1);
+        String rn = send(customer, "/api/v1/account/orders/" + number + "/returns", """
+                {"type":"EXCHANGE","method":"MAIL","reason":"TOO_SMALL","items":[
+                 {"orderItemId":%d,"quantity":2,"exchangeSku":"%s"},{"orderItemId":%d,"quantity":1,"exchangeSku":"%s"}]}"""
+                .formatted(itemId(number, skus.get(0)), skus.get(2), itemId(number, skus.get(1)), skus.get(2)), 201)
+                .get("returnNumber").asString();
+        Browser manager = staff("ORDER_MANAGER");
+        JsonNode approved = send(manager, "/api/v1/admin/returns/" + rn + "/approve", null, 200);
+        assertThat(onHand(skus.get(2))).isZero();
+        long two = 0;
+        long one = 0;
+        for (JsonNode item : approved.get("items")) {
+            if (item.get("quantity").asInt() == 2) {
+                two = item.get("id").asLong();
+            } else {
+                one = item.get("id").asLong();
+            }
+        }
+        JsonNode done = send(manager, "/api/v1/admin/returns/" + rn + "/receive", """
+                {"locationId":%d,"items":[{"returnItemId":%d,"condition":"REFUSED","note":"Worn outdoors"},
+                 {"returnItemId":%d,"condition":"SELLABLE"}]}""".formatted(warehouse(), two, one), 200);
+        assertThat(done.get("status").asString()).isEqualTo("COMPLETED");
+        assertThat(onHand(skus.get(2))).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT string_agg((oi.quantity - oi.cancelled_quantity)::TEXT, ',' ORDER BY oi.id) FROM order_item oi JOIN customer_order o ON o.id = oi.order_id WHERE o.order_number = :n")
+                .param("n", approved.get("replacementOrderNumber").asString()).query(String.class).single()).isEqualTo("0,1");
     }
 }

@@ -100,8 +100,11 @@ public class PricingService {
                         .add(rs.getString("tax_category")))
                 .list();
         return jdbc.sql("""
-                        SELECT tax_type, rate FROM tax_rate
-                        WHERE province = :p AND effective_from <= :d AND (effective_to IS NULL OR effective_to > :d)
+                        SELECT tax_type, rate FROM (
+                            -- The newest rate of each tax counts, also when nobody gave the one before it an end date.
+                            SELECT DISTINCT ON (tax_type) tax_type, rate FROM tax_rate
+                            WHERE province = :p AND effective_from <= :d AND (effective_to IS NULL OR effective_to > :d)
+                            ORDER BY tax_type, effective_from DESC) current
                         ORDER BY CASE tax_type WHEN 'GST' THEN 1 WHEN 'HST' THEN 2 ELSE 3 END
                         """)
                 .param("p", province).param("d", today)

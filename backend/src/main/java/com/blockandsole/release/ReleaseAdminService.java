@@ -98,7 +98,7 @@ public class ReleaseAdminService {
                 .param("now", now).param("q", like).query(Long.class).single();
         int early = releases.earlyMinutesSetting();
         List<AdminRelease> items = jdbc.sql(SELECT + " WHERE " + where + " ORDER BY " + order + ", r.id LIMIT :limit OFFSET :offset")
-                .param("now", now).param("q", like).param("limit", size).param("offset", (p - 1) * size)
+                .param("now", now).param("q", like).param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> row(rs, early))
                 .list();
         return new AdminReleasePage(items, p, size, total);

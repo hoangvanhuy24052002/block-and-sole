@@ -209,6 +209,17 @@ class AccountMailer {
                 "If you didn't do this, reset your password and tell an administrator right away."));
     }
 
+    void mfaReset(User user) {
+        outbox.enqueueEmail(user.email(), new EmailContent(
+                "Two-step sign-in was reset",
+                "Hi " + user.firstName() + ",",
+                List.of("An administrator removed the authenticator app and recovery codes from your Block & Sole staff account.",
+                        "Sign in with your password to connect a new authenticator app."),
+                "Sign in",
+                settings.link("/sign-in"),
+                "If you didn't ask for this, reset your password and tell an administrator right away."));
+    }
+
     void recoveryCodeUsed(User user, int left) {
         outbox.enqueueEmail(user.email(), new EmailContent(
                 "A recovery code was used",

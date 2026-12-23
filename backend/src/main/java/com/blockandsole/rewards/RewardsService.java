@@ -226,19 +226,19 @@ public class RewardsService {
     // --- orders ------------------------------------------------------------------------------------
 
     private record OrderFacts(long id, String number, Long userId, String status, BigDecimal total, BigDecimal refunded,
-                              BigDecimal merchandise, int rewardPoints) {
+                              BigDecimal merchandise, int rewardPoints, String paymentStatus) {
     }
 
     private Optional<OrderFacts> order(long orderId) {
         return jdbc.sql("""
-                        SELECT o.id, o.order_number, o.user_id, o.status, o.total, o.refunded_total, o.reward_points,
+                        SELECT o.id, o.order_number, o.user_id, o.status, o.total, o.refunded_total, o.reward_points, o.payment_status,
                                (SELECT COALESCE(SUM(line_total), 0) FROM order_item WHERE order_id = o.id) AS merchandise
                         FROM customer_order o WHERE o.id = :o
                         """)
                 .param("o", orderId)
                 .query((rs, n) -> new OrderFacts(rs.getLong("id"), rs.getString("order_number"), (Long) rs.getObject("user_id"),
                         rs.getString("status"), rs.getBigDecimal("total"), rs.getBigDecimal("refunded_total"),
-                        rs.getBigDecimal("merchandise"), rs.getInt("reward_points")))
+                        rs.getBigDecimal("merchandise"), rs.getInt("reward_points"), rs.getString("payment_status")))
                 .optional();
     }
 
@@ -317,11 +317,16 @@ public class RewardsService {
     @Transactional
     public void refunded(long orderId) {
         Optional<OrderFacts> found = order(orderId);
-        if (found.isEmpty() || found.get().userId() == null || found.get().total().signum() <= 0) {
+        if (found.isEmpty() || found.get().userId() == null) {
             return;
         }
         OrderFacts o = found.get();
-        BigDecimal share = o.refunded().min(o.total()).divide(o.total(), 10, RoundingMode.HALF_UP);
+        // An order the points paid entirely has no money to share out: it is refunded or it is not.
+        boolean free = o.total().signum() <= 0;
+        if (free && !"REFUNDED".equals(o.paymentStatus())) {
+            return;
+        }
+        BigDecimal share = free ? BigDecimal.ONE : o.refunded().min(o.total()).divide(o.total(), 10, RoundingMode.HALF_UP);
         // Points spent on the order: give back the refunded share.
         if (o.rewardPoints() > 0) {
             int keep = o.rewardPoints() - share.multiply(BigDecimal.valueOf(o.rewardPoints())).setScale(0, RoundingMode.HALF_UP).intValue();
@@ -495,7 +500,8 @@ public class RewardsService {
                     new com.blockandsole.shared.error.Problems.FieldErrorDto("points", "TOO_MANY",
                             "The customer has only " + balance(userId) + " points.")));
         }
-        post(new Entry(userId, "ADJUST", points, null, null, null, reason, staffId, false));
+        // Points given count as activity: on an account nobody used for long they would expire within the hour.
+        post(new Entry(userId, "ADJUST", points, null, null, null, reason, staffId, points > 0));
     }
 
     // --- reading -----------------------------------------------------------------------------------
@@ -512,7 +518,7 @@ public class RewardsService {
                         FROM loyalty_transaction t LEFT JOIN customer_order o ON o.id = t.order_id
                         WHERE t.user_id = :u AND t.points <> 0 ORDER BY t.id DESC LIMIT :limit OFFSET :offset
                         """)
-                .param("u", userId).param("limit", pageSize).param("offset", (Math.max(1, page) - 1) * pageSize)
+                .param("u", userId).param("limit", pageSize).param("offset", (Math.max(1, page) - 1L) * pageSize)
                 .query((rs, n) -> new Activity(rs.getLong("id"), rs.getString("kind"), rs.getInt("points"),
                         rs.getInt("balance_after"), rs.getString("note"), rs.getString("order_number"),
                         rs.getTimestamp("created_at").toInstant()))

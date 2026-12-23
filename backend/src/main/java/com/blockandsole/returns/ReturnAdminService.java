@@ -167,7 +167,7 @@ public class ReturnAdminService {
             select = select.param(e.getKey(), e.getValue());
             count = count.param(e.getKey(), e.getValue());
         }
-        List<AdminRow> rows = select.param("limit", size).param("offset", (p - 1) * size)
+        List<AdminRow> rows = select.param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> new AdminRow(rs.getString("return_number"), rs.getString("order_number"), rs.getString("type"),
                         rs.getString("method"), rs.getString("status"), rs.getString("reason"),
                         rs.getString("first_name") + " " + rs.getString("last_name"), rs.getString("email"),
@@ -343,16 +343,16 @@ public class ReturnAdminService {
         if (!activeLocation) {
             throw invalid("locationId", "Choose an active location.");
         }
-        record Unit(long id, long orderItemId, Long variantId, int quantity, Long exchangeVariantId) {
+        record Unit(long id, long orderItemId, Long variantId, int quantity) {
         }
         Map<Long, Unit> units = new LinkedHashMap<>();
         jdbc.sql("""
-                        SELECT ri.id, ri.order_item_id, oi.variant_id, ri.quantity, ri.exchange_variant_id
+                        SELECT ri.id, ri.order_item_id, oi.variant_id, ri.quantity
                         FROM return_item ri JOIN order_item oi ON oi.id = ri.order_item_id WHERE ri.return_id = :r ORDER BY ri.id
                         """)
                 .param("r", h.id())
                 .query((rs, n) -> units.put(rs.getLong("id"), new Unit(rs.getLong("id"), rs.getLong("order_item_id"),
-                        (Long) rs.getObject("variant_id"), rs.getInt("quantity"), (Long) rs.getObject("exchange_variant_id"))))
+                        (Long) rs.getObject("variant_id"), rs.getInt("quantity"))))
                 .list();
         Map<Long, Inspection> checked = new HashMap<>();
         List<FieldErrorDto> errors = new ArrayList<>();
@@ -378,7 +378,7 @@ public class ReturnAdminService {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, "Check the inspection.", errors);
         }
         int restocked = 0;
-        Map<Long, Integer> refusedExchange = new LinkedHashMap<>();
+        List<Integer> refusedExchange = new ArrayList<>(); // units refused per item, in the items' order
         for (Unit u : units.values()) {
             Inspection x = checked.get(u.id());
             if ("SELLABLE".equals(x.condition())) {
@@ -386,9 +386,7 @@ public class ReturnAdminService {
                         new StockLedger.Movement("RETURNED", h.number(), a.id(), null, null));
                 restocked += u.quantity();
             }
-            if ("REFUSED".equals(x.condition()) && u.exchangeVariantId() != null) {
-                refusedExchange.merge(u.exchangeVariantId(), u.quantity(), Integer::sum);
-            }
+            refusedExchange.add("REFUSED".equals(x.condition()) ? u.quantity() : 0);
             jdbc.sql("UPDATE return_item SET condition = :c, inspection_note = :n WHERE id = :id")
                     .param("c", x.condition()).param("n", blank(x.note())).param("id", u.id()).update();
         }
@@ -408,15 +406,20 @@ public class ReturnAdminService {
         return view(head(number), a);
     }
 
-    private void completeExchange(Head h, Map<Long, Integer> refusedByVariant, boolean allRefused, Actor a) {
+    private void completeExchange(Head h, List<Integer> refused, boolean allRefused, Actor a) {
         long replacement = h.replacementOrderId();
         String replacementNumber = orders.number(replacement);
         if (allRefused) {
             orders.cancelExchange(replacement, "Returned pair refused at inspection (" + h.number() + ")", a.id());
         } else {
-            Map<Long, Long> lineByVariant = orders.lineIds(replacement);
+            // Approving copied the items to the replacement one by one, in this order.
+            List<Long> lines = orders.lineIds(replacement);
             Map<Long, Integer> cancel = new LinkedHashMap<>();
-            refusedByVariant.forEach((variant, qty) -> cancel.merge(lineByVariant.get(variant), qty, Integer::sum));
+            for (int i = 0; i < refused.size(); i++) {
+                if (refused.get(i) > 0) {
+                    cancel.put(lines.get(i), refused.get(i));
+                }
+            }
             orders.cancelExchangeUnits(replacement, cancel, "Returned pair refused at inspection (" + h.number() + ")", a.id());
             orders.releaseExchange(replacement, h.number(), a.id());
         }
@@ -469,6 +472,7 @@ public class ReturnAdminService {
         if ("EXCHANGE".equals(h.type())) {
             throw state("Exchanges are completed when the items are received.");
         }
+        orders.lockForRefund(h.orderId()); // before working out what is left, so the delivery charge goes back once
         Money m = money(h);
         List<FieldErrorDto> errors = new ArrayList<>();
         Map<Long, BigDecimal> amounts = new HashMap<>();

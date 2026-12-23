@@ -62,7 +62,7 @@ public class GiftCardAdminService {
                         FROM gift_card g LEFT JOIN gift_card_purchase gp ON gp.gift_card_id = g.id
                         WHERE """ + where + " ORDER BY g.created_at DESC, g.id DESC LIMIT :limit OFFSET :offset")
                 .param("status", statusParam).param("q", query).param("like", like)
-                .param("limit", size).param("offset", (p - 1) * size)
+                .param("limit", size).param("offset", (p - 1L) * size)
                 .query((rs, n) -> new Row(rs.getLong("id"), rs.getString("last4"), rs.getString("status"), rs.getString("source"),
                         rs.getBigDecimal("initial_amount"), rs.getBigDecimal("balance"), rs.getString("recipient_name"),
                         rs.getString("recipient_email"), rs.getString("purchase_number"),
