@@ -17,10 +17,10 @@ A complete online shoe shop for Canada, **vibe coded with Claude Code**, and an 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
     A[Find a pair] --> B[Put it in the bag]
     B --> C[Check out and pay]
-    C --> D[Staff pack<br/>and ship it]
+    C --> D[Staff pack and ship it]
     D --> E[Track the parcel]
     E --> F[Keep it<br/>and earn points]
     E --> G[Return or<br/>exchange it]
